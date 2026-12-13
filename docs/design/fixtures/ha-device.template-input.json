@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "template": "ha-device@1",
+  "data": {
+    "entity_id": "light.kitchen",
+    "name": "Kitchen light",
+    "state": "on",
+    "state_label": "On",
+    "area": "Kitchen",
+    "changed_at": "12:01",
+    "attributes": [
+      {
+        "k": "Brightness",
+        "v": "80%"
+      },
+      {
+        "k": "Colour temp",
+        "v": "2700 K"
+      }
+    ],
+    "history": {
+      "labels": [
+        "06",
+        "09",
+        "12",
+        "15",
+        "18"
+      ],
+      "series": [
+        {
+          "name": "Brightness",
+          "values": [
+            0,
+            0,
+            80,
+            80,
+            100
+          ]
+        }
+      ],
+      "unit": "%"
+    },
+    "actions": [
+      {
+        "label": "Turn off",
+        "reply": "Turn off the kitchen light"
+      },
+      {
+        "label": "Dim to 30%",
+        "reply": "Set the kitchen light to 30% brightness"
+      }
+    ]
+  }
+}

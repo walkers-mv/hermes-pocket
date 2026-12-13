@@ -1,0 +1,137 @@
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -1756,6 +1756,7 @@
+         tool_complete_callback=None,
+         gateway_session_key: Optional[str] = None,
+         route: Optional[Dict[str, Any]] = None,
++        toolsets: Optional[List[str]] = None,
+     ) -> Any:
+         """
+         Create an AIAgent instance using the gateway's runtime config.
+@@ -1776,6 +1777,11 @@
+         routing).  When set — and no session ``/model`` override exists for
+         this session — its model/provider/api_key/base_url override the
+         global defaults for this agent instance only.
++
++        ``toolsets`` is an optional per-request list (``POST /v1/runs``).
++        It can only NARROW: the agent gets the intersection with the
++        platform toolsets above, never anything the config doesn't enable.
++        ``None`` keeps the platform set unchanged.
+         """
+         from run_agent import AIAgent
+         from gateway.run import (
+@@ -1850,6 +1856,15 @@
+ 
+         user_config = _load_gateway_config()
+         enabled_toolsets = sorted(_get_platform_tools(user_config, "api_server"))
++        if toolsets is not None:
++            # Re-intersect at build time (config may have changed since the
++            # request was validated). Fail closed rather than hand AIAgent an
++            # empty list or anything wider than the platform.
++            enabled_toolsets = sorted(set(enabled_toolsets) & set(toolsets))
++            if not enabled_toolsets:
++                raise ValueError(
++                    "requested toolsets no longer overlap the api_server platform toolsets"
++                )
+ 
+         max_iterations = _current_max_iterations()
+ 
+@@ -2031,6 +2046,7 @@
+                 "run_events_sse": True,
+                 "run_stop": True,
+                 "run_approval_response": True,
++                "run_toolsets": True,
+                 "tool_progress_events": True,
+                 "approval_events": True,
+                 "session_resources": True,
+@@ -5047,6 +5063,57 @@
+ 
+         return _callback
+ 
++    @staticmethod
++    def _resolve_run_toolsets(raw: Any) -> "tuple[Optional[List[str]], Optional[web.Response]]":
++        """Validate an optional per-request ``toolsets`` list for /v1/runs.
++
++        Returns ``(effective, None)`` or ``(None, error_response)``.
++        ``raw is None`` (field absent) -> ``(None, None)``: platform default.
++        Narrow only: the result is the intersection with the api_server
++        platform toolsets. Unknown names -> 400 ``unknown_toolset``; no
++        overlap with the platform -> 400 ``toolsets_not_enabled``.
++        """
++        if raw is None:
++            return None, None
++
++        def _bad(message: str, code: str) -> "web.Response":
++            return web.json_response(
++                _openai_error(message, param="toolsets", code=code), status=400
++            )
++
++        if (
++            not isinstance(raw, list)
++            or not raw
++            or not all(isinstance(t, str) and t.strip() for t in raw)
++        ):
++            return None, _bad(
++                "'toolsets' must be a non-empty array of toolset names",
++                "invalid_toolsets",
++            )
++        requested = {t.strip() for t in raw}
++
++        from gateway.run import _load_gateway_config
++        from hermes_cli.tools_config import _get_platform_tools
++        from toolsets import validate_toolset
++
++        platform = set(_get_platform_tools(_load_gateway_config(), "api_server"))
++        # "all"/"*" are aliases that would mean "everything": not a narrowing.
++        unknown = sorted(
++            t for t in requested
++            if t not in platform and (t in {"all", "*"} or not validate_toolset(t))
++        )
++        if unknown:
++            return None, _bad(
++                "Unknown toolset(s): " + ", ".join(unknown), "unknown_toolset"
++            )
++        effective = sorted(requested & platform)
++        if not effective:
++            return None, _bad(
++                "None of the requested toolsets are enabled for the api_server platform",
++                "toolsets_not_enabled",
++            )
++        return effective, None
++
+     @_admit_api_agent_request
+     async def _handle_runs(self, request: "web.Request") -> "web.Response":
+         """POST /v1/runs — start an agent run, return run_id immediately."""
+@@ -5077,6 +5144,11 @@
+         instructions = body.get("instructions")
+         previous_response_id = body.get("previous_response_id")
+ 
++        # Optional per-request toolsets (narrow-only, see _resolve_run_toolsets).
++        run_toolsets, toolsets_err = self._resolve_run_toolsets(body.get("toolsets"))
++        if toolsets_err is not None:
++            return toolsets_err
++
+         # Accept explicit conversation_history from the request body.
+         # Precedence: explicit conversation_history > previous_response_id.
+         conversation_history: List[Dict[str, str]] = []
+@@ -5197,6 +5269,7 @@
+                         tool_progress_callback=event_cb,
+                         gateway_session_key=gateway_session_key,
+                         route=route,
++                        toolsets=run_toolsets,
+                     )
+                 self._active_run_agents[run_id] = agent
+ 
+@@ -5389,8 +5462,11 @@
+         response_headers = (
+             {"X-Hermes-Session-Key": gateway_session_key} if gateway_session_key else {}
+         )
++        started: Dict[str, Any] = {"run_id": run_id, "status": "started"}
++        if run_toolsets is not None:
++            started["toolsets"] = run_toolsets
+         return web.json_response(
+-            {"run_id": run_id, "status": "started"},
++            started,
+             status=202,
+             headers=response_headers,
+         )

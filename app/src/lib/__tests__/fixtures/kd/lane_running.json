@@ -1,0 +1,21 @@
+{
+ "items": [
+  {
+   "assignee": "@kd",
+   "blocked_at": null,
+   "board": "default",
+   "created_at": 1795998390.0,
+   "id": "t_837244be",
+   "lane": "running",
+   "moved_at": 1795998390.0,
+   "needs_you": false,
+   "note": "Tests pass",
+   "note_kind": "heartbeat",
+   "title": "FIXTURE: show me",
+   "updated_at": 1795998390.7385945,
+   "workspace": "kd-scratch"
+  }
+ ],
+ "lane": "running",
+ "next": null
+}

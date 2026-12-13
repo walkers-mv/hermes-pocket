@@ -1,0 +1,66 @@
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -2568,20 +2568,30 @@
+                 event_name = event_type.replace("tool.", "tool.")
+                 _enqueue(event_name, {"message_id": message_id, "tool_name": tool_name, "preview": preview, "args": args})
+ 
++        # The agent runs in an executor thread (see _run_agent); Task.cancel()
++        # only cancels the asyncio future awaiting that thread, never the
++        # thread itself. Keep a handle on the AIAgent so cancellation can be
++        # translated into agent.interrupt(), and keep owning the run until
++        # the thread has actually exited.
++        agent_ref: list = [None]
++
+         async def _run_and_signal() -> None:
++            agent_future = None
+             try:
+                 await queue.put(_event_payload("run.started", {"user_message": {"role": "user", "content": user_message}}))
+                 await queue.put(_event_payload("message.started", {"message": {"id": message_id, "role": "assistant"}}))
+                 history = await self._conversation_history_for_session(session_id)
+-                result, usage = await self._run_agent(
++                agent_future = asyncio.ensure_future(self._run_agent(
+                     user_message=user_message,
+                     conversation_history=history,
+                     ephemeral_system_prompt=system_prompt,
+                     session_id=session_id,
+                     stream_delta_callback=_delta,
+                     tool_progress_callback=_tool_progress,
++                    agent_ref=agent_ref,
+                     gateway_session_key=gateway_session_key,
+-                )
++                ))
++                result, usage = await asyncio.shield(agent_future)
+                 final_response = _resolve_media_to_data_urls(result.get("final_response", "") if isinstance(result, dict) else "")
+                 effective_session_id = result.get("session_id", session_id) if isinstance(result, dict) else session_id
+                 turn_messages = self._turn_transcript_messages(history, user_message, result) if isinstance(result, dict) else []
+@@ -2600,6 +2610,30 @@
+                     "messages": turn_messages,
+                     "usage": usage,
+                 }))
++            except asyncio.CancelledError:
++                # SSE client disconnected (or server-side cancel). Interrupt
++                # the agent -- it may not exist yet if we were cancelled while
++                # it was being created, so poll until it appears or the thread
++                # finishes -- and wait for the executor thread to exit so this
++                # task's lifetime matches the agent's.
++                if agent_future is not None:
++                    interrupted = False
++                    while not agent_future.done():
++                        agent = agent_ref[0]
++                        if agent is not None and not interrupted:
++                            try:
++                                agent.interrupt("SSE client disconnected")
++                            except Exception:
++                                logger.debug("[api_server] agent.interrupt failed", exc_info=True)
++                            interrupted = True
++                        try:
++                            await asyncio.wait({agent_future}, timeout=0.25)
++                        except asyncio.CancelledError:
++                            break  # cancelled again (shutdown); interrupt already sent
++                    if agent_future.done() and not agent_future.cancelled():
++                        agent_future.exception()  # mark retrieved
++                    logger.info("[api_server] session chat stream cancelled; agent interrupted (session=%s run=%s)", session_id, run_id)
++                raise
+             except Exception as exc:
+                 logger.exception("[api_server] session chat stream failed")
+                 await queue.put(_event_payload("error", {"message": _redact_api_error_text(exc)}))

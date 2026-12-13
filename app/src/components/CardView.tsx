@@ -1,0 +1,272 @@
+/**
+ * The ONE generic card renderer. The bridge renders every card kind to HTML, so a
+ * new kind of card needs no app release. Lockdown matches the artifact viewer:
+ * only the card's own signed page loads, no injected JS, no onMessage, no new
+ * windows, no file access. Buttons are `hermes-action:<id>` links that this view
+ * intercepts and maps to the card's declared (closed-set) actions.
+ * Offline, or if the page fails, the card's plain text is shown instead.
+ *
+ * Height: the page reports it as document.title = "h:<px>" (see bridge
+ * cards/render.py). react-native-webview has no title-change event, so after load
+ * the page also mirrors each new height into the URL fragment; that same-document
+ * navigation delivers navigation state with the current title.
+ *
+ * A card about an artifact also opens it when the frame is tapped, so the full page
+ * is always reachable even if the card renders clipped. Card buttons win: a button
+ * tap navigates to hermes-action: within FRAME_TAP_DELAY_MS and cancels the frame tap.
+ *
+ * Approval cards (W2-A1) are the exception: bridge-authored `kind: approval` cards
+ * render natively, never as a page, so the phone controls exactly which answers
+ * exist (Approve once / Deny; never 'session' or 'always') and shows the
+ * sending / resolved / expired states the page can't know.
+ */
+import { memo, useEffect, useRef, useState } from 'react';
+import type { GestureResponderEvent } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+import {
+  FRAME_TAP_DELAY_MS,
+  heightFromNav,
+  isTap,
+  navDecision,
+  type Card,
+  type CardAction,
+  type TouchPoint,
+} from '@/lib/cards';
+import { approvalButtons, chatApprovalView } from '@/lib/chatSurface';
+import { canAnswer, formatCountdown, type ApprovalLocal, type ApprovalView } from '@/lib/inbox';
+import { useTheme } from './theme';
+
+/** What an approval card needs from the chat (CardView never posts by itself). */
+export type ApprovalProps = {
+  local: ApprovalLocal;
+  /** The approval.responded choice matched to this card, if one arrived. */
+  answer: string | null | undefined;
+  /** The card's run is still the chat's live run. */
+  runLive: boolean;
+  onAnswer: (choice: 'once' | 'deny') => void;
+};
+
+type Props = {
+  card: Card;
+  baseUrl: string | null;
+  online: boolean;
+  onAction: (action: CardAction) => void;
+  approval?: ApprovalProps;
+};
+
+function CardViewImpl({ card, baseUrl, online, onAction, approval }: Props) {
+  if (card.approval) return <ApprovalCard card={card} online={online} approval={approval} />;
+  return <PageCard card={card} baseUrl={baseUrl} online={online} onAction={onAction} />;
+}
+
+function PageCard({ card, baseUrl, online, onAction }: Omit<Props, 'approval'>) {
+  const theme = useTheme();
+  const [height, setHeight] = useState(card.height);
+  const [failed, setFailed] = useState(false);
+  const touch = useRef<TouchPoint | null>(null);
+  const pendingOpen = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelOpen = () => {
+    if (pendingOpen.current) clearTimeout(pendingOpen.current);
+    pendingOpen.current = null;
+  };
+  useEffect(() => cancelOpen, []);
+
+  if (!online || failed || !baseUrl || !card.renderUrl) {
+    return <CardText card={card} onAction={onAction} />;
+  }
+  const pageUrl = `${baseUrl}${card.renderUrl}`;
+  const onNav = (title: unknown, url?: unknown) => {
+    const h = heightFromNav(title, url);
+    if (h !== null && h !== height) setHeight(h);
+  };
+  const point = (e: GestureResponderEvent): TouchPoint => ({
+    x: e.nativeEvent.pageX,
+    y: e.nativeEvent.pageY,
+    t: Date.now(),
+  });
+  const artifactId = card.artifactId;
+  // Raw touch events only observe: they never become the responder, so the WebView
+  // and the message list still get every touch.
+  const tapProps = artifactId
+    ? {
+        onTouchStart: (e: GestureResponderEvent) => {
+          touch.current = point(e);
+        },
+        onTouchCancel: () => {
+          touch.current = null;
+        },
+        onTouchEnd: (e: GestureResponderEvent) => {
+          const tap = isTap(touch.current, point(e));
+          touch.current = null;
+          if (!tap) return;
+          cancelOpen();
+          pendingOpen.current = setTimeout(() => {
+            pendingOpen.current = null;
+            onAction({ type: 'open_artifact', artifact: artifactId });
+          }, FRAME_TAP_DELAY_MS);
+        },
+      }
+    : {};
+
+  return (
+    <View style={[styles.frame, { height }]} accessibilityLabel={card.text} {...tapProps}>
+      <WebView
+        source={{ uri: pageUrl }}
+        // '*' on purpose: react-native-webview opens any URL that fails originWhitelist
+        // in the OS browser. The real allowlist is onShouldStartLoadWithRequest.
+        originWhitelist={['*']}
+        onShouldStartLoadWithRequest={(req) => {
+          const d = navDecision(req.url, pageUrl);
+          if (d.kind === 'action') {
+            cancelOpen(); // the button wins over the frame tap
+            const button = card.buttons.find((b) => b.id === d.buttonId);
+            if (button) onAction(button.action);
+            return false;
+          }
+          return d.kind === 'allow';
+        }}
+        onLoadEnd={(e) => onNav(e.nativeEvent.title, e.nativeEvent.url)}
+        onNavigationStateChange={(n) => onNav(n.title, n.url)}
+        onError={() => setFailed(true)}
+        onHttpError={() => setFailed(true)}
+        onRenderProcessGone={() => setFailed(true)}
+        javaScriptEnabled // the kit's charts; card pages carry no agent-written JS
+        domStorageEnabled={false}
+        setSupportMultipleWindows={false}
+        javaScriptCanOpenWindowsAutomatically={false}
+        allowFileAccess={false}
+        allowsLinkPreview={false}
+        mixedContentMode="never"
+        scrollEnabled={false}
+        nestedScrollEnabled={false}
+        overScrollMode="never"
+        style={{ backgroundColor: 'transparent' }}
+        containerStyle={{ backgroundColor: theme.bg }}
+      />
+    </View>
+  );
+}
+
+/** Text fallback: offline, failed render, or no render URL. Buttons still work. */
+function CardText({ card, onAction }: { card: Card; onAction: (a: CardAction) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.textCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <Text selectable style={[styles.text, { color: theme.text }]}>
+        {card.text || 'Card'}
+      </Text>
+      {card.buttons.length > 0 && (
+        <View style={styles.buttons}>
+          {card.buttons.map((b) => (
+            <Pressable
+              key={b.id}
+              onPress={() => onAction(b.action)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.button, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.buttonText, { color: theme.accent }]}>{b.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const RESOLVED: Record<'once' | 'deny', string> = { once: 'Approved once', deny: 'Denied' };
+
+export function approvalStatusLine(view: ApprovalView): string {
+  switch (view.status) {
+    case 'pending':
+      return view.error ?? (view.secondsLeft === null ? 'Hermes is waiting for you.' : `Expires in ${formatCountdown(view.secondsLeft)}`);
+    case 'sending':
+      return 'Sending…';
+    case 'resolved':
+      return view.choice ? RESOLVED[view.choice] : 'Answered';
+    case 'expired':
+      return 'Expired: unanswered, so Hermes denied it';
+    case 'closed':
+      return 'No longer waiting for an answer';
+  }
+}
+
+/** The bridge's approval card, native: Approve once / Deny, then a status line. */
+function ApprovalCard({ card, online, approval }: { card: Card; online: boolean; approval?: ApprovalProps }) {
+  const theme = useTheme();
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  const ticking = card.approval?.expiresAt != null && approval?.runLive !== false;
+  useEffect(() => {
+    if (!ticking) return;
+    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(t);
+  }, [ticking]);
+  const view = chatApprovalView(card, {
+    local: approval?.local ?? { phase: 'idle' },
+    answer: approval?.answer,
+    runLive: approval?.runLive ?? false,
+    nowSec: now,
+  });
+  const live = canAnswer(view) && online && !!approval;
+  const buttons = approvalButtons(card);
+  const done = view.status === 'resolved' || view.status === 'expired' || view.status === 'closed';
+  return (
+    <View
+      testID={`approval-${card.id}`}
+      style={[styles.textCard, { backgroundColor: theme.warnBg, borderColor: theme.border }]}
+      accessibilityLiveRegion="polite"
+    >
+      <Text style={[styles.approvalTitle, { color: theme.warnText }]}>Approval needed</Text>
+      <Text selectable style={[styles.text, { color: theme.text }]}>
+        {card.text.replace(/\. Answer it in an app that supports approvals; unanswered means denied\.$/, '') || 'Hermes wants to run a command.'}
+      </Text>
+      {!done && buttons.length > 0 && (
+        <View style={styles.buttons}>
+          {buttons.map((b) => {
+            const sending = view.status === 'sending' && view.choice === b.choice;
+            return (
+              <Pressable
+                key={b.id}
+                testID={`approval-${b.choice}`}
+                onPress={() => approval?.onAnswer(b.choice)}
+                disabled={!live}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !live }}
+                style={({ pressed }) => [
+                  styles.button,
+                  {
+                    borderColor: b.choice === 'deny' ? theme.danger : theme.accent,
+                    backgroundColor: b.choice === 'once' ? theme.accent : 'transparent',
+                    opacity: !live ? 0.45 : pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                {sending ? (
+                  <ActivityIndicator size="small" color={b.choice === 'once' ? theme.accentText : theme.danger} />
+                ) : (
+                  <Text style={[styles.buttonText, { color: b.choice === 'once' ? theme.accentText : theme.danger }]}>{b.label}</Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <Text testID="approval-status" style={[styles.approvalStatus, { color: view.status === 'pending' && view.error ? theme.danger : theme.textDim }]}>
+        {!online && !done ? 'Offline: answer when you’re back online.' : approvalStatusLine(view)}
+      </Text>
+    </View>
+  );
+}
+
+export const CardView = memo(CardViewImpl);
+
+const styles = StyleSheet.create({
+  frame: { marginTop: 8, borderRadius: 14, overflow: 'hidden' },
+  textCard: { marginTop: 8, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 12 },
+  text: { fontSize: 15, lineHeight: 21 },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  button: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  buttonText: { fontSize: 14, fontWeight: '600' },
+  approvalTitle: { fontSize: 13, fontWeight: '700', marginBottom: 4 },
+  approvalStatus: { fontSize: 12, marginTop: 8 },
+});

@@ -1,0 +1,81 @@
+# Hermes Mobile bridge — systemd USER unit. TEMPLATE: read every "REPLACE" below.
+# Runs as the login user; needs no root. %h is that user's home (systemd expands it).
+# Survives logout/reboot because linger is enabled for the user.
+#
+# A2: the code runs from the release-pinned worktree ~/hermes-mobile-live (detached at a
+# deploy-* tag, moved only by deploy/deploy.sh), NOT the working checkout ~/hermes-mobile
+# that lanes merge into. State lives in ~/.local/share/hermes-mobile. The code dir is
+# read-only to the service. One-time switch: deploy/cutover.md.
+#
+# Install (see bridge/README.md "Running under systemd"):
+#   install -m 644 deploy/hermes-mobile-bridge.user.service \
+#       ~/.config/systemd/user/hermes-mobile-bridge.service
+#   ~/.config/hermes-mobile/bridge.env   non-secret settings (0600)
+#   ~/.config/hermes-mobile/api_key      Hermes API_SERVER_KEY only (0600)
+# Cut over from a hand-started bridge with deploy/swap-to-systemd.sh.
+[Unit]
+Description=Hermes Mobile bridge (Tailscale only, user unit)
+Documentation=file://%h/hermes-mobile-live/bridge/README.md
+After=network-online.target
+Wants=network-online.target
+# Never give up restarting (tailscale IP may appear late after boot).
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=%h/hermes-mobile-live/bridge
+EnvironmentFile=%h/.config/hermes-mobile/bridge.env
+Environment=HERMES_MOBILE_DB=%h/.local/share/hermes-mobile/hermes-mobile.db
+# /agent/status "undeployed" = the running commit != <branch> HEAD in the working
+# checkout (its .git is read, never written; ProtectHome=read-only covers that).
+# REPLACE the branch if you deploy from another one.
+Environment=HERMES_MOBILE_SOURCE_REPO=%h/hermes-mobile
+Environment=HERMES_MOBILE_SOURCE_BRANCH=main
+# Key never enters the environment or the unit: systemd copies it into a
+# private ramfs dir ($CREDENTIALS_DIRECTORY), which config.py reads.
+LoadCredential=hermes_api_key:%h/.config/hermes-mobile/api_key
+# REPLACE 100.x.y.z with this node's Tailscale IPv4 (`tailscale ip -4`), or drop --host
+# to have serve ask tailscale itself. serve refuses any address that is not one of this
+# node's Tailscale addresses (or loopback, for a local TLS proxy). /internal/* is served
+# ONLY on the 127.0.0.1:8644 listener; drop --internal-port if nothing on the box needs it.
+ExecStart=%h/hermes-mobile-live/bridge/.venv/bin/hermes-mobile serve --host 100.x.y.z --port 8643 --internal-port 8644
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# --- hardening that works in a user manager ---
+NoNewPrivileges=yes
+# W3b-B: /agent/status runs patches/apply-*.sh --check, and GNU `patch --dry-run`
+# writes temp files. The bridge points their TMPDIR at <dir of HERMES_MOBILE_DB>/.patch-check-tmp
+# (inside ReadWritePaths); PrivateTmp=yes is the fallback that keeps /tmp writable too.
+# Without either, every check would report "not applied".
+PrivateTmp=yes
+ProtectSystem=strict
+# A2: state only (the DB + -wal/-shm, .patch-check-tmp/, uploads/, config-backups/, artifacts/).
+# The code checkout is NOT writable. Create it first: install -d -m 700 ~/.local/share/hermes-mobile
+ReadWritePaths=%h/.local/share/hermes-mobile
+# W2-B uploads (create it first: install -d -m 700 ~/.local/share/hermes-mobile/uploads)
+ReadWritePaths=-%h/.local/share/hermes-mobile/uploads
+# W3-B approval rules: PUT /approval-rules rewrites ~/.hermes/config.yaml by temp file +
+# rename, which needs the DIRECTORY writable (a file-only path can't be renamed over).
+# This widens the bridge to all of ~/.hermes; the code touches only config.yaml (and its
+# .config.yaml.hm-*.tmp). Without these two lines the route fails closed (500, nothing
+# written). Backups: install -d -m 700 ~/.local/share/hermes-mobile/config-backups
+ReadWritePaths=-%h/.hermes
+ReadWritePaths=-%h/.local/share/hermes-mobile/config-backups
+# WIKI1 notes/wiki (off by default; opt in with HERMES_MOBILE_WIKI_ROOTS in bridge.env).
+# Give each WRITABLE root a ReadWritePaths line; read-only roots get none, so
+# ProtectHome=read-only enforces them. An owned root keeps its trash in <root>/.trash.
+# Example (REPLACE with your own roots, then uncomment):
+#ReadWritePaths=-%h/notes
+ProtectHome=read-only
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=default.target

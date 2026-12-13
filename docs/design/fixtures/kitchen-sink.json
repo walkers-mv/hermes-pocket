@@ -1,0 +1,276 @@
+{
+  "v": 1,
+  "id": "c_fixture_kitchen_sink",
+  "kind": "custom",
+  "author": "agent",
+  "tone": "accent",
+  "title": "Every primitive",
+  "body": [
+    {
+      "type": "text",
+      "text": "Body text with **bold**, *italic* and `code`.",
+      "style": "body",
+      "md": true
+    },
+    {
+      "type": "text",
+      "text": "Title style",
+      "style": "title"
+    },
+    {
+      "type": "text",
+      "text": "Mono 42.0",
+      "style": "mono",
+      "tone": "danger"
+    },
+    {
+      "type": "row",
+      "gap": "m",
+      "children": [
+        {
+          "type": "stat",
+          "label": "Spent",
+          "value": 42.5,
+          "prefix": "£",
+          "delta": "+12%",
+          "deltaTone": "danger"
+        },
+        {
+          "type": "stat",
+          "label": "Cups",
+          "value": 31
+        },
+        {
+          "type": "stat",
+          "label": "Avg",
+          "value": 1.37,
+          "prefix": "£",
+          "unit": "/cup"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "gap": "s",
+      "children": [
+        {
+          "type": "badge",
+          "text": "neutral",
+          "tone": "neutral"
+        },
+        {
+          "type": "badge",
+          "text": "accent",
+          "tone": "accent"
+        },
+        {
+          "type": "badge",
+          "text": "ok",
+          "tone": "ok"
+        },
+        {
+          "type": "badge",
+          "text": "warn",
+          "tone": "warn"
+        },
+        {
+          "type": "badge",
+          "text": "danger",
+          "tone": "danger"
+        }
+      ]
+    },
+    {
+      "type": "kv",
+      "items": [
+        {
+          "k": "Device",
+          "v": "Pixel 9"
+        },
+        {
+          "k": "Paired",
+          "v": "Nov 27"
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "items": [
+        "First",
+        "Second",
+        "Third"
+      ],
+      "ordered": true
+    },
+    {
+      "type": "list",
+      "items": [
+        "Apples",
+        "Pears"
+      ]
+    },
+    {
+      "type": "progress",
+      "value": 0.62,
+      "label": "Step goal",
+      "tone": "ok"
+    },
+    {
+      "type": "chart",
+      "spec": {
+        "type": "bar",
+        "labels": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri"
+        ],
+        "series": [
+          {
+            "name": "Steps",
+            "values": [
+              8200,
+              10400,
+              6100,
+              12000,
+              9300
+            ]
+          }
+        ],
+        "target": 10000,
+        "targetLabel": "Goal"
+      }
+    },
+    {
+      "type": "chart",
+      "spec": {
+        "type": "line",
+        "labels": [
+          "W1",
+          "W2",
+          "W3",
+          "W4"
+        ],
+        "series": [
+          {
+            "name": "Coffee",
+            "values": [
+              40,
+              35,
+              42,
+              38
+            ]
+          },
+          {
+            "name": "Lunch",
+            "values": [
+              30,
+              32,
+              31,
+              36
+            ]
+          }
+        ],
+        "prefix": "£"
+      }
+    },
+    {
+      "type": "table",
+      "columns": [
+        "Day",
+        "Steps",
+        "Goal"
+      ],
+      "align": [
+        "left",
+        "right",
+        "right"
+      ],
+      "rows": [
+        [
+          "Mon",
+          "8,200",
+          "82%"
+        ],
+        [
+          "Tue",
+          "10,400",
+          "104%"
+        ],
+        [
+          "Wed",
+          "6,100",
+          "61%"
+        ]
+      ]
+    },
+    {
+      "type": "callout",
+      "text": "Heads up: the freezer door sensor reported open for 4 minutes.",
+      "tone": "warn"
+    },
+    {
+      "type": "divider"
+    },
+    {
+      "type": "image",
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "alt": "A single blue pixel",
+      "aspect": 4
+    },
+    {
+      "type": "future-node",
+      "foo": 1,
+      "fallback": {
+        "type": "text",
+        "text": "fallback for an unknown node",
+        "style": "caption"
+      }
+    },
+    {
+      "type": "another-future-node"
+    }
+  ],
+  "actions": [
+    {
+      "id": "b0",
+      "label": "Open coffee report",
+      "style": "primary",
+      "action": {
+        "type": "open_artifact",
+        "artifact": "coffee-month.html"
+      }
+    },
+    {
+      "id": "b1",
+      "label": "Say thanks",
+      "style": "secondary",
+      "action": {
+        "type": "reply",
+        "text": "Thanks!"
+      }
+    },
+    {
+      "id": "b2",
+      "label": "Draft a follow-up",
+      "style": "secondary",
+      "action": {
+        "type": "prefill",
+        "text": "Can you also break that down by week?"
+      }
+    },
+    {
+      "id": "b3",
+      "label": "Copy total",
+      "style": "secondary",
+      "action": {
+        "type": "copy",
+        "text": "£42.50"
+      }
+    }
+  ],
+  "fallback": {
+    "text": "A card with every primitive."
+  }
+}

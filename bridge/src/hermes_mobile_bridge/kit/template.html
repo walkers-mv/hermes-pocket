@@ -1,0 +1,205 @@
+<!doctype html>
+<!--
+  Hermes Mobile artifact starter (kit v1). Copy this file, keep the <head>,
+  and replace the body with what the user asked for: delete every section you
+  don't need. Rules the viewer enforces or the phone needs:
+  - Keep the two root-relative kit links exactly as written (/kit/v1/...).
+    Nothing else may load from the network: no CDNs, fonts, remote images,
+    fetch/XHR. Put data inline (in HTML or data-chart JSON).
+  - One column on a phone. Don't set fixed widths; wide tables go in
+    .h-table-wrap. Tap targets at least 44px tall (the kit's lists and tabs are).
+  - The kit handles light/dark. Don't hardcode colours: use the --h-* variables
+    (--h-text, --h-text-dim, --h-surface, --h-accent, --h-ok, --h-danger,
+    --h-c1…--h-c6 for chart series) if you add your own CSS.
+  - Lead with the answer: the headline number or conclusion goes first.
+  - If the user has to DO something (tick, choose, send a decision, refresh), give
+    the page ONE clear verb via data-act on a .h-btn — see the commented block near
+    the end of this file. A page with no verb is a poster; a row of buttons is noise.
+    Only add it when the card actually asks for input.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Title of the artifact</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/v1/hermes.css">
+<script src="/kit/v1/hermes.js" defer></script>
+</head>
+<body>
+<main class="h-page">
+
+  <header class="h-header">
+    <div class="h-eyebrow">Category · 27 Nov 2026</div>
+    <h1>Headline that states the answer</h1>
+    <p class="h-sub">One sentence of context: what this covers and where the data came from.</p>
+  </header>
+
+  <!-- Key numbers: .h-grid.h-2 / .h-3 / .h-4 sit two across on phones.
+       .h-delta.h-up / .h-down (with an arrow) are ONLY for change vs a previous
+       period. For a neutral note under a number (a count, a list of days, "of 49,000
+       goal") use a plain .h-delta, or .h-sub. Don't let the arrow imply a trend. -->
+  <section class="h-grid h-2">
+    <div class="h-card h-stat">
+      <div class="h-label">Metric</div>
+      <div class="h-value">1,284</div>
+      <div class="h-delta h-up">12% vs last week</div>
+    </div>
+    <div class="h-card h-stat">
+      <div class="h-label">Another metric</div>
+      <div class="h-value">3.4 h</div>
+      <div class="h-delta h-down">0.6 h vs last week</div>
+    </div>
+    <div class="h-card h-stat">
+      <div class="h-label">Days on target</div>
+      <div class="h-value">3 / 5</div>
+      <div class="h-delta">Tue, Thu, Fri</div>
+    </div>
+  </section>
+
+  <!-- Chart: type "bar" | "line" | "spark". For a goal or threshold use "target"
+       (a dashed line), not a second series of identical values. Several series
+       (grouped bars / several lines) get a legend automatically. Money and units:
+       "prefix":"£" (or "$", "€") goes before numbers, "unit":"%" or " kg" after. -->
+  <section class="h-section">
+    <h2>Trend</h2>
+    <div class="h-card">
+      <div class="h-chart" data-chart='{"type":"bar","labels":["Mon","Tue","Wed","Thu","Fri"],
+        "series":[{"name":"This week","values":[12,19,7,15,22]}],"target":15,"targetLabel":"Goal"}'></div>
+    </div>
+  </section>
+
+  <!-- Status notes: .h-callout with .h-ok / .h-warn / .h-danger, or plain for info. -->
+  <div class="h-callout h-warn"><strong>Heads-up:</strong> something the reader should act on.</div>
+
+  <!-- Table: wrap it so it scrolls sideways; <th data-sort> makes a column sortable;
+       .h-r right-aligns numbers; data-value gives the sort key when the text isn't one. -->
+  <section class="h-section">
+    <h2>Details</h2>
+    <div class="h-table-wrap">
+      <table class="h-table">
+        <thead><tr><th data-sort>Item</th><th data-sort class="h-r">Value</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>First</td><td class="h-r" data-value="42">42</td><td><span class="h-badge h-ok">OK</span></td></tr>
+          <tr><td>Second</td><td class="h-r" data-value="7">7</td><td><span class="h-badge h-warn">Check</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- List rows (good for items with a status or a number on the right). -->
+  <section class="h-section">
+    <h2>Items</h2>
+    <ul class="h-card h-list">
+      <li><div>Row title<div class="h-sub">secondary text</div></div><span class="h-badge h-info">New</span></li>
+      <li><div>Another row</div><span class="h-num">£18.40</span></li>
+    </ul>
+  </section>
+
+  <!-- Key/value facts and a progress bar. -->
+  <section class="h-card">
+    <dl class="h-kv"><dt>Owner</dt><dd>Hermes</dd><dt>Updated</dt><dd>09:41</dd></dl>
+    <p class="h-muted" style="margin-top:12px">Progress 64%</p>
+    <div class="h-progress"><span style="width:64%"></span></div>
+  </section>
+
+  <!-- Long or optional detail goes behind a disclosure instead of making the page longer. -->
+  <details class="h-card h-section">
+    <summary>Method and sources</summary>
+    <p>How the numbers were produced.</p>
+  </details>
+
+  <!--
+  ══ OPTIONAL: make the page answer back ══════════════════════════════════════
+  Commented out on purpose so a new artifact starts inert. Uncomment this whole
+  section only when the user has to tick, choose, send a decision or refresh.
+  Everything here was measured against kit/v1/hermes.js, not assumed:
+
+  · Verbs: data-act="reply" sends data-text as the user's message after they
+    confirm; "prefill" puts it in the composer unsent; "copy" copies it.
+  · The kit reads data-text AT CLICK TIME, so keep the attribute current from
+    your render() — no click handler and no Hermes.act() needed.
+  · Text is capped at 512 UTF-8 bytes; the kit throws rather than truncating.
+  · Hermes.state.get() / set(key, value) persists across app restarts and the
+    agent sees the saved values in its own prompt. Keys [A-Za-z0-9_.-]{1,64},
+    4 KB per value, 32 keys, 16 KB per artifact.
+  · Outside /a/ (a desktop preview) Hermes.state throws SYNCHRONOUSLY, so
+    .catch() alone is not a guard — try/catch it or the handler dies mid-render.
+  · ORDER: hermes.js is deferred, so it has not run yet while an inline script
+    executes during parsing. Start from DOMContentLoaded or Hermes is undefined.
+
+  To make this live: delete the comment markers wrapping the markup below — the
+  ones immediately above the <ul> and immediately after the closing </script> tag
+  — and leave THIS comment alone so the explanation stays hidden.
+  -->
+  <!--
+  <ul class="h-card" id="rows" style="list-style:none;margin:0;padding:0"></ul>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">
+    <button class="h-btn h-btn-primary" data-act="reply" id="send"
+            data-text="Nothing chosen yet.">Tell Hermes</button>
+    <button class="h-btn" data-act="prefill" data-text="Change the options">Edit instead</button>
+  </div>
+
+  <script>
+    "use strict";
+    var ITEMS = [{ id: "a", label: "Option A" },
+                 { id: "b", label: "Option B" },
+                 { id: "c", label: "Option C" }];
+    var chosen = [];
+
+    function save() {
+      try { Promise.resolve(Hermes.state.set("chosen", chosen)).catch(function () {}); }
+      catch (e) { }
+    }
+
+    function render() {
+      var ul = document.getElementById("rows");
+      ul.textContent = "";
+      ITEMS.forEach(function (it) {
+        var on = chosen.indexOf(it.id) !== -1;
+        var li = document.createElement("li");
+        var label = document.createElement("label");
+        label.style.cssText = "display:flex;align-items:center;justify-content:space-between;" +
+                              "gap:12px;min-height:48px;cursor:pointer";
+        var span = document.createElement("span");
+        span.textContent = it.label;
+        if (on) { span.style.color = "var(--h-text-dim)"; span.style.textDecoration = "line-through"; }
+        var box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = on;
+        box.style.cssText = "width:22px;height:22px;accent-color:var(--h-accent)";
+        box.addEventListener("change", function () {
+          var i = chosen.indexOf(it.id);
+          if (box.checked && i === -1) chosen.push(it.id);
+          if (!box.checked && i !== -1) chosen.splice(i, 1);
+          save();
+          render();
+        });
+        label.appendChild(span);
+        label.appendChild(box);
+        li.appendChild(label);
+        ul.appendChild(li);
+      });
+      document.getElementById("send").setAttribute("data-text",
+        chosen.length ? "Chosen: " + chosen.join(", ") + "." : "Nothing chosen yet.");
+    }
+
+    function boot() {
+      try {
+        Promise.resolve(Hermes.state.get()).then(function (s) {
+          chosen = Array.isArray(s.chosen) ? s.chosen : [];
+          render();
+        }).catch(render);
+      } catch (e) { render(); }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", boot);
+    } else { boot(); }
+  </script>
+  -->
+
+  <footer class="h-footer">Generated by Hermes · 27 Nov 2026</footer>
+</main>
+</body>
+</html>

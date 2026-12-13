@@ -1,0 +1,18 @@
+{
+ "lease": {
+  "accepted_at": 1795998390.7509844,
+  "allowlist_sha": "86ef155fa93d4438821bbc8e8c6136fbdf84ccd94bc76ad34204fabfe375f8e6",
+  "attempt": 1,
+  "branch": "kd/t_837244be",
+  "cancel_requested": true,
+  "claimed_at": 1795998390.7469766,
+  "end_reason": null,
+  "expires_at": 1795999290.756066,
+  "holder": "kd-leader",
+  "id": "l_0787f9a1b98b",
+  "lane_name": "kd-abc123",
+  "repo": "kd-scratch",
+  "status": "active",
+  "task_id": "t_837244be"
+ }
+}

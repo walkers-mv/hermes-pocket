@@ -1,0 +1,51 @@
+# ntfy server config for Hermes Mobile push (package N2, decision D5).
+# ntfy v2.38.1+ at go-live (tested on v2.37.2). See docs/ops-runbook.md "ntfy push server" for the pin and checksum.
+#
+# Reachability: ntfy listens on loopback ONLY. The phone reaches it through
+#   tailscale serve --bg --https=8446 http://127.0.0.1:2586
+# so it is tailnet-only, with TLS terminated by tailscaled. Nothing here binds
+# a LAN, tailnet or public interface.
+#
+# Installed copy: ~/.config/ntfy/server.yml (the unit passes --config to it).
+
+base-url: "https://<box>.<tailnet>.ts.net:8446"
+listen-http: "127.0.0.1:2586"
+
+# Message cache: lets a phone that was off the tailnet get missed pushes when it
+# reconnects (the ntfy app polls with since=<last id>). Pushes carry only
+# {event_id, kind}, never message text, so the cache holds nothing sensitive.
+cache-file: "~/.local/share/ntfy/cache.db"
+cache-duration: "12h"
+
+# --- access control -------------------------------------------------------
+# Everything is denied unless an ACL entry below (or one added with
+# `ntfy access`) allows it.
+auth-file: "~/.local/share/ntfy/user.db"
+auth-default-access: "deny-all"
+#
+# UnifiedPush requirement (ntfy docs config.md "Example: UnifiedPush" and
+# unifiedpush.org "ntfy - Restricting Access with ACL"): the application server
+# (our bridge, N1) must be able to publish to the endpoint topic WITHOUT a login,
+# and UnifiedPush topics all start with "up". So anonymous users get WRITE-ONLY
+# on up*: they can publish to an endpoint they already know, but cannot
+# subscribe to, read or list anything. Endpoint topic names are random and
+# unguessable, and the only clients who can reach this server are on the tailnet.
+# Reading up* (what the phone's ntfy app does as the distributor) needs a login:
+# that user is created by hand at go-live (`ntfy user add`, `ntfy access`), so no
+# password hash ever lands in this repo.
+auth-access:
+  - "everyone:up*:wo"
+
+# tailscale serve proxies from 127.0.0.1 and sets X-Forwarded-For to the
+# tailnet peer's address; use it so rate limits are per device, not shared.
+behind-proxy: true
+
+# No web UI, no sign-up/login API, no reservations, no attachments (no
+# attachment-cache-dir), no e-mail, no web push, no Firebase, no upstream.
+web-root: "disable"
+enable-signup: false
+enable-login: false
+enable-reservations: false
+
+log-level: "info"
+log-format: "text"

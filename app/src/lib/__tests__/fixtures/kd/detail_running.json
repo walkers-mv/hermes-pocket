@@ -1,0 +1,53 @@
+{
+ "assignee": "@kd",
+ "blocked_at": null,
+ "board": "default",
+ "comments": [
+  {
+   "author": "hermes-picker",
+   "author_kind": "agent",
+   "body": "Claimed (lease l_0787f9a1b98b, attempt 1)",
+   "created_at": 1795998390.0,
+   "id": 5,
+   "kind": "comment"
+  }
+ ],
+ "comments_truncated": false,
+ "created_at": 1795998390.0,
+ "dispatch": {
+  "gate": null,
+  "lease": {
+   "attempt": 1,
+   "branch": "kd/t_837244be",
+   "cancel_requested": false,
+   "failure_limit": 2,
+   "holder": "kd-leader",
+   "id": "l_0787f9a1b98b",
+   "lane_name": "kd-abc123",
+   "last_alive_at": 1795998390.756066,
+   "last_progress_at": 1795998390.754234,
+   "repo": "kd-scratch",
+   "status": "active"
+  }
+ },
+ "id": "t_837244be",
+ "lane": "running",
+ "links": [],
+ "moved_at": 1795998390.0,
+ "needs_you": false,
+ "note": "Tests pass",
+ "note_kind": "heartbeat",
+ "question": null,
+ "runs": [
+  {
+   "created_at": 1795998390.0,
+   "id": 2,
+   "label": "Run 1 \u00b7 running",
+   "log": null,
+   "started_at": 1795998390.0
+  }
+ ],
+ "title": "FIXTURE: show me",
+ "updated_at": 1795998390.7385945,
+ "workspace": "kd-scratch"
+}

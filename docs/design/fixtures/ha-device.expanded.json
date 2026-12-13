@@ -1,0 +1,99 @@
+{
+  "v": 1,
+  "id": "c_fixture_ha_device",
+  "kind": "ha-device",
+  "author": "agent",
+  "tone": "ok",
+  "title": "Kitchen light",
+  "body": [
+    {
+      "type": "row",
+      "gap": "s",
+      "align": "center",
+      "children": [
+        {
+          "type": "badge",
+          "text": "On",
+          "tone": "ok"
+        },
+        {
+          "type": "text",
+          "text": "Kitchen",
+          "style": "caption"
+        }
+      ]
+    },
+    {
+      "type": "kv",
+      "items": [
+        {
+          "k": "Brightness",
+          "v": "80%"
+        },
+        {
+          "k": "Colour temp",
+          "v": "2700 K"
+        }
+      ]
+    },
+    {
+      "type": "chart",
+      "spec": {
+        "type": "spark",
+        "labels": [
+          "06",
+          "09",
+          "12",
+          "15",
+          "18"
+        ],
+        "series": [
+          {
+            "name": "Brightness",
+            "values": [
+              0,
+              0,
+              80,
+              80,
+              100
+            ]
+          }
+        ],
+        "unit": "%"
+      },
+      "fallback": {
+        "type": "text",
+        "text": "Brightness today: 0% → 100%",
+        "style": "caption"
+      }
+    },
+    {
+      "type": "text",
+      "text": "Changed 12:01 · light.kitchen",
+      "style": "caption"
+    }
+  ],
+  "actions": [
+    {
+      "id": "b0",
+      "label": "Turn off",
+      "style": "primary",
+      "action": {
+        "type": "reply",
+        "text": "Turn off the kitchen light"
+      }
+    },
+    {
+      "id": "b1",
+      "label": "Dim to 30%",
+      "style": "secondary",
+      "action": {
+        "type": "reply",
+        "text": "Set the kitchen light to 30% brightness"
+      }
+    }
+  ],
+  "fallback": {
+    "text": "Kitchen light: On"
+  }
+}

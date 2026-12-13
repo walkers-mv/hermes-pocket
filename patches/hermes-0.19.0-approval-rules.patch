@@ -1,0 +1,333 @@
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -1486,6 +1486,7 @@
+             ("GET", "/v1/capabilities", self._handle_capabilities),
+             ("GET", "/v1/skills", self._handle_skills),
+             ("GET", "/v1/toolsets", self._handle_toolsets),
++            ("GET", "/v1/approval-patterns", self._handle_approval_patterns),
+             ("GET", "/api/sessions", self._handle_list_sessions),
+             ("POST", "/api/sessions", self._handle_create_session),
+             ("GET", "/api/sessions/{session_id}", self._handle_get_session),
+@@ -2059,6 +2060,7 @@
+                 "jobs_admin": False,
+                 "memory_write_api": False,
+                 "skills_api": True,
++                "approval_rules": {"deny": True, "live_reload": True},
+                 "audio_api": False,
+                 "realtime_voice": False,
+                 "session_continuity_header": "X-Hermes-Session-Id",
+@@ -2078,6 +2080,7 @@
+                 "run_stop": {"method": "POST", "path": "/v1/runs/{run_id}/stop"},
+                 "skills": {"method": "GET", "path": "/v1/skills"},
+                 "toolsets": {"method": "GET", "path": "/v1/toolsets"},
++                "approval_patterns": {"method": "GET", "path": "/v1/approval-patterns"},
+                 "sessions": {"method": "GET", "path": "/api/sessions"},
+                 "session_create": {"method": "POST", "path": "/api/sessions"},
+                 "session": {"method": "GET", "path": "/api/sessions/{session_id}"},
+@@ -2179,6 +2182,28 @@
+             "data": data,
+         })
+ 
++    async def _handle_approval_patterns(self, request: "web.Request") -> "web.Response":
++        """GET /v1/approval-patterns — the command-approval rule keys.
++
++        Read-only: ``[{key, description, hardline}]`` from the HARDLINE and
++        dangerous-pattern tables. ``key`` is what ``command_allowlist`` /
++        ``command_denylist`` entries in config.yaml use. Hardline keys can be
++        neither allowed nor un-blocked.
++        """
++        auth_err = self._check_auth(request)
++        if auth_err:
++            return auth_err
++        try:
++            from tools.approval import list_approval_patterns
++            data = list_approval_patterns()
++        except Exception:
++            logger.exception("GET /v1/approval-patterns failed")
++            return web.json_response(
++                _openai_error("Failed to list approval patterns", err_type="server_error"),
++                status=500,
++            )
++        return web.json_response({"object": "list", "data": data})
++
+     # ------------------------------------------------------------------
+     # /api/sessions — thin client/session resource API
+     # ------------------------------------------------------------------
+--- a/tools/approval.py
++++ b/tools/approval.py
+@@ -2175,6 +2175,7 @@
+     Accept both the current canonical key and the legacy regex-derived key so
+     existing command_allowlist entries continue to work after key migrations.
+     """
++    _refresh_permanent_allowlist()
+     aliases = _approval_key_aliases(pattern_key)
+     with _lock:
+         if any(alias in _permanent_approved for alias in aliases):
+@@ -2184,15 +2185,193 @@
+ 
+ 
+ def approve_permanent(pattern_key: str):
+-    """Add a pattern to the permanent allowlist."""
++    """Add a pattern to the permanent allowlist.
++
++    The in-memory set is re-synced from config.yaml first, so an 'always'
++    answer never resurrects an entry the user removed from the file since
++    the last check. save_permanent_allowlist() then persists it.
++    """
++    _refresh_permanent_allowlist()
+     with _lock:
+         _permanent_approved.add(pattern_key)
+ 
+ 
+ def load_permanent(patterns: set):
+-    """Bulk-load permanent allowlist entries from config."""
++    """Load permanent allowlist entries from config, REPLACING the set.
++
++    command_allowlist in config.yaml is the source of truth, so a removal
++    from the file must also drop the entry from memory.
++    """
++    global _allowlist_signature
+     with _lock:
++        _permanent_approved.clear()
+         _permanent_approved.update(patterns)
++        _allowlist_signature = tuple(sorted(str(p) for p in patterns))
++
++
++# ---------------------------------------------------------------------------
++# Live approval rules: command_allowlist (Auto) and command_denylist (Block).
++#
++# Both are read through load_config_readonly(), which is cached on
++# config.yaml's (mtime_ns, size): edits to the file apply on the next command
++# check, without a restart, and cost one stat() when nothing changed. On a
++# YAML parse error load_config keeps the last good config in-process, so a
++# broken edit does not silently drop the Block list.
++#
++# Entry format (same for both lists): a dangerous-pattern key such as
++# "recursive delete" (see GET /v1/approval-patterns), an exact command, or a
++# shell-style glob ("podman *").
++# ---------------------------------------------------------------------------
++_allowlist_signature: tuple | None = None
++
++
++def _read_rule_list(config: dict, key: str) -> list:
++    raw = (config or {}).get(key) or []
++    if isinstance(raw, str):
++        raw = [raw]
++    if not isinstance(raw, (list, tuple, set)):
++        return []
++    return [p.strip() for p in raw if isinstance(p, str) and p.strip()]
++
++
++def _config_rule_lists() -> tuple | None:
++    """(command_allowlist, command_denylist) from config, or None if unreadable."""
++    try:
++        from hermes_cli.config import load_config_readonly
++        config = load_config_readonly() or {}
++    except Exception as e:
++        logger.warning("Failed to read approval rules: %s", type(e).__name__)
++        return None
++    return (_read_rule_list(config, "command_allowlist"),
++            _read_rule_list(config, "command_denylist"))
++
++
++def _refresh_permanent_allowlist() -> None:
++    """Replace the in-memory permanent set when command_allowlist changed.
++
++    Adds AND removals in config.yaml apply live. Session approvals
++    (_session_approved) are separate and untouched. An 'always' entry whose
++    save to config failed stays in memory until the file next changes.
++    """
++    lists = _config_rule_lists()
++    if lists is None:
++        return  # unreadable config: keep the last-known set
++    signature = tuple(sorted(lists[0]))
++    if signature == _allowlist_signature:
++        return
++    load_permanent(set(lists[0]))
++
++
++def _dangerous_pattern_keys(command: str) -> set:
++    """Every dangerous-pattern key the command matches (with legacy aliases).
++
++    detect_dangerous_command() stops at the first match; a Block rule must
++    fire when ANY matching category is blocked.
++    """
++    keys: set = set()
++    if _command_parser_limit_exceeded(command):
++        return keys  # the hardline floor already blocks these
++    for command_variant in _command_detection_variants(command):
++        command_lower = command_variant.lower()
++        for pattern_re, description in DANGEROUS_PATTERNS_COMPILED:
++            if pattern_re.search(command_lower):
++                keys.add(description)
++    try:
++        normalized = _normalize_command_for_detection(command)
++        for description, _ in _execution_flag_findings(normalized):
++            keys.add(description)
++    except Exception:
++        pass
++    aliased: set = set()
++    for key in keys:
++        aliased |= _approval_key_aliases(key)
++    return aliased
++
++
++def _denylist_candidates(command: str) -> set:
++    """Lower-cased command texts a Block rule is matched against: the whole
++    command, its normalized/deobfuscated variants, and every top-level
++    segment of each (so "ls; podman rm x" still hits "podman *")."""
++    texts = {(command or "").strip().lower()}
++    for command_variant in _command_detection_variants(command):
++        texts.add(command_variant.strip().lower())
++    for text in list(texts):
++        for segment in _iter_top_level_shell_segments(text):
++            segment = segment.strip()
++            if segment:
++                texts.add(segment)
++    texts.discard("")
++    return texts
++
++
++def _match_command_denylist(command: str) -> str | None:
++    """Return the command_denylist entry that blocks this command, or None."""
++    lists = _config_rule_lists()
++    entries = lists[1] if lists else []
++    if not entries or not (command or "").strip():
++        return None
++    keys = None
++    texts = None
++    for entry in entries:
++        if keys is None:
++            keys = _dangerous_pattern_keys(command)
++        if _approval_key_aliases(entry) & keys:
++            return entry
++        if texts is None:
++            texts = _denylist_candidates(command)
++        entry_lower = entry.lower()
++        if entry_lower in texts:
++            return entry
++        if any(ch in entry_lower for ch in "*?[") and any(
++                fnmatch.fnmatchcase(text, entry_lower) for text in texts):
++            return entry
++    return None
++
++
++def _denylist_block_result(rule: str) -> dict:
++    """Standard block result for a command_denylist match."""
++    return {
++        "approved": False,
++        "approval_rule": rule,
++        "outcome": "blocked",
++        "user_consent": False,
++        "message": (
++            f"BLOCKED by approval rule '{rule}' (command_denylist in "
++            "config.yaml). The user set this to Block: it is denied without "
++            "asking, even under smart approval, /yolo or approvals.mode=off. "
++            "Do NOT retry or rephrase it, and do not try to reach the same "
++            "outcome another way."
++        ),
++    }
++
++
++def list_approval_patterns() -> list:
++    """[{key, description, hardline}] for every rule key, hardline first.
++
++    Keys are what command_allowlist / command_denylist entries and session
++    approvals use. A key that is also hardline is listed once, as hardline.
++    """
++    out: list = []
++    seen: set = set()
++
++    def _add(key: str, hardline: bool) -> None:
++        if key not in seen:
++            seen.add(key)
++            out.append({"key": key, "description": key, "hardline": hardline})
++
++    for _pattern, description in HARDLINE_PATTERNS:
++        _add(description, True)
++    for _pattern, description in DANGEROUS_PATTERNS:
++        _add(description, False)
++    for description in ("script execution via -e/-c flag",
++                        "script execution via heredoc",
++                        "shell command via -c/-lc flag"):
++        _add(description, False)
++    for tool in sorted(_READ_TOOL_EXEC_FLAGS):
++        for option in sorted(_READ_TOOL_EXEC_FLAGS[tool]):
++            _add(f"arbitrary program execution via {tool} {option}", False)
++    _add("execute_code", False)
++    return out
+ 
+ 
+ _ALLOWLIST_SHELL_OPERATOR_RE = re.compile(r"(?:\n|&&|\|\||[;&|<>`]|\$\()")
+@@ -2216,6 +2395,7 @@
+     if _has_allowlist_shell_operator(command):
+         return False
+ 
++    _refresh_permanent_allowlist()
+     with _lock:
+         patterns = tuple(_permanent_approved)
+ 
+@@ -2246,9 +2426,8 @@
+     try:
+         from hermes_cli.config import load_config
+         config = load_config()
+-        patterns = set(config.get("command_allowlist", []) or [])
+-        if patterns:
+-            load_permanent(patterns)
++        patterns = set(_read_rule_list(config, "command_allowlist"))
++        load_permanent(patterns)
+         return patterns
+     except Exception as e:
+         logger.warning("Failed to load permanent allowlist: %s", e)
+@@ -2260,7 +2439,9 @@
+     try:
+         from hermes_cli.config import load_config, save_config
+         config = load_config()
+-        config["command_allowlist"] = list(patterns)
++        existing = _read_rule_list(config, "command_allowlist")
++        added = sorted(p for p in patterns if isinstance(p, str) and p not in existing)
++        config["command_allowlist"] = existing + added
+         save_config(config)
+     except Exception as e:
+         logger.warning("Could not save allowlist: %s", e)
+@@ -2907,6 +3088,13 @@
+                        deny_pattern, command[:200])
+         return _user_deny_block_result(deny_pattern)
+ 
++    # command_denylist (Block rules): after HARDLINE / approvals.deny, BEFORE
++    # yolo, the allowlist, the smart helper and any prompt.
++    deny_rule = _match_command_denylist(command)
++    if deny_rule is not None:
++        logger.warning("Approval rule %r blocked a command", deny_rule)
++        return _denylist_block_result(deny_rule)
++
+     # --yolo: bypass all approval prompts. Gateway /yolo is session-scoped;
+     # CLI --yolo remains process-scoped via the env var for local use.
+     if _YOLO_MODE_FROZEN or is_current_session_yolo_enabled():
+@@ -3218,6 +3406,13 @@
+                        deny_pattern, command[:200])
+         return _user_deny_block_result(deny_pattern)
+ 
++    # command_denylist (Block rules): after HARDLINE / approvals.deny, BEFORE
++    # yolo, the allowlist, the smart helper and any prompt.
++    deny_rule = _match_command_denylist(command)
++    if deny_rule is not None:
++        logger.warning("Approval rule %r blocked a command", deny_rule)
++        return _denylist_block_result(deny_rule)
++
+     # --yolo or approvals.mode=off: bypass all approval prompts.
+     # Gateway /yolo is session-scoped; CLI --yolo remains process-scoped.
+     approval_mode = _get_approval_mode()
+@@ -3647,6 +3842,12 @@
+     if _should_skip_container_guards(env_type, has_host_access=has_host_access):
+         return {"approved": True, "message": None}
+ 
++    # command_denylist entry "execute_code" blocks it outright (S5).
++    _lists = _config_rule_lists()
++    if _lists and any(_approval_key_aliases(e) & {pattern_key} for e in _lists[1]):
++        logger.warning("Approval rule %r blocked execute_code", pattern_key)
++        return _denylist_block_result(pattern_key)
++
+     # --yolo or approvals.mode=off: bypass (session- or process-scoped).
+     approval_mode = _get_approval_mode()
+     if _YOLO_MODE_FROZEN or is_current_session_yolo_enabled() or approval_mode == "off":

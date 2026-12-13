@@ -1,0 +1,2 @@
+<!-- A1 crash reports: no permissions, no components. Files live in noBackupFilesDir. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />

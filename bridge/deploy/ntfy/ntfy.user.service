@@ -1,0 +1,44 @@
+# ntfy push server for Hermes Mobile (package N2, D5). systemd USER unit.
+# Runs as the login user (<user>), needs no root, and survives logout and
+# reboot because linger is enabled. Listens on 127.0.0.1:2586 only; the tailnet
+# reaches it through `tailscale serve --https=8446`.
+#
+# Install (docs/ops-runbook.md "ntfy push server" -> "Go live"):
+#   install -d -m 700 ~/.config/ntfy ~/.local/share/ntfy
+#   install -m 600 deploy/ntfy/server.yml ~/.config/ntfy/server.yml
+#   install -m 644 deploy/ntfy/ntfy.user.service ~/.config/systemd/user/ntfy.service
+[Unit]
+Description=ntfy push server for Hermes Mobile (loopback only, user unit)
+Documentation=file://%h/hermes-mobile/docs/ops-runbook.md
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+# Pinned binary; ~/toolchains/ntfy/current is a symlink to ntfy_<version>_linux_amd64.
+ExecStart=%h/toolchains/ntfy/current/ntfy serve --config %h/.config/ntfy/server.yml --no-log-dates
+# ntfy re-reads its config (log level etc.) on SIGHUP.
+ExecReload=/bin/kill --signal HUP $MAINPID
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+LimitNOFILE=10000
+
+# --- hardening that works in a user manager (same set as hermes-mobile-bridge) ---
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# The only writable path: cache.db and user.db. It must exist before start.
+ReadWritePaths=%h/.local/share/ntfy
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=default.target

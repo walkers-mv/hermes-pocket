@@ -1,0 +1,30 @@
+{
+ "_source": "Transcribed from app 1.11.5 jest fixtures: app/src/lib/__tests__/kanban.test.ts (TASK, the parseDetail fixture, the board summary, the lane page, the comment reply) and app/src/components/__tests__/kanban-screens.test.tsx (task(), detail(), counts(), boardServer). tests/test_kanban_shapes.py checks these literals are still in those files.",
+ "task": {"id": "k_3f9a1c2b7d10", "board": "default", "lane": "blocked", "title": "Fixture title", "note": "Fixture note",
+          "note_kind": "warn", "assignee": "@ops", "workspace": "~/fixture", "created_at": 1764320000.12,
+          "updated_at": 1764323600.5, "moved_at": 1764323600.5, "blocked_at": 1764323600.5, "needs_you": true},
+ "detail_extra": {
+   "question": {"text": "Fixture q?", "asked_at": 1764323600.5},
+   "links": [{"type": "depends_on", "task": {"id": "k_a", "title": "A", "lane": "done"}}],
+   "runs": [{"id": 7, "label": "Run 2", "created_at": 1764323000.0, "started_at": 1764322990.0,
+             "log": {"session_id": "20261128_101500_ab12cd"}}],
+   "comments": [{"id": 41, "author": "alice", "author_kind": "user", "kind": "comment", "body": "x",
+                 "created_at": 1764323700.0}],
+   "comments_truncated": true
+ },
+ "board": {"board": {"id": "default", "name": "default"}, "default_lane": "running",
+           "lanes": [{"id": "done", "label": "Done", "count": 9}],
+           "blocked": {"count": 1, "needs_you": 1, "alert": true}},
+ "lane_page": {"lane": "running", "next": "1.5:k_x"},
+ "boards": {"boards": [{"id": "default", "name": "default"}]},
+ "comment": {"id": 41, "author": "alice", "author_kind": "user", "kind": "comment", "body": "b", "created_at": 1},
+ "provenance": {
+   "app/src/lib/__tests__/kanban.test.ts": ["note_kind: 'warn'", "needs_you: true", "blocked_at: 1764323600.5",
+      "question: { text: 'Fixture q?', asked_at: 1764323600.5 }", "log: { session_id: '20261128_101500_ab12cd' }",
+      "author_kind: 'user', kind: 'comment'", "comments_truncated: true", "default_lane: 'running'",
+      "blocked: { count: 1, needs_you: 1, alert: true }", "next: '1.5:k_x'"],
+   "app/src/components/__tests__/kanban-screens.test.tsx": ["comments_truncated: false", "default_lane: 'running'",
+      "{ lane: m[1], items: lanes[m[1]] ?? [], next: null }", "{ boards: [{ id: 'default', name: 'default' }] }",
+      "needs_you: false"]
+ }
+}

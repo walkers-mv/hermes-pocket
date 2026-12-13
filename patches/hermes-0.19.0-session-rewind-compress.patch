@@ -1,0 +1,278 @@
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -1493,6 +1493,8 @@
+             ("DELETE", "/api/sessions/{session_id}", self._handle_delete_session),
+             ("GET", "/api/sessions/{session_id}/messages", self._handle_session_messages),
+             ("POST", "/api/sessions/{session_id}/fork", self._handle_fork_session),
++            ("POST", "/api/sessions/{session_id}/rewind", self._handle_rewind_session),
++            ("POST", "/api/sessions/{session_id}/compress", self._handle_compress_session),
+             ("POST", "/api/sessions/{session_id}/chat", self._handle_session_chat),
+             ("POST", "/api/sessions/{session_id}/chat/stream", self._handle_session_chat_stream),
+             ("POST", "/v1/chat/completions", self._handle_chat_completions),
+@@ -2035,6 +2037,8 @@
+                 "session_chat": True,
+                 "session_chat_streaming": True,
+                 "session_fork": True,
++                "session_rewind": True,
++                "session_compress": True,
+                 "admin_config_rw": False,
+                 "jobs_admin": False,
+                 "memory_write_api": False,
+@@ -2065,6 +2069,8 @@
+                 "session_delete": {"method": "DELETE", "path": "/api/sessions/{session_id}"},
+                 "session_messages": {"method": "GET", "path": "/api/sessions/{session_id}/messages"},
+                 "session_fork": {"method": "POST", "path": "/api/sessions/{session_id}/fork"},
++                "session_rewind": {"method": "POST", "path": "/api/sessions/{session_id}/rewind"},
++                "session_compress": {"method": "POST", "path": "/api/sessions/{session_id}/compress"},
+                 "session_chat": {"method": "POST", "path": "/api/sessions/{session_id}/chat"},
+                 "session_chat_stream": {"method": "POST", "path": "/api/sessions/{session_id}/chat/stream"},
+             },
+@@ -2449,6 +2455,9 @@
+             model=source.get("model"),
+             system_prompt=source.get("system_prompt"),
+             parent_session_id=source_id,
++            # Same marker CLI /branch writes, so resolve_resume_session_id()
++            # does not mistake the fork for a compression continuation.
++            model_config={"_branched_from": source_id},
+         )
+         messages = await asyncio.to_thread(db.get_messages, source_id)
+         await asyncio.to_thread(db.replace_messages, fork_id, messages)
+@@ -2466,6 +2475,238 @@
+         fork = await asyncio.to_thread(db.get_session, fork_id) or {"id": fork_id, "parent_session_id": source_id}
+         return web.json_response({"object": "hermes.session", "session": self._session_response(fork)}, status=201)
+ 
++    async def _handle_rewind_session(self, request: "web.Request") -> "web.Response":
++        """POST /api/sessions/{session_id}/rewind — soft-delete from a user message on.
++
++        Thin wrapper over ``SessionDB.rewind_to_message`` (the primitive behind
++        the CLI/TUI/gateway ``/undo``). Body: ``{"message_id": <int>}`` naming a
++        ``user`` message from ``GET /api/sessions/{id}/messages``. That message
++        and every later one flip to ``active=0``; rows stay on disk.
++        """
++        auth_err = self._check_auth(request)
++        if auth_err:
++            return auth_err
++        session_id = request.match_info["session_id"]
++        _, err = await self._get_existing_session_or_404(session_id)
++        if err:
++            return err
++        body, err = await self._read_json_body(request)
++        if err:
++            return err
++        raw_id = body.get("message_id")
++        if isinstance(raw_id, bool) or not isinstance(raw_id, int) or raw_id <= 0:
++            return web.json_response(_openai_error("message_id must be a positive integer", code="invalid_message_id"), status=400)
++        db = await self._ensure_session_db_async()
++        # Same id resolution as GET /messages, so ids taken from that listing
++        # address the session that actually holds them.
++        resolved_id = await asyncio.to_thread(db.resolve_resume_session_id, session_id)
++        rows = await asyncio.to_thread(db.get_messages, resolved_id, True)
++        target = next((m for m in rows if m.get("id") == raw_id), None)
++        if target is None:
++            return web.json_response(_openai_error(f"Message not found in session: {raw_id}", code="message_not_found"), status=404)
++        if target.get("role") != "user":
++            return web.json_response(_openai_error("rewind target must be a user message", code="invalid_rewind_target"), status=400)
++        try:
++            result = await asyncio.to_thread(db.rewind_to_message, resolved_id, raw_id)
++        except ValueError as exc:
++            return web.json_response(_openai_error(str(exc), code="invalid_rewind_target"), status=400)
++        return web.json_response({
++            "object": "hermes.session.rewind",
++            "session_id": resolved_id,
++            "rewound_count": result.get("rewound_count", 0),
++            "target_message": self._message_response(result.get("target_message") or {}),
++            "new_head_id": result.get("new_head_id"),
++        })
++
++    @_admit_api_agent_request
++    async def _handle_compress_session(self, request: "web.Request") -> "web.Response":
++        """POST /api/sessions/{session_id}/compress — manual context compression.
++
++        HTTP twin of the gateway ``/compress`` command. Body (all optional):
++        ``{"focus_topic": str, "keep_last": int, "preview": bool}``. With
++        ``keep_last`` only the head is summarised and the last N exchanges
++        are kept verbatim (``/compress here N``). ``preview`` reports what
++        would be compressed without writing anything.
++        """
++        session_id = request.match_info["session_id"]
++        _, err = await self._get_existing_session_or_404(session_id)
++        if err:
++            return err
++        body, err = await self._read_json_body(request)
++        if err:
++            return err
++        focus_topic = body.get("focus_topic")
++        if focus_topic is not None and not isinstance(focus_topic, str):
++            return web.json_response(_openai_error("focus_topic must be a string", code="invalid_focus_topic"), status=400)
++        focus_topic = (focus_topic or "").strip() or None
++        keep_last = body.get("keep_last")
++        if keep_last is not None and (isinstance(keep_last, bool) or not isinstance(keep_last, int) or keep_last < 1):
++            return web.json_response(_openai_error("keep_last must be a positive integer", code="invalid_keep_last"), status=400)
++        preview = body.get("preview", False)
++        if not isinstance(preview, bool):
++            return web.json_response(_openai_error("preview must be a boolean", code="invalid_preview"), status=400)
++
++        db = await self._ensure_session_db_async()
++        resolved_id = await asyncio.to_thread(db.resolve_resume_session_id, session_id)
++        request_profile = _api_request_profile.get()
++        loop = asyncio.get_running_loop()
++
++        def _run() -> Dict[str, Any]:
++            from gateway.session_context import clear_session_vars
++
++            with self._profile_scope(request_profile):
++                tokens = self._bind_api_server_session(
++                    chat_id=resolved_id, session_key=resolved_id, session_id=resolved_id,
++                )
++                try:
++                    return self._compress_session_sync(db, resolved_id, focus_topic, keep_last, preview)
++                finally:
++                    clear_session_vars(tokens)
++
++        self._activate_admitted_request()
++        self._inflight_agent_runs += 1
++        try:
++            result = await loop.run_in_executor(None, _run)
++        except Exception as exc:
++            logger.warning("api_server compress failed for %s: %s", resolved_id, type(exc).__name__)
++            return web.json_response(_openai_error("Compression failed", code="compress_failed"), status=500)
++        finally:
++            self._inflight_agent_runs -= 1
++        result.setdefault("object", "hermes.session.compress")
++        result.setdefault("previous_session_id", resolved_id)
++        result.setdefault("session_id", resolved_id)
++        return web.json_response(result)
++
++    def _compress_session_sync(self, db, session_id: str, focus_topic: Optional[str], keep_last: Optional[int], preview: bool) -> Dict[str, Any]:
++        # ------------------------------------------------------------------
++        # MIRRORS gateway/slash_commands.py::GatewayRunner._handle_compress_command
++        # (hermes-agent 0.19.0). Same engine and helpers, same persistence
++        # rules; only the session lookup (state.db id instead of the gateway
++        # session store) and the return shape (JSON instead of chat text)
++        # differ. If a Hermes update changes that function, re-port this.
++        # patches/apply-hermes-session-rewind-compress.sh --check hashes it.
++        # ------------------------------------------------------------------
++        from agent.model_metadata import estimate_request_tokens_rough
++        from hermes_cli.partial_compress import (
++            rejoin_compressed_head_and_tail,
++            split_history_for_partial_compress,
++            summarize_compress_preview,
++        )
++
++        history = db.get_messages_as_conversation(session_id, repair_alternation=True)
++        if not history or len(history) < 4:
++            return {"compressed": False, "reason": "not_enough_messages"}
++        partial = keep_last is not None
++        keep_last = keep_last or 2
++
++        if preview:
++            pv_msgs = [
++                {"role": m.get("role"), "content": m.get("content")}
++                for m in history
++                if m.get("role") in {"user", "assistant"} and m.get("content")
++            ]
++            approx = estimate_request_tokens_rough(pv_msgs)
++            report = summarize_compress_preview(pv_msgs, partial, keep_last, focus_topic, approx)
++            return {
++                "compressed": False, "preview": True, "approx_tokens": approx,
++                "head_count": report.get("head_count"), "tail_count": report.get("tail_count"),
++                "lines": report.get("lines", []),
++            }
++
++        from run_agent import AIAgent
++        from agent.manual_compression_feedback import summarize_manual_compression
++        from gateway.run import _resolve_gateway_model, _resolve_runtime_agent_kwargs
++
++        runtime_kwargs = _resolve_runtime_agent_kwargs()
++        model = runtime_kwargs.pop("model", None) or _resolve_gateway_model()
++        if not runtime_kwargs.get("api_key"):
++            return {"compressed": False, "reason": "no_provider"}
++
++        msgs = [m for m in history if m.get("role") in {"user", "assistant", "tool"}]
++        # DEVIATION from the gateway: these rows were just read from state.db.
++        # Mark them persisted so the rotation path's pre-end flush
++        # (conversation_compression.py, #47202) doesn't re-append the whole
++        # head to the old session. The gateway handler has this bug today.
++        from run_agent import _DB_PERSISTED_MARKER
++        for m in msgs:
++            m[_DB_PERSISTED_MARKER] = True
++        tail: list = []
++        head = msgs
++        if partial:
++            head, tail = split_history_for_partial_compress(msgs, keep_last)
++            if not tail:
++                partial = False
++                head = msgs
++
++        runtime_kwargs["platform"] = "api_server"
++        runtime_kwargs["gateway_session_key"] = session_id
++        tmp_agent = AIAgent(
++            **runtime_kwargs,
++            model=model,
++            max_iterations=4,
++            quiet_mode=True,
++            skip_memory=True,
++            enabled_toolsets=["memory"],
++            session_id=session_id,
++            session_db=db,
++        )
++        try:
++            tmp_agent._print_fn = lambda *a, **kw: None
++            tmp_agent._end_session_on_close = False
++            sys_prompt = getattr(tmp_agent, "_cached_system_prompt", "") or ""
++            tools = getattr(tmp_agent, "tools", None) or None
++            approx_tokens = estimate_request_tokens_rough(msgs, system_prompt=sys_prompt, tools=tools)
++            compressor = tmp_agent.context_compressor
++            if not compressor.has_content_to_compress(head):
++                return {"compressed": False, "reason": "nothing_to_compress", "approx_tokens": approx_tokens}
++
++            compressed, _ = tmp_agent._compress_context(
++                head, "", approx_tokens=approx_tokens, focus_topic=focus_topic, force=True,
++            )
++            if partial and tail:
++                compressed = rejoin_compressed_head_and_tail(compressed, tail)
++
++            new_session_id = tmp_agent.session_id
++            rotated = new_session_id != session_id
++            in_place = bool(getattr(tmp_agent, "_last_compaction_in_place", False))
++            # Same three cases as the gateway (#44794, #61145): rotated →
++            # write the compressed transcript into the NEW id (fatal on
++            # failure); in place → already persisted by archive_and_compact();
++            # neither → leave the original transcript alone.
++            if rotated:
++                db.replace_messages(new_session_id, compressed)
++            elif not in_place:
++                logger.warning(
++                    "api_server compress: no rotation and in-place off for %s; "
++                    "original transcript preserved (#44794)", session_id,
++                )
++            new_tokens = estimate_request_tokens_rough(compressed, system_prompt=sys_prompt, tools=tools)
++            summary = summarize_manual_compression(
++                msgs, compressed, approx_tokens, new_tokens, compression_state=compressor,
++            )
++            aborted = bool(getattr(compressor, "_last_compress_aborted", False))
++            return {
++                "compressed": bool(rotated or in_place) and not aborted,
++                "session_id": new_session_id,
++                "previous_session_id": session_id,
++                "rotated": rotated,
++                "in_place": in_place,
++                "partial": bool(partial and tail),
++                "focus_topic": focus_topic,
++                "messages_before": len(msgs),
++                "messages_after": len(compressed),
++                "approx_tokens_before": approx_tokens,
++                "approx_tokens_after": new_tokens,
++                "summary_aborted": aborted,
++                "headline": summary.get("headline"),
++                "token_line": summary.get("token_line"),
++                "note": summary.get("note"),
++            }
++        finally:
++            # Same teardown the gateway uses for its temporary compress agent.
++            from gateway.run import GatewayRunner
++            GatewayRunner._cleanup_agent_resources(None, tmp_agent)
++
+     @_admit_api_agent_request
+     async def _handle_session_chat(self, request: "web.Request") -> "web.Response":
+         """POST /api/sessions/{session_id}/chat — one synchronous agent turn."""

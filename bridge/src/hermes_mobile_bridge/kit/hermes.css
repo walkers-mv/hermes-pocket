@@ -1,0 +1,239 @@
+/* Hermes Mobile artifact kit v1 — served by the bridge at /kit/v1/hermes.css.
+ *
+ * Colours mirror the app (app/src/components/theme.ts) so artifacts look native
+ * in both themes. Mobile-first: one column by default, grids reflow, only tables
+ * scroll sideways (inside .h-table-wrap). No external fonts or images: the
+ * artifact viewer blocks all network access except this origin.
+ *
+ * Components: .h-page .h-header .h-eyebrow .h-sub .h-section .h-card .h-grid
+ * .h-stat .h-delta .h-badge .h-callout .h-table-wrap .h-table .h-kv .h-list
+ * .h-progress .h-chart .h-legend .h-tabs .h-muted .h-num .h-footer
+ */
+
+:root {
+  color-scheme: light dark;
+  --h-bg: #FFFFFF;
+  --h-surface: #F5F5F4;
+  --h-surface-alt: #EBEAE7;
+  --h-text: #1C1B1A;
+  --h-text-dim: #6B6964;
+  --h-border: #E2E0DC;
+  --h-accent: #3B5BDB;
+  --h-accent-text: #FFFFFF;
+  --h-accent-soft: #E9EDFB;
+  --h-danger: #C92A2A;
+  --h-danger-soft: #FDECEC;
+  --h-ok: #2B8A3E;
+  --h-ok-soft: #E6F4EA;
+  --h-warn-bg: #FFF4E0;
+  --h-warn-text: #7A4A00;
+  --h-code: #F1F0EE;
+  /* Chart series, in order; distinguishable in both themes. */
+  --h-c1: #3B5BDB;
+  --h-c2: #0CA678;
+  --h-c3: #E8590C;
+  --h-c4: #AE3EC9;
+  --h-c5: #1098AD;
+  --h-c6: #F08C00;
+
+  --h-radius: 14px;
+  --h-radius-sm: 8px;
+  --h-gap: 12px;
+  --h-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --h-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --h-bg: #141413;
+    --h-surface: #1F1E1D;
+    --h-surface-alt: #2A2927;
+    --h-text: #ECEBE8;
+    --h-text-dim: #9C9A95;
+    --h-border: #33322F;
+    --h-accent: #7C95F0;
+    --h-accent-text: #0F1530;
+    --h-accent-soft: #25293A;
+    --h-danger: #FF8787;
+    --h-danger-soft: #3A1D1D;
+    --h-ok: #69DB7C;
+    --h-ok-soft: #17301D;
+    --h-warn-bg: #3A2A10;
+    --h-warn-text: #FFD8A8;
+    --h-code: #1A1A19;
+    --h-c1: #7C95F0;
+    --h-c2: #38D9A9;
+    --h-c3: #FF922B;
+    --h-c4: #DA77F2;
+    --h-c5: #3BC9DB;
+    --h-c6: #FFD43B;
+  }
+}
+
+/* ---------------------------------------------------------------- base */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--h-bg);
+  color: var(--h-text);
+  font: 16px/1.5 var(--h-font);
+  -webkit-font-smoothing: antialiased;
+}
+img, svg, canvas, video { max-width: 100%; height: auto; }
+a { color: var(--h-accent); }
+h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 .5em; }
+h1 { font-size: 1.6rem; letter-spacing: -.01em; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0 0 .75em; }
+code, pre { font-family: var(--h-mono); font-size: .9em; background: var(--h-code); border-radius: 6px; }
+code { padding: .1em .35em; }
+pre { padding: 12px; overflow-x: auto; }
+hr { border: 0; border-top: 1px solid var(--h-border); margin: 20px 0; }
+
+/* -------------------------------------------------------------- layout */
+.h-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+           max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.h-header { margin: 4px 0 20px; }
+.h-eyebrow { color: var(--h-text-dim); font-size: .8rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.h-sub { color: var(--h-text-dim); margin: 0; }
+.h-section { margin: 24px 0; }
+.h-section > h2 { margin-bottom: 10px; }
+.h-footer { color: var(--h-text-dim); font-size: .8rem; margin-top: 32px; }
+.h-muted { color: var(--h-text-dim); }
+.h-num { font-variant-numeric: tabular-nums; }
+
+.h-grid { display: grid; gap: var(--h-gap); grid-template-columns: 1fr; }
+/* Two across on almost every phone (≥340px CSS width); one column only on the narrowest. */
+@media (min-width: 340px) { .h-grid.h-2, .h-grid.h-3, .h-grid.h-4 { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 640px) {
+  .h-grid.h-3 { grid-template-columns: repeat(3, 1fr); }
+  .h-grid.h-4 { grid-template-columns: repeat(4, 1fr); }
+}
+
+.h-card {
+  background: var(--h-surface);
+  border: 1px solid var(--h-border);
+  border-radius: var(--h-radius);
+  padding: 16px;
+  min-width: 0;
+}
+.h-card > :last-child { margin-bottom: 0; }
+.h-card h3 { margin-bottom: 8px; }
+
+/* --------------------------------------------------------------- stats */
+.h-stat .h-label { color: var(--h-text-dim); font-size: .85rem; }
+.h-stat .h-value { font-size: clamp(1.35rem, 6.5vw, 1.75rem); font-weight: 700; line-height: 1.2;
+  font-variant-numeric: tabular-nums; margin: 2px 0; overflow-wrap: anywhere; }
+.h-delta { font-size: .85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.h-delta.h-up { color: var(--h-ok); }
+.h-delta.h-down { color: var(--h-danger); }
+.h-delta.h-up::before { content: "▲ "; font-size: .7em; }
+.h-delta.h-down::before { content: "▼ "; font-size: .7em; }
+
+/* -------------------------------------------------- badges & callouts */
+.h-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: .78rem; font-weight: 600; line-height: 1.5;
+  background: var(--h-surface-alt); color: var(--h-text);
+}
+.h-badge.h-ok { background: var(--h-ok-soft); color: var(--h-ok); }
+.h-badge.h-warn { background: var(--h-warn-bg); color: var(--h-warn-text); }
+.h-badge.h-danger { background: var(--h-danger-soft); color: var(--h-danger); }
+.h-badge.h-info { background: var(--h-accent-soft); color: var(--h-accent); }
+
+.h-callout {
+  border-radius: var(--h-radius-sm); padding: 12px 14px; margin: 12px 0;
+  background: var(--h-accent-soft); border-left: 4px solid var(--h-accent);
+}
+.h-callout.h-warn { background: var(--h-warn-bg); color: var(--h-warn-text); border-left-color: var(--h-warn-text); }
+.h-callout.h-danger { background: var(--h-danger-soft); border-left-color: var(--h-danger); }
+.h-callout.h-ok { background: var(--h-ok-soft); border-left-color: var(--h-ok); }
+.h-callout > :last-child { margin-bottom: 0; }
+
+/* -------------------------------------------------------------- tables */
+.h-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--h-border); border-radius: var(--h-radius-sm); }
+.h-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.h-table th, .h-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--h-border);
+  white-space: nowrap; }
+.h-table th { background: var(--h-surface); font-weight: 600; color: var(--h-text-dim); font-size: .8rem;
+  text-transform: uppercase; letter-spacing: .04em; position: sticky; top: 0; }
+.h-table tr:last-child td { border-bottom: 0; }
+.h-table td.h-r, .h-table th.h-r { text-align: right; font-variant-numeric: tabular-nums; }
+.h-table th[data-sort] { cursor: pointer; user-select: none; }
+.h-table th[data-sort][aria-sort="ascending"]::after { content: " ▲"; }
+.h-table th[data-sort][aria-sort="descending"]::after { content: " ▼"; }
+
+/* ------------------------------------------------------ lists & pairs */
+.h-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.h-kv dt { color: var(--h-text-dim); }
+.h-kv dd { margin: 0; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+
+.h-list { list-style: none; margin: 0; padding: 0; }
+.h-list > li { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--h-border); min-height: 44px; }
+.h-list > li:last-child { border-bottom: 0; }
+.h-card.h-list { padding: 4px 16px; }
+.h-list .h-sub { font-size: .85rem; }
+
+/* ------------------------------------------------------------ progress */
+.h-progress { height: 8px; border-radius: 999px; background: var(--h-surface-alt); overflow: hidden; }
+.h-progress > span { display: block; height: 100%; background: var(--h-accent); border-radius: inherit; }
+.h-progress.h-ok > span { background: var(--h-ok); }
+.h-progress.h-danger > span { background: var(--h-danger); }
+
+/* -------------------------------------------------------------- charts */
+.h-chart { width: 100%; min-height: 160px; }
+.h-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.h-chart .h-axis { stroke: var(--h-border); stroke-width: 1; }
+.h-chart text { fill: var(--h-text-dim); font: 11px var(--h-font); }
+.h-chart .h-spark { min-height: 0; }
+.h-chart .h-target { stroke: var(--h-text); stroke-opacity: .6; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.h-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--h-text-dim);
+  margin-top: 8px; padding: 0; list-style: none; }
+.h-legend li::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+  margin-right: 6px; vertical-align: -1px; background: var(--h-swatch, var(--h-c1)); }
+.h-legend li.h-legend-target::before { width: 14px; height: 0; border-radius: 0; background: none;
+  border-top: 2px dashed var(--h-text); opacity: .6; vertical-align: middle; }
+
+/* ---------------------------------------------------------------- tabs */
+details.h-card > summary { cursor: pointer; font-weight: 600; list-style: none; min-height: 24px; }
+details.h-card > summary::-webkit-details-marker { display: none; }
+details.h-card > summary::after { content: "＋"; float: right; color: var(--h-text-dim); }
+details.h-card[open] > summary::after { content: "－"; }
+details.h-card[open] > summary { margin-bottom: 10px; }
+
+.h-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
+.h-tabs button {
+  font: inherit; font-size: .9rem; padding: 8px 14px; min-height: 40px; border-radius: 999px;
+  border: 1px solid var(--h-border); background: var(--h-surface); color: var(--h-text); cursor: pointer;
+}
+.h-tabs button[aria-selected="true"] { background: var(--h-accent); color: var(--h-accent-text); border-color: var(--h-accent); }
+[data-tab-panel][hidden] { display: none; }
+
+/* ---------------------------------------------------------------- buttons (SEAM) */
+/* For data-act buttons and links: <button class="h-btn h-btn-primary" data-act="reply" ...>.
+   Plain .h-btn is the secondary look. 44px touch target, no fixed width. */
+.h-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 18px; box-sizing: border-box; max-width: 100%;
+  font: inherit; font-size: 16px; font-weight: 600; line-height: 1.2; text-align: center;
+  text-decoration: none; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--h-border); background: var(--h-surface); color: var(--h-text);
+  -webkit-tap-highlight-color: transparent; transition: filter .1s, transform .1s;
+}
+.h-btn-primary { background: var(--h-accent); border-color: var(--h-accent); color: var(--h-accent-text); }
+.h-btn-secondary { background: var(--h-surface); border-color: var(--h-border); color: var(--h-text); }
+.h-btn-danger { background: var(--h-danger-soft); border-color: var(--h-danger); color: var(--h-danger); }
+.h-btn:active { transform: scale(.98); filter: brightness(.92); }
+.h-btn:focus { outline: none; }
+.h-btn:focus-visible { outline: 3px solid var(--h-accent); outline-offset: 2px; }
+/* The kit disables a data-act button whose action is invalid (e.g. text over 512 bytes). */
+.h-btn:disabled, .h-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; transform: none; filter: none; }

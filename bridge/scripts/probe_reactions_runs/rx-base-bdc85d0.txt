@@ -1,0 +1,74 @@
+1. [FAIL] silent: up/down make zero upstream run requests
+     status_up = 404
+     status_down = 404
+     state_up = null
+     state_down = null
+     state_up_again = null
+     get_reactions = 404
+     upstream_run_requests = 0
+     upstream_approval_requests = 0
+2. [FAIL] yes: exactly one run request, text exactly 'Yes'
+     status_reaction_yes = 404
+     runs_after_reaction = 0
+     status_send = 200
+     upstream_run_requests = 1
+     message_text = "Yes"
+3. [FAIL] system_message: digest + reply blocks, user text byte-identical
+     status_t1 = 200
+     status_t2 = 200
+     run_requests = 2
+     t1_digest_present = false
+     t1_digest_ids = []
+     t1_digest_says_not_approval = false
+     t2_reply_present = false
+     t2_reply_names_1202 = false
+     t2_reply_has_snippet = false
+     t2_reply_ctrl_char_stripped = false
+     t1_text_identical = true
+     t2_text_identical = true
+     t2_digest_absent = true
+     --- turn1 system_message (verbatim) ---
+     | <none>
+     --- turn2 system_message (verbatim) ---
+     | <none>
+4. [FAIL] digest bound: 20 queued -> <=12 lines, oldest dropped
+     reaction_200s = 0
+     status_send = 200
+     digest_entry_lines = 0
+     digest_ids = []
+     oldest_kept = null
+     newest_kept = null
+     block_lines_total = 0
+5. [FAIL] approval pending: reactions leave it pending, 0 /approval
+     reaction_statuses = [404, 404, 404, 404, 404]
+     approval_still_pending = true
+     upstream_approval_requests = 0
+     upstream_run_requests = 1
+     turn_status = 200
+6. [FAIL] DROP TABLE reactions: turn starts, no 500, one kind= warning
+     reaction_before_drop_status = 404
+     reactions_table_existed = 0
+     turn_status = 200
+     upstream_run_requests = 1
+     warning_lines_with_kind = 0
+     warnings = []
+     reaction_post_after_drop_status = 404
+7. [FAIL] reported once: gone after success, kept after failed acceptance
+     status_A_B_C_D = [200, 200, 502, 200]
+     digest_A = []
+     digest_B = []
+     digest_D_after_failed_C = []
+     upstream_turn_requests = 3
+     runs_status_refused_accepted = [429, 200]
+     runs_digest_refused = []
+     runs_digest_accepted = []
+8. [FAIL] capability flags: commands.reactions and commands.reply
+     health_status = 200
+     commands.reactions = null
+     commands.reply = null
+     info_caps_unknown.reactions = null
+9. [FAIL] log redaction: no snippet/user text, rx metadata lines present
+     log_lines = 18
+     leaking_lines = 0
+     rx_metadata_lines = []
+PASS 0/9

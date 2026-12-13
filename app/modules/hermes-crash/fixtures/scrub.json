@@ -1,0 +1,19 @@
+{
+  "_comment": "A1 crash-report scrubber cases. One file, three implementations: app/src/lib/crash/scrub.ts (jest), modules/hermes-crash/android/.../Scrub.kt (JVM unit test) and bridge/src/hermes_mobile_bridge/crash.py (pytest). Each case: scrub(input) == expected. The bridge re-scrubs what it receives (defence in depth).",
+  "cases": [
+    {"name": "plain frame untouched", "input": "at io.github.walkersmv.hermes.push.Payload.parse(Payload.kt:42)", "expected": "at io.github.walkersmv.hermes.push.Payload.parse(Payload.kt:42)"},
+    {"name": "query string dropped", "input": "GET https://box.tail1234.ts.net:8643/notifications?since=17&token=abcDEF123 failed", "expected": "GET https://box.tail1234.ts.net:8643/notifications?[redacted] failed"},
+    {"name": "fragment dropped", "input": "open http://x.test/page#secret-anchor now", "expected": "open http://x.test/page#[redacted] now"},
+    {"name": "bearer header", "input": "Authorization: Bearer hm_9f8e7d6c5b4a3210zyxwvu", "expected": "Authorization: Bearer [redacted]"},
+    {"name": "bearer lowercase", "input": "sent bearer abc.def-ghi_jkl", "expected": "sent bearer [redacted]"},
+    {"name": "signed card path", "input": "load https://box.test/c/AbCdEf0123456789xyz/ failed", "expected": "load https://box.test/c/[redacted]/ failed"},
+    {"name": "signed artifact path", "input": "fetch /a/tok_9876543210/index.html", "expected": "fetch /a/[redacted]/index.html"},
+    {"name": "signed upload path", "input": "image /u/Zz9_8Yy7-6Xx5/photo.jpg 404", "expected": "image /u/[redacted]/photo.jpg 404"},
+    {"name": "key=value secret", "input": "bad config token=s3cr3tValue next", "expected": "bad config token=[redacted] next"},
+    {"name": "key: value secret, any case", "input": "Password: hunter2", "expected": "Password: [redacted]"},
+    {"name": "long mixed token", "input": "device tok 4Qx9sLmP0aZr7TbN2vW8yK1cH6", "expected": "device tok [redacted]"},
+    {"name": "long letters-only class name kept", "input": "at ExpoModulesCoreJSIInstallerModuleImpl.run", "expected": "at ExpoModulesCoreJSIInstallerModuleImpl.run"},
+    {"name": "braces stay literal", "input": "PatternSyntaxException: \"}\" near index 3 {x}", "expected": "PatternSyntaxException: \"}\" near index 3 {x}"},
+    {"name": "several in one line", "input": "https://h.test/u/abc123/x?y=1 Bearer qqq", "expected": "https://h.test/u/[redacted]/x?[redacted] Bearer [redacted]"}
+  ]
+}

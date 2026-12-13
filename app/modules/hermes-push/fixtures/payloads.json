@@ -1,0 +1,190 @@
+{
+ "_comment": "Shared by app/src/lib/__tests__/push.test.ts and the Kotlin PayloadTest. A push is exactly {event_id, kind}.",
+ "pings": [
+  {
+   "name": "valid",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"approval\"}",
+   "expect": {
+    "event_id": "evt_AbCdEf0123456789",
+    "kind": "approval"
+   }
+  },
+  {
+   "name": "valid, keys reordered",
+   "raw": "{\"kind\": \"brief\", \"event_id\": \"evt_AbCdEf0123456789\"}",
+   "expect": {
+    "event_id": "evt_AbCdEf0123456789",
+    "kind": "brief"
+   }
+  },
+  {
+   "name": "valid, compact",
+   "raw": "{\"event_id\":\"evt_AbCdEf0123456789\",\"kind\":\"job_failed\"}",
+   "expect": {
+    "event_id": "evt_AbCdEf0123456789",
+    "kind": "job_failed"
+   }
+  },
+  {
+   "name": "valid, whitespace",
+   "raw": " \n{ \"event_id\" : \"evt_AbCdEf0123456789\" ,\t\"kind\":\"run_finished\" }\n",
+   "expect": {
+    "event_id": "evt_AbCdEf0123456789",
+    "kind": "run_finished"
+   }
+  },
+  {
+   "name": "content field: title",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"approval\", \"title\": \"Approve rm -rf?\"}",
+   "expect": null
+  },
+  {
+   "name": "content field: body",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"approval\", \"body\": \"secret\"}",
+   "expect": null
+  },
+  {
+   "name": "content field: message",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"approval\", \"message\": \"hi\"}",
+   "expect": null
+  },
+  {
+   "name": "content field: data",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"approval\", \"data\": {\"session_id\": \"s1\"}}",
+   "expect": null
+  },
+  {
+   "name": "content field only",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"title\": \"x\"}",
+   "expect": null
+  },
+  {
+   "name": "missing kind",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\"}",
+   "expect": null
+  },
+  {
+   "name": "missing event_id",
+   "raw": "{\"kind\": \"alert\"}",
+   "expect": null
+  },
+  {
+   "name": "unknown kind",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"chat\"}",
+   "expect": null
+  },
+  {
+   "name": "event_id too short",
+   "raw": "{\"event_id\": \"abc\", \"kind\": \"alert\"}",
+   "expect": null
+  },
+  {
+   "name": "event_id too long",
+   "raw": "{\"event_id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"kind\": \"alert\"}",
+   "expect": null
+  },
+  {
+   "name": "event_id path traversal",
+   "raw": "{\"event_id\": \"../../sessions/xxxxxxxx\", \"kind\": \"alert\"}",
+   "expect": null
+  },
+  {
+   "name": "event_id with escape",
+   "raw": "{\"event_id\":\"evt_AbCdEf012345678\\u0039\",\"kind\":\"alert\"}",
+   "expect": null
+  },
+  {
+   "name": "duplicate key",
+   "raw": "{\"event_id\":\"evt_AbCdEf0123456789\",\"event_id\":\"evt_AbCdEf0123456789\"}",
+   "expect": null
+  },
+  {
+   "name": "number value",
+   "raw": "{\"event_id\":12345678901234567,\"kind\":\"alert\"}",
+   "expect": null
+  },
+  {
+   "name": "array",
+   "raw": "[\"evt_AbCdEf0123456789\", \"alert\"]",
+   "expect": null
+  },
+  {
+   "name": "string",
+   "raw": "\"evt_AbCdEf0123456789\"",
+   "expect": null
+  },
+  {
+   "name": "trailing junk",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"approval\"}x",
+   "expect": null
+  },
+  {
+   "name": "not json",
+   "raw": "event_id=evt_AbCdEf0123456789&kind=alert",
+   "expect": null
+  },
+  {
+   "name": "empty",
+   "raw": "",
+   "expect": null
+  },
+  {
+   "name": "oversized",
+   "raw": "{\"event_id\": \"evt_AbCdEf0123456789\", \"kind\": \"approval\"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            }",
+   "expect": null
+  }
+ ],
+ "links": [
+  {
+   "name": "chat",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": "20261127_101500_ab12cd",
+   "expect": "hermes://session/20261127_101500_ab12cd"
+  },
+  {
+   "name": "chat id with colon",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": "api:abc",
+   "expect": "hermes://session/api%3Aabc"
+  },
+  {
+   "name": "no session",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": null,
+   "expect": "hermes://inbox/evt_AbCdEf0123456789"
+  },
+  {
+   "name": "bad session id falls back to inbox",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": "../settings",
+   "expect": "hermes://inbox/evt_AbCdEf0123456789"
+  },
+  {
+   "name": "session id with slash",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": "a/b",
+   "expect": "hermes://inbox/evt_AbCdEf0123456789"
+  },
+  {
+   "name": "kanban task (dispatcher gate alert)",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": null,
+   "task_id": "t_837244be",
+   "expect": "hermes://kanban/t_837244be"
+  },
+  {
+   "name": "session wins over task",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": "s1",
+   "task_id": "t_837244be",
+   "expect": "hermes://session/s1"
+  },
+  {
+   "name": "bad task id falls back to inbox",
+   "event_id": "evt_AbCdEf0123456789",
+   "session_id": null,
+   "task_id": "../settings",
+   "expect": "hermes://inbox/evt_AbCdEf0123456789"
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+__pycache__/
+.venv/
+node_modules
+*.db
+*.db-*
+.expo/
+dist/
+*.apk
+artifacts/
+.patch-check-tmp/
+
+# local tooling / never publish
+.hc/
+.env
+.env.*
+!*.env.example
+*.keystore
+*.jks
+app/android/
+app/ios/
+.pytest_cache/

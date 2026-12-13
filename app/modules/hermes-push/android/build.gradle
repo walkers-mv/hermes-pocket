@@ -1,0 +1,32 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'io.github.walkersmv.hermes'
+version = '0.1.0'
+
+android {
+  namespace "io.github.walkersmv.hermes.push"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+  testOptions {
+    unitTests.all {
+      // The shared payload fixtures live next to the module, outside android/.
+      systemProperty 'hermesPush.fixtures', file('../fixtures').absolutePath
+    }
+  }
+}
+
+dependencies {
+  // D5: UnifiedPush only. Pinned to 3.3.5 (2026-08-22); 3.3.6 is newer than the 2-week rule.
+  // Brings kotlin-stdlib 2.2.10 and tink 1.23.0; nothing from Play Services or Firebase.
+  implementation 'org.unifiedpush.android:connector:3.3.5'
+  implementation 'androidx.core:core-ktx:1.17.0'
+
+  testImplementation 'junit:junit:4.13.2'
+  // Android's org.json is a stub on the JVM; use the real one for unit tests.
+  testImplementation 'org.json:json:20250517'
+}

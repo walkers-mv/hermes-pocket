@@ -1,0 +1,91 @@
+/**
+ * A list row with one action per swipe direction (chat list v2: right = pin,
+ * left = archive). Core RN only (PanResponder + Animated), so it adds no
+ * native module. Horizontal drags past THRESHOLD fire the action on release;
+ * vertical drags stay with the list's scroll. Screen readers get the same
+ * actions through accessibilityActions.
+ */
+import { useEffect, useState, type ReactNode } from 'react';
+import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
+
+export const SWIPE_THRESHOLD = 80;
+
+export type SwipeAction = { label: string; color: string; textColor: string; onAction: () => void };
+
+/** Mutable holder for the newest actions, read by the long-lived responder. */
+class Latest {
+  constructor(
+    public left: SwipeAction,
+    public right: SwipeAction,
+  ) {}
+  set(left: SwipeAction, right: SwipeAction) {
+    this.left = left;
+    this.right = right;
+  }
+}
+
+export function SwipeRow({
+  left,
+  right,
+  children,
+  testID,
+}: {
+  /** Revealed by swiping right. */
+  left: SwipeAction;
+  /** Revealed by swiping left. */
+  right: SwipeAction;
+  children: ReactNode;
+  testID?: string;
+}) {
+  const [dx] = useState(() => new Animated.Value(0));
+
+  // Created once: the list re-renders on every poll, and a responder rebuilt
+  // mid-drag would lose its gesture state. The latest actions live in `latest`.
+  const [latest] = useState(() => new Latest(left, right));
+  useEffect(() => latest.set(left, right));
+  const [responder] = useState(() =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_e, g) => dx.setValue(g.dx),
+        onPanResponderRelease: (_e, g) => {
+          if (g.dx > SWIPE_THRESHOLD) latest.left.onAction();
+          else if (g.dx < -SWIPE_THRESHOLD) latest.right.onAction();
+          Animated.spring(dx, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(dx, { toValue: 0, useNativeDriver: true }).start(),
+      }),
+  );
+
+  const leftOpacity = dx.interpolate({ inputRange: [0, SWIPE_THRESHOLD], outputRange: [0, 1], extrapolate: 'clamp' });
+  const rightOpacity = dx.interpolate({ inputRange: [-SWIPE_THRESHOLD, 0], outputRange: [1, 0], extrapolate: 'clamp' });
+
+  return (
+    <View
+      testID={testID}
+      accessibilityActions={[
+        { name: 'left', label: left.label },
+        { name: 'right', label: right.label },
+      ]}
+      onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'left' ? left.onAction() : right.onAction())}
+    >
+      <Animated.View style={[StyleSheet.absoluteFill, styles.under, { backgroundColor: left.color, opacity: leftOpacity }]}>
+        <Text style={[styles.label, { color: left.textColor }]}>{left.label}</Text>
+      </Animated.View>
+      <Animated.View
+        style={[StyleSheet.absoluteFill, styles.under, styles.underRight, { backgroundColor: right.color, opacity: rightOpacity }]}
+      >
+        <Text style={[styles.label, { color: right.textColor }]}>{right.label}</Text>
+      </Animated.View>
+      <Animated.View style={{ transform: [{ translateX: dx }] }} {...responder.panHandlers}>
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  under: { justifyContent: 'center', paddingHorizontal: 20 },
+  underRight: { alignItems: 'flex-end' },
+  label: { fontSize: 15, fontWeight: '600' },
+});

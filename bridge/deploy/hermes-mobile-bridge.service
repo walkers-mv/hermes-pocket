@@ -1,0 +1,70 @@
+# Hermes Mobile bridge, systemd SYSTEM unit. TEMPLATE, NOT installed automatically — see
+# bridge/README.md. Replace the paths and set BRIDGE_HOST in bridge.env.
+#
+# Expects:
+#   - system user:   useradd --system --no-create-home --shell /usr/sbin/nologin hermes-mobile
+#   - code + venv:   /opt/hermes-mobile/bridge (uv sync --frozen --no-dev)
+#   - settings:      /etc/hermes-mobile/bridge.env  (non-secret: HERMES_API_URL, BRIDGE_HOST, ...)
+#   - upstream key:  /etc/hermes-mobile/hermes_api_key (root:root 0600), handed to the
+#                    service via LoadCredential (ramfs, readable only by this unit)
+[Unit]
+Description=Hermes Mobile bridge (Tailscale only)
+Documentation=file:///opt/hermes-mobile/bridge/README.md
+After=network-online.target tailscaled.service
+Wants=network-online.target
+Requires=tailscaled.service
+
+[Service]
+Type=exec
+User=hermes-mobile
+Group=hermes-mobile
+EnvironmentFile=/etc/hermes-mobile/bridge.env
+Environment=HERMES_MOBILE_DB=/var/lib/hermes-mobile/bridge.db
+# WIKI1: the wiki roots live in a login user's home, which ProtectHome=yes hides from
+# this system user, so the wiki is off here. To enable it, set HERMES_MOBILE_WIKI_ROOTS
+# to paths this user can reach (e.g. BindPaths= + ReadWritePaths= for the writable ones).
+Environment=HERMES_MOBILE_WIKI_ROOTS=
+LoadCredential=hermes_api_key:/etc/hermes-mobile/hermes_api_key
+StateDirectory=hermes-mobile
+StateDirectoryMode=0700
+# BRIDGE_HOST must be one of this box's Tailscale addresses (`tailscale ip -4`); serve
+# refuses anything else (and always 0.0.0.0). Add --internal-port 8644 for on-box
+# /internal/* callers (the only listener that serves them).
+ExecStart=/opt/hermes-mobile/bridge/.venv/bin/hermes-mobile serve --host ${BRIDGE_HOST} --port 8643
+Restart=on-failure
+RestartSec=3
+
+# --- hardening ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hermes-mobile
+ProtectHome=yes
+# W3b-B: /agent/status runs patches/apply-*.sh --check, and GNU `patch --dry-run`
+# writes temp files. The bridge points their TMPDIR at <dir of HERMES_MOBILE_DB>/.patch-check-tmp
+# (inside ReadWritePaths); PrivateTmp=yes is the fallback that keeps /tmp writable too.
+# Without either, every check would report "not applied".
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

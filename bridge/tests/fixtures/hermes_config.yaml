@@ -1,0 +1,106 @@
+model:
+  base_url: https://llm.example.test/v1
+  default: fake-model-a
+  provider: fake-cloud
+fallback_providers: '[{"model": "fake-model-b", "provider": "fake-cloud"}, {"model":
+  "fake/model-c", "provider": "fake-cloud"}, {"model": "fake-model-d",
+  "provider": "fake-cloud"}, {"model": "fake-model-e", "provider": "fake-cloud"},
+  {"model": "fake-model-f", "provider": "fake-cloud"}]'
+toolsets:
+  - hermes-cli
+agent:
+  max_turns: 90
+  gateway_timeout: 1800
+  service_tier: ''
+  verify_on_stop: true
+  disabled_toolsets: []
+terminal:
+  backend: local
+  timeout: 180
+display:
+  runtime_footer:
+    enabled: false
+    fields:
+      - model
+      - context_pct
+      - cwd
+  tool_progress: all
+dashboard:
+  basic_auth:
+    username: fake-user
+    password_hash: FAKE-HASH-NOT-A-SECRET
+    secret: FAKE-SECRET-NOT-REAL
+  public_url: ''
+moa:
+  presets:
+    default:
+      reference_models:
+        - provider: fake-cloud
+          model: fake-model-a
+        - provider: fake-cloud
+          model: fake-model-b
+      aggregator:
+        model: fake-model-a
+      fanout: 2
+  enabled: false
+matrix:
+  require_mention: true
+  free_response_rooms: ''
+  allowed_rooms: ''
+approvals:
+  mode: smart
+  timeout: 300  # 5 min (fixture): time to answer an approval from a push on a locked phone
+  cron_mode: deny
+  mcp_reload_confirm: false
+  destructive_slash_confirm: false
+command_allowlist: []
+hooks_auto_accept: false
+security:
+  allow_private_urls: false
+  redact_secrets: true
+  website_blocklist:
+    enabled: false
+    domains: []
+secrets:
+  vault:
+    enabled: false
+    access_token_env: FAKE_TOKEN_ENV
+paste_collapse_threshold: 5
+_config_version: 23
+homeassistant:
+  watch_domains:
+    - climate
+    - light
+session_reset:
+  at_hour: 4
+  idle_minutes: 1440
+  mode: both
+mcp_servers:
+  fake:
+    url: https://mcp.example.test/
+    auth: oauth
+  hc:
+    command: /usr/local/bin/fake-hc
+    args:
+      - mcp
+    enabled: true
+plugins:
+  enabled:
+    - fake-plugin
+  disabled: []
+
+# ── Fallback Model ───────────────────────────────────────────
+# Automatic provider failover when primary is unavailable.
+#
+# fallback_model:
+#   provider: openrouter
+#   model: fake/model
+
+# A trailing comment block that sits right before a nested mapping (like the real file's).
+platforms:
+  api_server:
+    extra:
+      model_routes:
+        fake-route-a:
+          model: fake-model-a
+          provider: fake-cloud

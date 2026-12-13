@@ -1,0 +1,584 @@
+/**
+ * The chat composer (W2-A2): text input, send, the + menu (Photo, Camera,
+ * File, Tools), attachment chips with upload progress / retry / remove, and the
+ * S4 per-message tool toggles.
+ *
+ * Privacy: Photo uses the system photo picker (Android 13+ PickVisualMedia, no
+ * storage permission); Camera asks for CAMERA only, when tapped; File uses the
+ * system document picker (no permission). No location. Nothing here logs file
+ * names, paths or message text.
+ *
+ * Wave 3c V2: the mic button (Android) dictates into the draft through src/voice
+ * (on-device only). It never sends; RECORD_AUDIO is asked on the first tap only, after
+ * an explanation (D14).
+ *
+ * STEER: there is no Stop control. While a turn runs the send button stays a send
+ * button and the screen's submit steers the turn; cancelling is the typed /cancel.
+ */
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useApp } from '@/lib/AppContext';
+import { ApiError, type SendExtras } from '@/lib/api';
+import { exactCommand } from '@/lib/commands';
+import { replyToOf, type Quote } from '@/lib/reactions';
+import {
+  attachReducer,
+  checkFile,
+  deleteUpload,
+  MAX_ATTACHMENTS,
+  mimeFor,
+  PICKER_QUALITY,
+  pickedImage,
+  retryableUploadStatus,
+  planSend,
+  rememberSent,
+  setThumbClient,
+  uploadAttachment,
+  uploadLimit,
+  type Attachment,
+  type PickedFile,
+  type Uploader,
+} from '@/lib/attachments';
+import {
+  allOn,
+  fetchToolsets,
+  isOn,
+  toggle,
+  toggleSummary,
+  toolsetsForSend,
+  toolTogglesVisible,
+  type ToggleState,
+  type Toolset,
+} from '@/lib/toolToggles';
+import { runNoticeAction, usePushToTalk } from '@/voice/ptt';
+import { MicIcon } from './MicIcon';
+import { MenuSheet, Sheet, type MenuItem } from './Sheet';
+import { useTheme } from './theme';
+
+type Props = {
+  sessionId: string;
+  draft: string;
+  onChangeDraft: (text: string) => void;
+  /** A turn is running: submitting steers it (the screen's onSubmit decides). */
+  busy: boolean;
+  /** The screen's normal submit (slash commands, outbox): used when there are no attachments or narrowed tools. */
+  onSubmit: () => void;
+  /** useChat().sendWith: returns the local id, or null if it can't send now. */
+  sendWith: (text: string, extra: SendExtras) => string | null;
+  /** Tests inject a fake transport. */
+  uploader?: Uploader;
+  /** W3b share target: files shared into this chat, added (and uploaded) once on mount. */
+  initialFiles?: PickedFile[];
+  /** RX: the message the next send replies to (the quote bar). */
+  quote?: Quote | null;
+  onCancelQuote?: () => void;
+  /** RX: the quoted send was handed to the chat (local id); the screen clears the bar. */
+  onQuoteSent?: (localId: string) => void;
+};
+
+/** RX: what the next message replies to; × drops the binding. */
+export function QuoteBar({ quote, onCancel }: { quote: Quote; onCancel: () => void }) {
+  const theme = useTheme();
+  const who = quote.role === 'assistant' ? 'Hermes' : 'yourself';
+  return (
+    <View testID="quote-bar" style={[styles.quote, { borderLeftColor: theme.accent, backgroundColor: theme.surface }]}>
+      <View style={styles.quoteBody}>
+        <Text style={[styles.quoteRole, { color: theme.accent }]}>Replying to {who}</Text>
+        <Text numberOfLines={2} style={[styles.quoteText, { color: theme.textDim }]}>
+          {quote.snippet || '(no text)'}
+        </Text>
+      </View>
+      <Pressable
+        testID="quote-cancel"
+        onPress={onCancel}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Cancel reply"
+        style={styles.quoteCancel}
+      >
+        <Text style={[styles.quoteX, { color: theme.textDim }]}>×</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+let keyCounter = 0;
+const newKey = () => `att_${Date.now().toString(36)}_${(keyCounter++).toString(36)}`;
+
+/** Lets the + menu's sheet finish closing before a system picker opens. */
+const afterSheet = (fn: () => void) => setTimeout(fn, 300);
+
+/** U1: the picker re-encodes at PICKER_QUALITY; pickedImage() takes the type from what it wrote. */
+function fromImageAssets(assets: ImagePicker.ImagePickerAsset[], source: 'photo' | 'camera'): PickedFile[] {
+  return assets.map((a, i) => pickedImage(a, source, `${source}-${Date.now().toString(36)}-${i}`, PICKER_QUALITY));
+}
+
+export function Composer({
+  sessionId,
+  draft,
+  onChangeDraft,
+  busy,
+  onSubmit,
+  sendWith,
+  uploader,
+  initialFiles,
+  quote = null,
+  onCancelQuote,
+  onQuoteSent,
+}: Props) {
+  const theme = useTheme();
+  const { client, health, reportError } = useApp();
+  // ANYFILE: the upload cap comes from /health; a ref so addFiles (and the effects keyed on it) stay stable.
+  const healthRef = useRef(health);
+  useEffect(() => {
+    healthRef.current = health;
+  }, [health]);
+  const [list, dispatch] = useReducer(attachReducer, []);
+  const listRef = useRef<Attachment[]>(list);
+  useEffect(() => {
+    listRef.current = list;
+  }, [list]);
+  const aborts = useRef(new Map<string, AbortController>());
+  const [menu, setMenu] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const ptt = usePushToTalk(draft, onChangeDraft);
+  const listening = ptt.phase === 'listening';
+
+  // Bubble thumbnails fetch signed URLs with this client (see MessageAttachments).
+  useEffect(() => {
+    setThumbClient(client ?? null);
+  }, [client]);
+
+  // ---- S4 tool toggles: hidden unless the bridge says they work.
+  const togglesVisible = toolTogglesVisible(health);
+  const [toolsets, setToolsets] = useState<Toolset[]>([]);
+  const [toggles, setToggles] = useState<ToggleState>(allOn);
+  useEffect(() => {
+    if (!togglesVisible || !client) return;
+    let live = true;
+    fetchToolsets(client)
+      .then((t) => live && setToolsets(t))
+      .catch((e) => {
+        reportError(e);
+        if (live) setToolsets([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [togglesVisible, client, reportError]);
+  const summary = togglesVisible ? toggleSummary(toggles, toolsets) : null;
+
+  // ---- uploads
+  const upload = useCallback(
+    (a: Pick<Attachment, 'key' | 'uri' | 'name' | 'mime'>) => {
+      if (!client) {
+        dispatch({ type: 'start', key: a.key });
+        dispatch({ type: 'failed', key: a.key, error: 'Not connected' });
+        return;
+      }
+      const ctrl = new AbortController();
+      aborts.current.set(a.key, ctrl);
+      dispatch({ type: 'start', key: a.key });
+      uploadAttachment(client, sessionId, { uri: a.uri, name: a.name, mime: a.mime }, (p) => dispatch({ type: 'progress', key: a.key, progress: p }), ctrl.signal, uploader)
+        .then((r) => {
+          if (ctrl.signal.aborted) {
+            // Removed while the last bytes went up: don't leave it on the box.
+            deleteUpload(client, r.uploadId).catch(() => {});
+            return;
+          }
+          dispatch({ type: 'ready', key: a.key, uploadId: r.uploadId, size: r.size });
+        })
+        .catch((e) => {
+          if (ctrl.signal.aborted) return;
+          reportError(e);
+          const status = e instanceof ApiError ? e.status : null;
+          dispatch({
+            type: 'failed',
+            key: a.key,
+            error: e instanceof Error ? e.message : 'Upload failed',
+            retryable: retryableUploadStatus(status),
+          });
+        })
+        .finally(() => {
+          if (aborts.current.get(a.key) === ctrl) aborts.current.delete(a.key);
+        });
+    },
+    [client, sessionId, uploader, reportError],
+  );
+
+  const addFiles = useCallback(
+    (files: PickedFile[]) => {
+      const refused: string[] = [];
+      let room = MAX_ATTACHMENTS - listRef.current.length;
+      for (const f of files) {
+        const why = checkFile(f, uploadLimit(healthRef.current));
+        if (why) {
+          refused.push(`${f.name}: ${why}`);
+          continue;
+        }
+        if (room <= 0) {
+          refused.push(`Up to ${MAX_ATTACHMENTS} attachments per message.`);
+          break;
+        }
+        room--;
+        const key = newKey();
+        dispatch({ type: 'add', key, file: f });
+        upload({ key, uri: f.uri, name: f.name, mime: mimeFor(f.name, f.mime) });
+      }
+      setNotice(refused.length ? refused.join('\n') : null);
+    },
+    [upload],
+  );
+
+  const remove = (a: Attachment) => {
+    aborts.current.get(a.key)?.abort();
+    aborts.current.delete(a.key);
+    dispatch({ type: 'remove', key: a.key });
+    if (a.uploadId && client) deleteUpload(client, a.uploadId).catch(() => {}); // best effort
+  };
+
+  // Abort in-flight uploads when the chat closes.
+  useEffect(() => {
+    const map = aborts.current;
+    return () => {
+      for (const c of map.values()) c.abort();
+      map.clear();
+    };
+  }, []);
+
+  // W3b share target: files shared into the app go through the same checks and upload path as picked ones.
+  const sharedRef = useRef(initialFiles);
+  useEffect(() => {
+    const files = sharedRef.current;
+    sharedRef.current = undefined;
+    if (files?.length) addFiles(files);
+  }, [addFiles]);
+
+  // Android can destroy the activity while the camera is open: pick the result up on return.
+  useEffect(() => {
+    ImagePicker.getPendingResultAsync()
+      .then((r) => {
+        if (r && 'assets' in r && !r.canceled && r.assets?.length) addFiles(fromImageAssets(r.assets, 'camera'));
+      })
+      .catch(() => {});
+  }, [addFiles]);
+
+  // ---- pickers
+  const room = MAX_ATTACHMENTS - list.length;
+  const pickPhoto = async () => {
+    try {
+      // Library mode: the system photo picker; no media permission is requested.
+      const r = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: Math.max(1, room),
+        quality: PICKER_QUALITY,
+      });
+      if (!r.canceled && r.assets?.length) addFiles(fromImageAssets(r.assets, 'photo'));
+    } catch (e) {
+      reportError(e);
+      setNotice('Couldn’t open the photo picker.');
+    }
+  };
+
+  const pickCamera = async () => {
+    try {
+      let perm = await ImagePicker.getCameraPermissionsAsync();
+      if (!perm.granted && perm.canAskAgain) perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Camera access is off', 'To take a photo for Hermes, allow camera access in Settings.', [
+          { text: 'Not now', style: 'cancel' },
+          ...(perm.canAskAgain ? [] : [{ text: 'Open Settings', onPress: () => void Linking.openSettings() }]),
+        ]);
+        return;
+      }
+      const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: PICKER_QUALITY });
+      if (!r.canceled && r.assets?.length) addFiles(fromImageAssets(r.assets, 'camera'));
+    } catch (e) {
+      reportError(e);
+      setNotice('Couldn’t open the camera.');
+    }
+  };
+
+  const pickFile = async () => {
+    try {
+      const r = await DocumentPicker.getDocumentAsync({
+        type: ['*/*'], // ANYFILE: every file; the bridge sniffs and stores any type
+        multiple: true,
+        copyToCacheDirectory: true,
+      });
+      if (r.canceled || !r.assets?.length) return;
+      addFiles(r.assets.map((a) => ({ uri: a.uri, name: a.name, mime: a.mimeType ?? null, size: typeof a.size === 'number' ? a.size : null, source: 'file' as const })));
+    } catch (e) {
+      reportError(e);
+      setNotice('Couldn’t open the file picker.');
+    }
+  };
+
+  const canTools = togglesVisible && toolsets.length > 1;
+  const hasMenu = room > 0 || canTools;
+  const menuItems: MenuItem[] = [
+    ...(room > 0
+      ? [
+          { label: 'Photo', onPress: () => afterSheet(() => void pickPhoto()) },
+          { label: 'Camera', onPress: () => afterSheet(() => void pickCamera()) },
+          { label: 'File', onPress: () => afterSheet(() => void pickFile()) },
+        ]
+      : []),
+    ...(canTools ? [{ label: 'Tools for the next message…', onPress: () => afterSheet(() => setToolsOpen(true)) }] : []),
+  ];
+
+  // ---- send
+  const narrowTo = toolsetsForSend(toggles, toolsets, togglesVisible);
+  const plan = planSend(list, draft, narrowTo);
+  const canSend = plan.kind !== 'blocked';
+
+  const submit = () => {
+    ptt.cancel(); // a send ends dictation; no late partial lands in the cleared box
+    if (plan.kind === 'blocked') {
+      if (plan.reason) setNotice(plan.reason);
+      return;
+    }
+    // A slash command is the screen's business; attachments (and a quote) stay for the next message.
+    if (exactCommand(draft) || (plan.kind === 'plain' && !quote)) {
+      if (!draft.trim()) return;
+      onSubmit();
+      setToggles(allOn);
+      return;
+    }
+    // RX: a reply always carries reply_to, so it takes sendWith. RX-FWD: while busy or behind
+    // queued sends, sendWith queues it in the outbox WITH its reply_to (a reply is never steered).
+    const text = plan.kind === 'plain' ? draft.trim() : plan.text;
+    const extra: SendExtras = plan.kind === 'plain' ? {} : { ...plan.extra };
+    if (quote) extra.replyTo = replyToOf(quote);
+    if (!text && !extra.attachments?.length) return;
+    const localId = sendWith(text, extra);
+    if (!localId) {
+      setNotice(
+        quote
+          ? 'Can’t send a reply while offline or while Hermes is replying. It’s kept here.'
+          : 'Can’t send attachments while offline or while Hermes is replying. They’re kept here.',
+      );
+      return;
+    }
+    if (quote) onQuoteSent?.(localId);
+    rememberSent(localId, list);
+    dispatch({ type: 'clear' });
+    setToggles(allOn); // the narrowing is for one message only
+    onChangeDraft('');
+    setNotice(null);
+  };
+
+  return (
+    <View style={[styles.wrap, { borderTopColor: theme.border, backgroundColor: theme.bg }]}>
+      {notice && (
+        <Pressable onPress={() => setNotice(null)} accessibilityRole="button" accessibilityHint="Dismiss" style={styles.noticeRow}>
+          <Text style={[styles.notice, { color: theme.danger }]} numberOfLines={4} accessibilityLiveRegion="polite">
+            {notice}
+          </Text>
+        </Pressable>
+      )}
+      {ptt.notice && (
+        <View style={styles.noticeRow}>
+          <Text style={[styles.notice, { color: theme.danger }]} numberOfLines={3} accessibilityLiveRegion="polite" testID="voice-notice">
+            {ptt.notice.text}
+          </Text>
+          <View style={styles.voiceActions}>
+            {ptt.notice.action && (
+              <Pressable
+                onPress={() => {
+                  const n = ptt.notice;
+                  ptt.dismissNotice();
+                  if (n) runNoticeAction(n);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.toolsText, { color: theme.accent }]}>{ptt.notice.action.label}</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={ptt.dismissNotice} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss voice message">
+              <Text style={[styles.toolsText, { color: theme.textDim }]}>Dismiss</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+      {quote && <QuoteBar quote={quote} onCancel={() => onCancelQuote?.()} />}
+      {list.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+          {list.map((a) => (
+            <Chip key={a.key} a={a} onRemove={() => remove(a)} onRetry={() => upload({ ...a, mime: mimeFor(a.name, a.mime) })} />
+          ))}
+        </ScrollView>
+      )}
+      {summary && (
+        <View style={styles.toolsRow}>
+          <Pressable onPress={() => setToolsOpen(true)} accessibilityRole="button" accessibilityLabel={`${summary}. Change`}>
+            <Text style={[styles.toolsText, { color: theme.accent }]}>{summary} · next message only</Text>
+          </Pressable>
+          <Pressable onPress={() => setToggles(allOn)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Use all tools">
+            <Text style={[styles.toolsText, { color: theme.textDim }]}>Reset</Text>
+          </Pressable>
+        </View>
+      )}
+      <View style={styles.row}>
+        {hasMenu && (
+          <Pressable
+            onPress={() => setMenu(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Add attachment"
+            style={({ pressed }) => [styles.button, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text style={[styles.plus, { color: theme.text }]}>+</Text>
+          </Pressable>
+        )}
+        <TextInput
+          value={draft}
+          onChangeText={onChangeDraft}
+          placeholder={listening ? 'Listening…' : 'Message Hermes, or / for commands'}
+          placeholderTextColor={theme.textDim}
+          multiline
+          editable={!listening}
+          style={[styles.input, { backgroundColor: theme.surface, color: theme.text }]}
+          accessibilityLabel="Message"
+        />
+        {Platform.OS === 'android' && (
+          <Pressable
+            onPress={ptt.toggle}
+            testID="composer-mic"
+            accessibilityRole="button"
+            accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
+            accessibilityState={{ busy: ptt.phase === 'starting', selected: listening }}
+            style={({ pressed }) => [
+              styles.button,
+              { backgroundColor: listening ? theme.danger : theme.surface, opacity: pressed || ptt.phase === 'starting' ? 0.7 : 1 },
+            ]}
+          >
+            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.bg }]} /> : <MicIcon color={theme.text} />}
+          </Pressable>
+        )}
+        <Pressable
+          onPress={submit}
+          disabled={!canSend}
+          testID="composer-send"
+          accessibilityRole="button"
+          accessibilityLabel={busy ? 'Send (steers the running turn)' : 'Send'}
+          accessibilityState={{ disabled: !canSend }}
+          style={({ pressed }) => [styles.button, { backgroundColor: theme.accent, opacity: !canSend ? 0.35 : pressed ? 0.7 : 1 }]}
+        >
+          <Text style={[styles.sendArrow, { color: theme.accentText }]}>↑</Text>
+        </Pressable>
+      </View>
+      <MenuSheet visible={menu} title="Add" onClose={() => setMenu(false)} items={menuItems} />
+      <Sheet visible={toolsOpen} title="Tools for the next message" onClose={() => setToolsOpen(false)}>
+        <Text style={[styles.sheetHint, { color: theme.textDim }]}>
+          Switch off tools Hermes shouldn’t use for your next message. Everything is back on after it’s sent.
+        </Text>
+        <ScrollView>
+          {toolsets.map((t) => (
+            <View key={t.name} style={[styles.toolRow, { borderTopColor: theme.border }]}>
+              <View style={styles.flex}>
+                <Text style={{ color: theme.text, fontSize: 16 }}>{t.label}</Text>
+                {t.description && (
+                  <Text style={{ color: theme.textDim, fontSize: 13 }} numberOfLines={2}>
+                    {t.description}
+                  </Text>
+                )}
+              </View>
+              <Switch
+                value={isOn(toggles, t.name)}
+                onValueChange={() => setToggles((s) => toggle(s, toolsets, t.name))}
+                accessibilityLabel={t.label}
+              />
+            </View>
+          ))}
+        </ScrollView>
+      </Sheet>
+    </View>
+  );
+}
+
+function Chip({ a, onRemove, onRetry }: { a: Attachment; onRemove: () => void; onRetry: () => void }) {
+  const theme = useTheme();
+  const failed = a.status === 'failed';
+  const label =
+    a.status === 'uploading'
+      ? `Uploading ${a.name}, ${Math.round((a.progress ?? 0) * 100)} percent`
+      : failed
+        ? `${a.name}, upload failed${a.error ? `: ${a.error}` : ''}`
+        : a.name;
+  return (
+    <View
+      style={[styles.chip, { backgroundColor: theme.surface, borderColor: failed ? theme.danger : theme.border }]}
+      accessibilityLabel={label}
+    >
+      {a.kind === 'image' ? (
+        <Image source={{ uri: a.uri }} style={styles.thumb} accessibilityIgnoresInvertColors />
+      ) : (
+        <View style={[styles.thumb, styles.fileThumb, { backgroundColor: theme.surfaceAlt }]}>
+          <Text style={{ color: theme.textDim, fontSize: 11, fontWeight: '700' }}>{a.mime === 'application/pdf' ? 'PDF' : 'TXT'}</Text>
+        </View>
+      )}
+      <View style={styles.chipBody}>
+        <Text style={{ color: theme.text, fontSize: 13 }} numberOfLines={1}>
+          {a.name}
+        </Text>
+        {a.status === 'uploading' && (
+          <View style={[styles.bar, { backgroundColor: theme.surfaceAlt }]}>
+            <View style={[styles.barFill, { backgroundColor: theme.accent, width: `${Math.round((a.progress ?? 0) * 100)}%` }]} />
+          </View>
+        )}
+        {failed && a.retryable && (
+          <Pressable onPress={onRetry} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Retry uploading ${a.name}`} testID="chip-retry">
+            <Text style={{ color: theme.danger, fontSize: 12 }} numberOfLines={2}>
+              {a.error ? `${a.error} · Tap to retry` : 'Failed · Tap to retry'}
+            </Text>
+          </Pressable>
+        )}
+        {failed && !a.retryable && (
+          <Text style={{ color: theme.danger, fontSize: 12 }} numberOfLines={2} testID="chip-error">
+            {a.error ?? 'Upload failed'}
+          </Text>
+        )}
+      </View>
+      <Pressable onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove ${a.name}`} style={styles.remove}>
+        <Text style={{ color: theme.textDim, fontSize: 14 }}>✕</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  quote: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 3, borderRadius: 8, paddingLeft: 10, gap: 6 },
+  quoteBody: { flex: 1, paddingVertical: 6 },
+  quoteRole: { fontSize: 12, fontWeight: '600' },
+  quoteText: { fontSize: 13, lineHeight: 18 },
+  quoteCancel: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  quoteX: { fontSize: 22 },
+  input: { flex: 1, maxHeight: 140, borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 16 },
+  button: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  plus: { fontSize: 24, fontWeight: '400', marginTop: -2 },
+  sendArrow: { fontSize: 20, fontWeight: '700', marginTop: -2 },
+  stopSquare: { width: 14, height: 14, borderRadius: 2 },
+  chips: { gap: 8, paddingVertical: 2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 6, width: 200 },
+  thumb: { width: 40, height: 40, borderRadius: 6 },
+  fileThumb: { alignItems: 'center', justifyContent: 'center' },
+  chipBody: { flex: 1, gap: 4 },
+  bar: { height: 3, borderRadius: 2, overflow: 'hidden' },
+  barFill: { height: 3 },
+  remove: { paddingHorizontal: 4 },
+  noticeRow: { paddingHorizontal: 4 },
+  notice: { fontSize: 13, lineHeight: 18 },
+  voiceActions: { flexDirection: 'row', gap: 16, paddingTop: 2 },
+  toolsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
+  toolsText: { fontSize: 13, fontWeight: '600' },
+  sheetHint: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
+  toolRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+});

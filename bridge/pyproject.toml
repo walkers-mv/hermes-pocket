@@ -1,0 +1,26 @@
+[project]
+name = "hermes-mobile-bridge"
+version = "0.0.1"
+description = "Tailscale-only bridge between the Hermes Mobile app and the Hermes API server"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "httpx>=0.28",
+    "python-multipart==0.0.33",
+    "pyyaml==6.0.3",
+]
+
+[project.scripts]
+hermes-mobile = "hermes_mobile_bridge.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.12"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

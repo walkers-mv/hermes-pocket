@@ -1,0 +1,4535 @@
+{
+ "routes": [
+  {
+   "type": "APIRoute",
+   "path": "/a/{token}",
+   "name": "artifact_root_redirect",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "token"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token"
+   ],
+   "include_in_schema": true,
+   "unique_id": "artifact_root_redirect_a__token__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "artifact_root_redirect"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/a/{token}/state",
+   "name": "artifact_state_get",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "token"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token"
+   ],
+   "include_in_schema": true,
+   "unique_id": "artifact_state_get_a__token__state_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "artifact_state_get"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/a/{token}/state",
+   "name": "artifact_state_set",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "token"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token",
+    "request"
+   ],
+   "include_in_schema": true,
+   "unique_id": "artifact_state_set_a__token__state_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "artifact_state_set"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/a/{token}/{subpath:path}",
+   "name": "artifact_file",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "subpath",
+    "token"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token",
+    "subpath"
+   ],
+   "include_in_schema": true,
+   "unique_id": "artifact_file_a__token___subpath__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "artifact_file"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/agent/memory",
+   "name": "agent_memory",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "agent_memory_agent_memory_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "agent_memory"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/agent/skills",
+   "name": "agent_skills",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "agent_skills_agent_skills_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "agent_skills"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/agent/status",
+   "name": "agent_status",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "agent_status_agent_status_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "agent_status"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/agent/status/recheck",
+   "name": "agent_status_recheck",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "agent_status_recheck_agent_status_recheck_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "agent_status_recheck"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/approval-rules",
+   "name": "get_rules",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "get_rules_approval_rules_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "get_rules"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/approval-rules",
+   "name": "put_rules",
+   "methods": [
+    "PUT"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "put_rules_approval_rules_put",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "put_rules"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/artifacts/{artifact_id}",
+   "name": "artifact_info",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "artifact_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "artifact_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "artifact_info_artifacts__artifact_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "artifact_info"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/c/{token}",
+   "name": "card_root_redirect",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "token"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token"
+   ],
+   "include_in_schema": true,
+   "unique_id": "card_root_redirect_c__token__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "card_root_redirect"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/c/{token}/",
+   "name": "card_page",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "token"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token"
+   ],
+   "include_in_schema": true,
+   "unique_id": "card_page_c__token___get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "card_page"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/devices/me",
+   "name": "revoke_this_device",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "revoke_this_device_devices_me_delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "revoke_this_device"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/devices/push-token",
+   "name": "delete_push_token",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": 204,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "delete_push_token_devices_push_token_delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "delete_push_token"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/devices/push-token",
+   "name": "register_push_token",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "register_push_token_devices_push_token_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "register_push_token"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/devices/{device_id}",
+   "name": "revoke_device",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": 204,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "device_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "device_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "revoke_device_devices__device_id__delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "revoke_device"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/diagnostics/crash",
+   "name": "post_crash",
+   "methods": [
+    "POST"
+   ],
+   "status_code": 201,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "post_crash_diagnostics_crash_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "post_crash"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/diagnostics/crashes",
+   "name": "list_crashes",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "limit"
+   ],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "limit",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "list_crashes_diagnostics_crashes_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "list_crashes"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/favicon.ico",
+   "name": "favicon",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [],
+   "include_in_schema": true,
+   "unique_id": "favicon_favicon_ico_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "favicon"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/health",
+   "name": "health",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "health_health_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "health"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs",
+   "name": "list_jobs",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "list_jobs_jobs_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "list_jobs"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs",
+   "name": "create_job",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "create_job_jobs_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "create_job"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/schedule-preview",
+   "name": "schedule_preview",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "schedule_preview_jobs_schedule_preview_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "schedule_preview"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}",
+   "name": "delete_job",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "delete_job_jobs__job_id__delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "delete_job"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}",
+   "name": "get_job",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "get_job_jobs__job_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "get_job"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}",
+   "name": "update_job",
+   "methods": [
+    "PATCH"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "update_job_jobs__job_id__patch",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "update_job"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}/app-delivery",
+   "name": "set_app_delivery",
+   "methods": [
+    "PUT"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "set_app_delivery_jobs__job_id__app_delivery_put",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "set_app_delivery"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}/pause",
+   "name": "pause_job",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "pause_job_jobs__job_id__pause_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "pause_job"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}/resume",
+   "name": "resume_job",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "resume_job_jobs__job_id__resume_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "resume_job"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}/run",
+   "name": "run_job",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "run_job_jobs__job_id__run_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "run_job"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/jobs/{job_id}/runs",
+   "name": "job_runs",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "limit"
+   ],
+   "path_params": [
+    "job_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "job_id",
+    "limit",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "job_runs_jobs__job_id__runs_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "job_runs"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/boards",
+   "name": "kanban_boards",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_boards_kanban_boards_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_boards"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/boards/{board_id}",
+   "name": "kanban_board_get",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "board_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "board_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_board_get_kanban_boards__board_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_board_get"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/boards/{board_id}/lanes/{lane}/tasks",
+   "name": "kanban_lane_tasks",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "before",
+    "limit"
+   ],
+   "path_params": [
+    "board_id",
+    "lane"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "board_id",
+    "lane",
+    "limit",
+    "before",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_lane_tasks_kanban_boards__board_id__lanes__lane__tasks_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_lane_tasks"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/dispatch",
+   "name": "phone_dispatch",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "phone_dispatch_kanban_dispatch_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "phone_dispatch"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/dispatch",
+   "name": "phone_dispatch_set",
+   "methods": [
+    "PUT"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "phone_dispatch_set_kanban_dispatch_put",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "phone_dispatch_set"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/dispatch/credentials/{token_id}/revoke",
+   "name": "phone_revoke",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "token_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "phone_revoke_kanban_dispatch_credentials__token_id__revoke_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "phone_revoke"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks",
+   "name": "kanban_create",
+   "methods": [
+    "POST"
+   ],
+   "status_code": 201,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_create_kanban_tasks_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_create"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}",
+   "name": "kanban_delete",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": 204,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_delete_kanban_tasks__task_id__delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_delete"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}",
+   "name": "kanban_get",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_get_kanban_tasks__task_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_get"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}",
+   "name": "kanban_patch",
+   "methods": [
+    "PATCH"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_patch_kanban_tasks__task_id__patch",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_patch"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/approve",
+   "name": "kanban_approve",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_approve_kanban_tasks__task_id__approve_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_approve"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/comments",
+   "name": "kanban_comment_list",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "before",
+    "limit"
+   ],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "limit",
+    "before",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_comment_list_kanban_tasks__task_id__comments_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_comment_list"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/comments",
+   "name": "kanban_comment",
+   "methods": [
+    "POST"
+   ],
+   "status_code": 201,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_comment_kanban_tasks__task_id__comments_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_comment"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/deny",
+   "name": "kanban_deny",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_deny_kanban_tasks__task_id__deny_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_deny"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/links",
+   "name": "kanban_link",
+   "methods": [
+    "POST"
+   ],
+   "status_code": 201,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_link_kanban_tasks__task_id__links_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_link"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/links/{kind}/{other_id}",
+   "name": "kanban_unlink",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": 204,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "kind",
+    "other_id",
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "kind",
+    "other_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_unlink_kanban_tasks__task_id__links__kind___other_id__delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_unlink"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/move",
+   "name": "kanban_move",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_move_kanban_tasks__task_id__move_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_move"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/runs",
+   "name": "kanban_add_run",
+   "methods": [
+    "POST"
+   ],
+   "status_code": 201,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kanban_add_run_kanban_tasks__task_id__runs_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kanban_add_run"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/runs/{run_id}/events",
+   "name": "phone_run_events",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "run_id",
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "run_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "phone_run_events_kanban_tasks__task_id__runs__run_id__events_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "phone_run_events"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kanban/tasks/{task_id}/stop",
+   "name": "phone_stop",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "task_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "task_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "phone_stop_kanban_tasks__task_id__stop_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "phone_stop"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/kit/v1/{name}",
+   "name": "kit_file",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "name"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "name",
+    "request"
+   ],
+   "include_in_schema": true,
+   "unique_id": "kit_file_kit_v1__name__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "kit_file"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/library",
+   "name": "library",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "library_library_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "library"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/library/{kind}/{item_id}/pin",
+   "name": "unpin_library",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": 204,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "item_id",
+    "kind"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "kind",
+    "item_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "unpin_library_library__kind___item_id__pin_delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "unpin_library"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/library/{kind}/{item_id}/pin",
+   "name": "pin_library",
+   "methods": [
+    "PUT"
+   ],
+   "status_code": 204,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "item_id",
+    "kind"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "kind",
+    "item_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "pin_library_library__kind___item_id__pin_put",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "pin_library"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/models",
+   "name": "models",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "models_models_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "models"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/notifications",
+   "name": "list_notifications",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "kind",
+    "limit",
+    "since"
+   ],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "kind",
+    "since",
+    "limit",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "list_notifications_notifications_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "list_notifications"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/notifications/{event_id}",
+   "name": "get_notification",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "event_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "event_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "get_notification_notifications__event_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "get_notification"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/notifications/{event_id}/dismiss",
+   "name": "dismiss_notification",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "event_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "event_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "dismiss_notification_notifications__event_id__dismiss_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "dismiss_notification"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/notifications/{event_id}/read",
+   "name": "read_notification",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "event_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "event_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "read_notification_notifications__event_id__read_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "read_notification"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/pair",
+   "name": "pair",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request"
+   ],
+   "include_in_schema": true,
+   "unique_id": "pair_pair_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "pair"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/runs",
+   "name": "active_runs",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "active"
+   ],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "active",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "active_runs_runs_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "active_runs"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions",
+   "name": "list_sessions",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "list_sessions_sessions_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "list_sessions"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions",
+   "name": "create_session",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "create_session_sessions_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "create_session"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}",
+   "name": "delete_session",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "delete_session_sessions__session_id__delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "delete_session"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}",
+   "name": "rename_session",
+   "methods": [
+    "PATCH"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "rename_session_sessions__session_id__patch",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "rename_session"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/archive",
+   "name": "unarchive",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "unarchive_sessions__session_id__archive_delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "unarchive"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/archive",
+   "name": "archive",
+   "methods": [
+    "PUT"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "archive_sessions__session_id__archive_put",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "archive"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/branch",
+   "name": "branch",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "branch_sessions__session_id__branch_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "branch"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/cancel",
+   "name": "cancel",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "cancel_sessions__session_id__cancel_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "cancel"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/close",
+   "name": "close_session",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "close_session_sessions__session_id__close_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "close_session"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/compress",
+   "name": "compress",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "compress_sessions__session_id__compress_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "compress"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/context",
+   "name": "context",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "context_sessions__session_id__context_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "context"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/edit",
+   "name": "edit",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "edit_sessions__session_id__edit_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "edit"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/fork",
+   "name": "fork",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "fork_sessions__session_id__fork_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "fork"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/messages",
+   "name": "session_messages",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "session_messages_sessions__session_id__messages_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "session_messages"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/messages",
+   "name": "send_message",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "send_message_sessions__session_id__messages_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "send_message"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/model",
+   "name": "get_model",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "get_model_sessions__session_id__model_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "get_model"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/model",
+   "name": "set_model",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "set_model_sessions__session_id__model_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "set_model"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/pin",
+   "name": "unpin",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "unpin_sessions__session_id__pin_delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "unpin"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/pin",
+   "name": "pin",
+   "methods": [
+    "PUT"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "pin_sessions__session_id__pin_put",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "pin"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/reactions",
+   "name": "reactions",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "reactions_sessions__session_id__reactions_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "reactions"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/reactions",
+   "name": "react",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "react_sessions__session_id__reactions_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "react"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/remember",
+   "name": "remember",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "remember_sessions__session_id__remember_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "remember"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/replies",
+   "name": "replies",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "replies_sessions__session_id__replies_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "replies"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/retry",
+   "name": "retry",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "retry_sessions__session_id__retry_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "retry"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/runs/{run_id}/approval",
+   "name": "run_approval",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "run_id",
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "run_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "run_approval_sessions__session_id__runs__run_id__approval_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "run_approval"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/runs/{run_id}/events",
+   "name": "resume_run",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "after"
+   ],
+   "path_params": [
+    "run_id",
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "run_id",
+    "request",
+    "after",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "resume_run_sessions__session_id__runs__run_id__events_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "resume_run"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/save-skill",
+   "name": "save_skill",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "save_skill_sessions__session_id__save_skill_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "save_skill"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/steer",
+   "name": "steer",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "steer_sessions__session_id__steer_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "steer"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/undo",
+   "name": "undo",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "undo_sessions__session_id__undo_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "undo"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/uploads",
+   "name": "upload",
+   "methods": [
+    "POST"
+   ],
+   "status_code": 201,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "upload_sessions__session_id__uploads_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "upload"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/usage",
+   "name": "usage",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "usage_sessions__session_id__usage_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "usage"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/skills",
+   "name": "skills",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "skills_skills_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "skills"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/toolsets",
+   "name": "toolsets",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "toolsets_toolsets_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "toolsets"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/u/{token}/{name}",
+   "name": "upload_file",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [
+    "name",
+    "token"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "token",
+    "name"
+   ],
+   "include_in_schema": true,
+   "unique_id": "upload_file_u__token___name__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "upload_file"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/uploads/{upload_id}",
+   "name": "delete_upload",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "upload_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "upload_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "delete_upload_uploads__upload_id__delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "delete_upload"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/uploads/{upload_id}",
+   "name": "upload_info",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "upload_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "upload_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "upload_info_uploads__upload_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "upload_info"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/pages",
+   "name": "wiki_create",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_create_wiki_pages_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_create"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/pages/{page_id}",
+   "name": "wiki_delete",
+   "methods": [
+    "DELETE"
+   ],
+   "status_code": 204,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "page_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "page_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_delete_wiki_pages__page_id__delete",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_delete"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/pages/{page_id}",
+   "name": "wiki_get",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "page_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "page_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_get_wiki_pages__page_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_get"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/pages/{page_id}",
+   "name": "wiki_update",
+   "methods": [
+    "PUT"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "page_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "page_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_update_wiki_pages__page_id__put",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_update"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/pages/{page_id}/move",
+   "name": "wiki_move",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "page_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "page_id",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_move_wiki_pages__page_id__move_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_move"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/roots",
+   "name": "wiki_roots",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_roots_wiki_roots_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_roots"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/search",
+   "name": "wiki_search",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_search_wiki_search_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_search"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/tasks",
+   "name": "wiki_tasks",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_tasks_wiki_tasks_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_tasks"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/tasks/{key}/done",
+   "name": "wiki_task_done",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "key"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "key",
+    "request",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_task_done_wiki_tasks__key__done_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_task_done"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/wiki/tree",
+   "name": "wiki_tree",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "root"
+   ],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "root",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "wiki_tree_wiki_tree_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "wiki_tree"
+  }
+ ],
+ "overlap_order": [
+  [
+   "DELETE /devices/me",
+   "DELETE /devices/{device_id}"
+  ],
+  [
+   "DELETE /devices/push-token",
+   "DELETE /devices/{device_id}"
+  ],
+  [
+   "GET /a/{token}/state",
+   "GET /a/{token}/{subpath:path}"
+  ],
+  [
+   "GET /a/{token}/state",
+   "POST /a/{token}/state"
+  ],
+  [
+   "GET /approval-rules",
+   "PUT /approval-rules"
+  ],
+  [
+   "GET /jobs",
+   "POST /jobs"
+  ],
+  [
+   "GET /jobs/{job_id}",
+   "DELETE /jobs/{job_id}"
+  ],
+  [
+   "GET /jobs/{job_id}",
+   "PATCH /jobs/{job_id}"
+  ],
+  [
+   "GET /kanban/dispatch",
+   "PUT /kanban/dispatch"
+  ],
+  [
+   "GET /kanban/tasks/{task_id}",
+   "DELETE /kanban/tasks/{task_id}"
+  ],
+  [
+   "GET /kanban/tasks/{task_id}",
+   "PATCH /kanban/tasks/{task_id}"
+  ],
+  [
+   "GET /sessions",
+   "POST /sessions"
+  ],
+  [
+   "GET /sessions/{session_id}/messages",
+   "POST /sessions/{session_id}/messages"
+  ],
+  [
+   "GET /sessions/{session_id}/model",
+   "POST /sessions/{session_id}/model"
+  ],
+  [
+   "GET /uploads/{upload_id}",
+   "DELETE /uploads/{upload_id}"
+  ],
+  [
+   "GET /wiki/pages/{page_id}",
+   "DELETE /wiki/pages/{page_id}"
+  ],
+  [
+   "GET /wiki/pages/{page_id}",
+   "PUT /wiki/pages/{page_id}"
+  ],
+  [
+   "PATCH /jobs/{job_id}",
+   "DELETE /jobs/{job_id}"
+  ],
+  [
+   "PATCH /kanban/tasks/{task_id}",
+   "DELETE /kanban/tasks/{task_id}"
+  ],
+  [
+   "PATCH /sessions/{session_id}",
+   "DELETE /sessions/{session_id}"
+  ],
+  [
+   "POST /a/{token}/state",
+   "GET /a/{token}/{subpath:path}"
+  ],
+  [
+   "POST /devices/push-token",
+   "DELETE /devices/push-token"
+  ],
+  [
+   "POST /devices/push-token",
+   "DELETE /devices/{device_id}"
+  ],
+  [
+   "POST /jobs/schedule-preview",
+   "DELETE /jobs/{job_id}"
+  ],
+  [
+   "POST /jobs/schedule-preview",
+   "GET /jobs/{job_id}"
+  ],
+  [
+   "POST /jobs/schedule-preview",
+   "PATCH /jobs/{job_id}"
+  ],
+  [
+   "POST /kanban/tasks/{task_id}/comments",
+   "GET /kanban/tasks/{task_id}/comments"
+  ],
+  [
+   "POST /sessions/{session_id}/reactions",
+   "GET /sessions/{session_id}/reactions"
+  ],
+  [
+   "PUT /library/{kind}/{item_id}/pin",
+   "DELETE /library/{kind}/{item_id}/pin"
+  ],
+  [
+   "PUT /sessions/{session_id}/archive",
+   "DELETE /sessions/{session_id}/archive"
+  ],
+  [
+   "PUT /sessions/{session_id}/pin",
+   "DELETE /sessions/{session_id}/pin"
+  ],
+  [
+   "PUT /wiki/pages/{page_id}",
+   "DELETE /wiki/pages/{page_id}"
+  ]
+ ],
+ "app": {
+  "middleware": [
+   "AccessLogMiddleware",
+   "BodyCapMiddleware"
+  ],
+  "exception_handlers": [
+   "HTTPException",
+   "HTTPException",
+   "RequestValidationError",
+   "WebSocketRequestValidationError"
+  ],
+  "state": [
+   "artifacts",
+   "caps",
+   "caps_at",
+   "cards",
+   "clock",
+   "dispatch_allow",
+   "dispatch_set_switch",
+   "dispatch_store",
+   "kanban_native",
+   "limits",
+   "notifier",
+   "ops",
+   "pair_failures",
+   "pair_failures_by_ip",
+   "patches",
+   "poller",
+   "purging",
+   "runs",
+   "settings",
+   "starting",
+   "store",
+   "streams",
+   "uploads",
+   "upstream",
+   "wiki"
+  ],
+  "title": "hermes-mobile-bridge",
+  "version": "0.0.1",
+  "lifespan": true
+ },
+ "internal_routes": [
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/dispatch/claim",
+   "name": "dispatch_claim",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "dispatch_claim_internal_kanban_dispatch_claim_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "dispatch_claim"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/dispatch/state",
+   "name": "dispatch_state",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "dispatch_state_internal_kanban_dispatch_state_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "dispatch_state"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/gates/{gate_id}/executed",
+   "name": "gate_executed",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "gate_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "gate_id",
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "gate_executed_internal_kanban_gates__gate_id__executed_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "gate_executed"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leader/seen",
+   "name": "leader_seen",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "leader_seen_internal_kanban_leader_seen_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "leader_seen"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leases/{lease_id}",
+   "name": "lease_show",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "lease_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "lease_id",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "lease_show_internal_kanban_leases__lease_id__get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "lease_show"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leases/{lease_id}/accept",
+   "name": "lease_accept",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "lease_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "lease_id",
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "lease_accept_internal_kanban_leases__lease_id__accept_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "lease_accept"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leases/{lease_id}/alive",
+   "name": "lease_alive",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "lease_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "lease_id",
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "lease_alive_internal_kanban_leases__lease_id__alive_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "lease_alive"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leases/{lease_id}/complete",
+   "name": "lease_complete",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "lease_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "lease_id",
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "lease_complete_internal_kanban_leases__lease_id__complete_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "lease_complete"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leases/{lease_id}/gate",
+   "name": "lease_gate",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "lease_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "lease_id",
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "lease_gate_internal_kanban_leases__lease_id__gate_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "lease_gate"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leases/{lease_id}/notes",
+   "name": "lease_notes",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "lease_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "lease_id",
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "lease_notes_internal_kanban_leases__lease_id__notes_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "lease_notes"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/kanban/leases/{lease_id}/release",
+   "name": "lease_release",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "dep"
+   ],
+   "query_params": [],
+   "path_params": [
+    "lease_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "lease_id",
+    "request",
+    "svc"
+   ],
+   "include_in_schema": true,
+   "unique_id": "lease_release_internal_kanban_leases__lease_id__release_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "lease_release"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/internal/notify",
+   "name": "internal_notify",
+   "methods": [
+    "POST"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 0,
+   "dependency_calls": [],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "request"
+   ],
+   "include_in_schema": true,
+   "unique_id": "internal_notify_internal_notify_post",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "internal_notify"
+  }
+ ],
+ "internal_app": {
+  "middleware": [
+   "AccessLogMiddleware",
+   "InternalAuthMiddleware",
+   "BodyCapMiddleware"
+  ],
+  "exception_handlers": [
+   "HTTPException",
+   "HTTPException",
+   "RequestValidationError",
+   "WebSocketRequestValidationError"
+  ],
+  "state": [
+   "artifacts",
+   "caps",
+   "caps_at",
+   "cards",
+   "clock",
+   "dispatch_allow",
+   "dispatch_set_switch",
+   "dispatch_store",
+   "kanban_native",
+   "limits",
+   "notifier",
+   "ops",
+   "pair_failures",
+   "pair_failures_by_ip",
+   "patches",
+   "poller",
+   "purging",
+   "runs",
+   "settings",
+   "starting",
+   "store",
+   "streams",
+   "uploads",
+   "upstream",
+   "wiki"
+  ],
+  "title": "hermes-mobile-bridge-internal",
+  "version": "0.0.1",
+  "lifespan": true
+ }
+}

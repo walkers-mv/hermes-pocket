@@ -1,0 +1,223 @@
+{
+  "name": "ha-device",
+  "version": 1,
+  "use_when": "you report on, or act on, one Home Assistant entity (a light, switch, sensor, lock, cover, climate, media player…): show its current state after reading or changing it",
+  "slots": {
+    "entity_id": {
+      "type": "string",
+      "required": true,
+      "max": 120
+    },
+    "name": {
+      "type": "string",
+      "required": true,
+      "max": 80
+    },
+    "state": {
+      "type": "string",
+      "required": true,
+      "max": 60
+    },
+    "state_label": {
+      "type": "string",
+      "max": 40
+    },
+    "area": {
+      "type": "string",
+      "max": 60
+    },
+    "changed_at": {
+      "type": "string",
+      "max": 40
+    },
+    "attributes": {
+      "type": "list",
+      "max_items": 6,
+      "item": {
+        "type": "object",
+        "fields": {
+          "k": {
+            "type": "string",
+            "required": true,
+            "max": 40
+          },
+          "v": {
+            "type": "string",
+            "required": true,
+            "max": 80
+          }
+        }
+      }
+    },
+    "history": {
+      "type": "chart_spec"
+    },
+    "actions": {
+      "type": "list",
+      "max_items": 3,
+      "item": {
+        "type": "object",
+        "fields": {
+          "label": {
+            "type": "string",
+            "required": true,
+            "max": 24
+          },
+          "reply": {
+            "type": "string",
+            "required": true,
+            "max": 200
+          }
+        }
+      }
+    }
+  },
+  "defaults": {
+    "state_label": "{{state}}"
+  },
+  "let": {
+    "tone": {
+      "$switch": "state",
+      "cases": {
+        "on": "ok",
+        "open": "ok",
+        "home": "ok",
+        "playing": "ok",
+        "unavailable": "warn",
+        "unknown": "warn"
+      },
+      "default": "neutral"
+    }
+  },
+  "card": {
+    "kind": "ha-device",
+    "tone": "{{tone}}",
+    "title": "{{name}}",
+    "body": [
+      {
+        "type": "row",
+        "gap": "s",
+        "align": "center",
+        "children": [
+          {
+            "type": "badge",
+            "text": "{{state_label}}",
+            "tone": "{{tone}}"
+          },
+          {
+            "$if": "area",
+            "type": "text",
+            "text": "{{area}}",
+            "style": "caption"
+          }
+        ]
+      },
+      {
+        "$if": "attributes",
+        "type": "kv",
+        "items": "{{attributes}}"
+      },
+      {
+        "$if": "history",
+        "type": "chart",
+        "spec": {
+          "$merge": [
+            {
+              "type": "spark"
+            },
+            "{{history}}"
+          ]
+        },
+        "fallback": {
+          "type": "text",
+          "text": "{{history.series.0.name}} today: {{history.series.0.values.0}}{{history.unit}} → {{history.series.0.values.-1}}{{history.unit}}",
+          "style": "caption"
+        }
+      },
+      {
+        "$if": "changed_at",
+        "type": "text",
+        "text": "Changed {{changed_at}} · {{entity_id}}",
+        "style": "caption"
+      },
+      {
+        "$unless": "changed_at",
+        "type": "text",
+        "text": "{{entity_id}}",
+        "style": "caption"
+      }
+    ],
+    "actions": {
+      "$each": "actions",
+      "as": "a",
+      "item": {
+        "id": "b{{$index}}",
+        "label": "{{a.label}}",
+        "style": {
+          "$switch": "$index",
+          "cases": {
+            "0": "primary"
+          },
+          "default": "secondary"
+        },
+        "action": {
+          "type": "reply",
+          "text": "{{a.reply}}"
+        }
+      }
+    },
+    "fallback": {
+      "text": "{{name}}: {{state_label}}"
+    }
+  },
+  "example": {
+    "entity_id": "light.kitchen",
+    "name": "Kitchen light",
+    "state": "on",
+    "state_label": "On",
+    "area": "Kitchen",
+    "changed_at": "12:01",
+    "attributes": [
+      {
+        "k": "Brightness",
+        "v": "80%"
+      },
+      {
+        "k": "Colour temp",
+        "v": "2700 K"
+      }
+    ],
+    "history": {
+      "labels": [
+        "06",
+        "09",
+        "12",
+        "15",
+        "18"
+      ],
+      "series": [
+        {
+          "name": "Brightness",
+          "values": [
+            0,
+            0,
+            80,
+            80,
+            100
+          ]
+        }
+      ],
+      "unit": "%"
+    },
+    "actions": [
+      {
+        "label": "Turn off",
+        "reply": "Turn off the kitchen light"
+      },
+      {
+        "label": "Dim to 30%",
+        "reply": "Set the kitchen light to 30% brightness"
+      }
+    ]
+  }
+}

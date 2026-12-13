@@ -1,0 +1,49 @@
+{
+ "active": null,
+ "allowlist": {
+  "error": null,
+  "repos": [
+   {
+    "merge": "approve",
+    "name": "kd-scratch"
+   }
+  ],
+  "sha": "86ef155fa93d4438821bbc8e8c6136fbdf84ccd94bc76ad34204fabfe375f8e6"
+ },
+ "claims_today": 1,
+ "credentials": [
+  {
+   "id": 1,
+   "last_used_at": 1795998390.7558563,
+   "name": "hermes-picker",
+   "revoked_at": null,
+   "scope": "picker"
+  },
+  {
+   "id": 2,
+   "last_used_at": 1795998390.7686331,
+   "name": "kd-leader",
+   "revoked_at": null,
+   "scope": "leader"
+  }
+ ],
+ "daily_claim_cap": 6,
+ "enabled": false,
+ "leader": {
+  "seen_at": 1795998390.7686331
+ },
+ "native": {
+  "auto_decompose": false,
+  "available": true,
+  "max_spawn": 0,
+  "readable": true
+ },
+ "picker": {
+  "seen_at": 1795998390.7558563
+ },
+ "reason": "switched_off",
+ "reasons": [
+  "switched_off"
+ ],
+ "switched_on": false
+}

@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>h:0</title><link rel="stylesheet" href="/kit/v1/hermes.css"><style>
+html,body{background:transparent;margin:0}
+body{padding-bottom:4px}
+.hc{padding:12px 14px 14px;border:1px solid var(--h-border);border-radius:var(--h-radius);background:var(--h-surface)}
+.hc.t-accent{border-left:4px solid var(--h-accent)}.hc.t-ok{border-left:4px solid var(--h-ok)}
+.hc.t-warn{border-left:4px solid var(--h-warn-text)}.hc.t-danger{border-left:4px solid var(--h-danger)}
+.hc-title{font-weight:700;font-size:1.05rem;margin:0 0 8px}
+.hc-stack{display:flex;flex-direction:column}.hc-row{display:flex;flex-wrap:wrap;align-items:center}
+.g-s{gap:6px}.g-m{gap:10px}.g-l{gap:16px}.hc-body>*+*{margin-top:10px}
+.hc-caption{color:var(--h-text-dim);font-size:.85rem}.hc-p{margin:0}
+.hc-row .h-stat{flex:1 1 90px;min-width:0}.h-stat .h-value{font-size:1.35rem}
+.hc-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.hc-btn{display:inline-block;padding:9px 14px;min-height:40px;border-radius:999px;font-weight:600;
+ font-size:.92rem;text-decoration:none;border:1px solid var(--h-border);color:var(--h-text);background:var(--h-bg)}
+.hc-btn.primary{background:var(--h-accent);color:var(--h-accent-text);border-color:var(--h-accent)}
+.hc-btn.danger{color:var(--h-danger)}
+.hc-list{margin:0;padding-left:1.2em}.hc-chart{min-height:0}
+.tt-ok{color:var(--h-ok)}.tt-warn{color:var(--h-warn-text)}.tt-danger{color:var(--h-danger)}.tt-accent{color:var(--h-accent)}
+</style><script src="/kit/v1/hermes.js" defer></script><script>(function(){function hcNext(p,c,b,r,d,v){var n=Math.ceil(Math.max(b,r));var h=d>v?Math.max(n,Math.ceil(d)):n;if(h<p&&n>=c)h=p;return[h,n];}var d=document,H=0,C=0,q=0,L=0;function r(){q=0;var b=d.body;if(!b)return;var n=hcNext(H,C,b.scrollHeight,b.getBoundingClientRect().height,d.documentElement.scrollHeight,innerHeight);C=n[1];if(n[0]===H)return;H=n[0];d.title='h:'+H;if(L)g();}function g(){try{location.replace('#h:'+H);}catch(x){}}function s(){if(q)return;q=1;(window.requestAnimationFrame||setTimeout)(r);}addEventListener('DOMContentLoaded',function(){r();if(window.ResizeObserver)new ResizeObserver(s).observe(d.body);for(var i=0;i<d.images.length;i++)d.images[i].addEventListener('load',s);if(d.fonts&&d.fonts.ready)d.fonts.ready.then(s);});addEventListener('load',function(){r();setTimeout(function(){L=1;r();g();},0);setTimeout(r,60);setTimeout(r,400);});addEventListener('resize',s);})();</script></head><body><article class="hc t-accent"><div class="hc-title">Fixture: grows 600 ms after load</div><div class="hc-body"><div class="hc-caption">Rows are added 600 ms after the load event, with no resize event. The reported height (document.title h:&lt;px&gt;) must follow.</div><div class="hc-stack g-s"><p class="hc-p">Row 1 (present at load)</p></div></div><nav class="hc-actions"><a class="hc-btn primary" href="hermes-action:b0">Open</a><a class="hc-btn secondary" href="hermes-action:b1">Dismiss</a></nav></article><script>addEventListener('load',function(){setTimeout(function(){var s=document.querySelector('.hc-stack');for(var i=2;i<=9;i++){var p=document.createElement('p');p.className='hc-p';p.textContent='Row '+i+' (added late)';s.appendChild(p);}document.body.setAttribute('data-grown','1');},600);});</script></body></html>

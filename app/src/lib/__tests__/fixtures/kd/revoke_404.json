@@ -1,0 +1,9 @@
+{
+ "body": {
+  "error": {
+   "code": "credential_not_found",
+   "message": "no active credential"
+  }
+ },
+ "status": 404
+}

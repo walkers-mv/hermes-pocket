@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- D21: revocable special access (Settings › Apps › Alarms & reminders). Off → inexact fallback. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+  <!-- Normal, granted at install: re-arm from the persisted set after a reboot. -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- POST_NOTIFICATIONS is already declared by hermes-push. Deliberately NOT here:
+       USE_EXACT_ALARM, USE_FULL_SCREEN_INTENT (D21). -->
+
+  <application>
+    <!-- Fired by our own AlarmManager PendingIntents only. -->
+    <receiver
+      android:name="io.github.walkersmv.hermes.alarms.AlarmReceiver"
+      android:exported="false" />
+    <!-- System broadcasts (all protected, so not spoofable); the receiver also allowlists the
+         action. Exported so the system can deliver them. Re-arming is idempotent. -->
+    <receiver
+      android:name="io.github.walkersmv.hermes.alarms.RearmReceiver"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+        <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

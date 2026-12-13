@@ -1,0 +1,28 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'io.github.walkersmv.hermes'
+version = '0.1.0'
+
+android {
+  namespace "io.github.walkersmv.hermes.crash"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+  testOptions {
+    unitTests.all {
+      // The scrubber fixture is shared with jest and the bridge's pytest.
+      systemProperty 'hermesCrash.fixtures', file('../fixtures').absolutePath
+    }
+  }
+}
+
+dependencies {
+  // No runtime dependencies beyond expo-modules-core (from the plugin).
+  testImplementation 'junit:junit:4.13.2'
+  // Android's org.json is a stub on the JVM; use the real one for unit tests.
+  testImplementation 'org.json:json:20250517'
+}

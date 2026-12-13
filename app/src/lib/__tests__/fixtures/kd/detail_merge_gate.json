@@ -1,0 +1,69 @@
+{
+ "assignee": "@kd",
+ "blocked_at": 1795998390.0,
+ "board": "default",
+ "comments": [
+  {
+   "author": "hermes-picker",
+   "author_kind": "agent",
+   "body": "Claimed (lease l_0787f9a1b98b, attempt 1)",
+   "created_at": 1795998390.0,
+   "id": 5,
+   "kind": "comment"
+  }
+ ],
+ "comments_truncated": false,
+ "created_at": 1795998390.0,
+ "dispatch": {
+  "gate": {
+   "asked_at": 1795998390.7690194,
+   "decided_at": null,
+   "id": "g_cf954e9582d7",
+   "kind": "merge",
+   "params": {
+    "branch": "kd/t_837244be",
+    "commits": 3,
+    "head_sha": "1a2b3c4d5e",
+    "into": "main",
+    "repo": "kd-scratch"
+   },
+   "status": "pending"
+  },
+  "lease": {
+   "attempt": 1,
+   "branch": "kd/t_837244be",
+   "cancel_requested": true,
+   "failure_limit": 2,
+   "holder": "kd-leader",
+   "id": "l_0787f9a1b98b",
+   "lane_name": "kd-abc123",
+   "last_alive_at": 1795998390.756066,
+   "last_progress_at": 1795998390.754234,
+   "repo": "kd-scratch",
+   "status": "gated"
+  }
+ },
+ "id": "t_837244be",
+ "lane": "blocked",
+ "links": [],
+ "moved_at": 1795998390.0,
+ "needs_you": true,
+ "note": null,
+ "note_kind": null,
+ "question": {
+  "asked_at": 1795998390.0,
+  "text": "Merge kd/t_837244be (3 commits, head 1a2b3c4) into main in kd-scratch? Lane says: all green"
+ },
+ "runs": [
+  {
+   "created_at": 1795998390.0,
+   "id": 2,
+   "label": "Run 1 \u00b7 blocked",
+   "log": null,
+   "started_at": 1795998390.0
+  }
+ ],
+ "title": "FIXTURE: show me",
+ "updated_at": 1795998390.7689672,
+ "workspace": "kd-scratch"
+}
