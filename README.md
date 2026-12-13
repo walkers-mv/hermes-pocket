@@ -111,7 +111,7 @@ eas build --local -p android             # or: eas build -p android (EAS cloud)
 ```
 
 Your own identifiers stay out of git. `app/app.config.js` reads `HERMES_APP_PACKAGE`,
-`HERMES_APP_NAME`, `EXPO_OWNER` and `EAS_PROJECT_ID` from the environment. Put them
+`HERMES_APP_NAME`, `HERMES_APP_SLUG`, `EXPO_OWNER` and `EAS_PROJECT_ID` from the environment. Put them
 in a git-ignored `app/.env.local` and load it before building
 (`set -a; . ./.env.local; set +a`). For EAS cloud builds, add the same values as
 EAS environment variables, because `.env*` files are never uploaded. Keep
