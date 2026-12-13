@@ -2,7 +2,7 @@
   "expo": {
     "name": "Hermes Pocket",
     "slug": "hermes-pocket",
-    "version": "1.16.0",
+    "version": "1.20.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "io.github.walkersmv.hermes",
-      "versionCode": 24,
+      "versionCode": 28,
       "blockedPermissions": [
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",

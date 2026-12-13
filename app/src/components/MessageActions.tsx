@@ -18,23 +18,33 @@ import {
   type TraceEntry,
 } from '@/lib/chatSurface';
 import { commandErrorText } from '@/lib/commands';
-import type { ModelChoice } from '@/lib/protocol';
+import type { ModelChoice, ReactionKind } from '@/lib/protocol';
+import { chipsFor } from '@/lib/reactions';
+import { ReactionRow } from './Reactions';
 import { MenuSheet, Sheet, type MenuItem } from './Sheet';
 import { useTheme } from './theme';
 
-/** The long-press sheet. `onPick` receives the action; the sheet closes itself first. */
+/**
+ * The long-press sheet. `onPick` receives the action; the sheet closes itself first.
+ * RX-CHIPS: with `onReact` (the bridge advertises reactions) and a settled reply, the
+ * reaction chips sit in a row under the title; a chip also closes the sheet first.
+ */
 export function MessageActionSheet({
   item,
   actions,
   speaking,
   onPick,
   onClose,
+  reaction = null,
+  onReact,
 }: {
   item: ChatItem | null;
   actions: MessageActionKey[];
   speaking: boolean;
   onPick: (key: MessageActionKey, item: ChatItem) => void;
   onClose: () => void;
+  reaction?: ReactionKind | null;
+  onReact?: (item: ChatItem, kind: ReactionKind) => void;
 }) {
   const items: MenuItem[] = item
     ? actions.map((key) => ({
@@ -42,7 +52,16 @@ export function MessageActionSheet({
         onPress: () => onPick(key, item),
       }))
     : [];
-  return <MenuSheet visible={item !== null} title={item?.role === 'user' ? 'Your message' : 'Hermes’s message'} onClose={onClose} items={items} />;
+  const header = item && onReact && chipsFor(item) ? <ReactionRow item={item} reaction={reaction} onReact={onReact} onClose={onClose} /> : undefined;
+  return (
+    <MenuSheet
+      visible={item !== null}
+      title={item?.role === 'user' ? 'Your message' : 'Hermes’s message'}
+      onClose={onClose}
+      items={items}
+      header={header}
+    />
+  );
 }
 
 /** Selectable copy of the message (bubbles can't be both long-pressable and selectable on Android). */

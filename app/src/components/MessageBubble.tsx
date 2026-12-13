@@ -6,10 +6,11 @@ import type { ChatItem } from '@/lib/chat';
 import { answerFor } from '@/lib/chatSurface';
 import type { ApprovalLocal } from '@/lib/inbox';
 import type { ReactionKind } from '@/lib/protocol';
-import { CHIP_A11Y, CHIP_LABELS, CHIP_ORDER, chipsFor, isAnswer } from '@/lib/reactions';
+import { chipsFor } from '@/lib/reactions';
 import { CardView, type ApprovalProps } from './CardView';
 import { Markdown } from './Markdown';
 import { MessageAttachments } from './MessageAttachments';
+import { ReactionPill } from './Reactions';
 import { ToolStrip } from './ToolActivity';
 import { useTheme } from './theme';
 
@@ -58,42 +59,11 @@ type BubbleProps = {
   approvals?: ApprovalContext;
   /** RX: this reply's current reaction (null = none). */
   reaction?: ReactionKind | null;
-  /** RX: tap a chip. Absent = no chip row (the bridge didn't advertise reactions). */
+  /** RX: react (the pill clears an ack). Absent = no pill (the bridge didn't advertise reactions). The chips live in the long-press sheet. */
   onReact?: (item: ChatItem, kind: ReactionKind) => void;
   /** RX: a sent user message that replied to an earlier one: the quoted text (or a stand-in). */
   replyLine?: string | null;
 };
-
-/** 👍 👎 Yes No Too long. Once an answer chip was used, the row collapses to it (the turn is the record). */
-function ReactionChips({ item, reaction, onReact }: { item: ChatItem; reaction: ReactionKind | null; onReact: (item: ChatItem, kind: ReactionKind) => void }) {
-  const theme = useTheme();
-  const answered = reaction !== null && isAnswer(reaction);
-  const kinds = answered ? [reaction] : CHIP_ORDER;
-  return (
-    <View style={styles.chips} testID={`chips-${item.id}`}>
-      {kinds.map((k) => {
-        const on = reaction === k;
-        return (
-          <Pressable
-            key={k}
-            testID={`react-${k}`}
-            onPress={answered ? undefined : () => onReact(item, k)}
-            disabled={answered}
-            accessibilityRole="button"
-            accessibilityLabel={CHIP_A11Y[k]}
-            accessibilityState={{ selected: on, disabled: answered }}
-            style={({ pressed }) => [
-              styles.chip,
-              { borderColor: on ? theme.accent : theme.border, backgroundColor: on ? theme.accent : theme.surface, opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Text style={[styles.chipText, { color: on ? theme.accentText : theme.text }]}>{CHIP_LABELS[k]}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
 
 function MessageBubbleImpl({
   item,
@@ -170,6 +140,7 @@ function MessageBubbleImpl({
   const waiting = item.status === 'streaming' && !item.content;
   return (
     <Pressable
+      testID={`bubble-${item.id}`}
       style={styles.assistant}
       onLongPress={onLongPress ? () => onLongPress(item) : undefined}
       delayLongPress={350}
@@ -219,7 +190,7 @@ function MessageBubbleImpl({
       ) : item.status === 'error' ? (
         <Text style={[styles.meta, { color: theme.danger }]}>{item.error || 'Something went wrong'}</Text>
       ) : null}
-      {onReact && chipsFor(item) && <ReactionChips item={item} reaction={reaction} onReact={onReact} />}
+      {onReact && reaction !== null && chipsFor(item) && <ReactionPill item={item} reaction={reaction} onReact={onReact} />}
       {onLongPress && (
         // Reply text is selectable, which takes the long-press on Android: this is the reliable way in.
         <Pressable
@@ -248,9 +219,6 @@ const styles = StyleSheet.create({
   more: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 },
   moreText: { fontSize: 18, fontWeight: '700' },
   replyLine: { fontSize: 12, marginBottom: 3, maxWidth: '100%' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
-  chip: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
-  chipText: { fontSize: 15 },
   spinner: { alignSelf: 'flex-start', marginVertical: 8 },
   // Matches Markdown.tsx's text style so the switch to markdown doesn't jump.
   streaming: { fontSize: 16, lineHeight: 23, marginVertical: 4 },

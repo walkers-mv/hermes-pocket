@@ -37,11 +37,28 @@ export function Sheet({
 
 export type MenuItem = { label: string; onPress: () => void; destructive?: boolean };
 
-/** An action list in a sheet (Android's Alert caps buttons at three). */
-export function MenuSheet({ visible, title, items, onClose }: { visible: boolean; title: string; items: MenuItem[]; onClose: () => void }) {
+/**
+ * An action list in a sheet (Android's Alert caps buttons at three). `header`, when
+ * given, renders under the title and above the items (e.g. the reaction row); it
+ * owns its own presses, so it must close the sheet itself, like the items do.
+ */
+export function MenuSheet({
+  visible,
+  title,
+  items,
+  onClose,
+  header,
+}: {
+  visible: boolean;
+  title: string;
+  items: MenuItem[];
+  onClose: () => void;
+  header?: ReactNode;
+}) {
   const theme = useTheme();
   return (
     <Sheet visible={visible} title={title} onClose={onClose}>
+      {header}
       {items.map((it) => (
         <Pressable
           key={it.label}

@@ -100,7 +100,7 @@ export const ToolScopeBadges = memo(function ToolScopeBadges({ toolsets, onPress
       ) : (
         shown.map((label) => (
           <View key={label} style={[styles.badge, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.badgeText, { color: theme.text }]} numberOfLines={1}>
+            <Text style={[styles.badgeText, styles.badgeLabel, { color: theme.text }]} numberOfLines={1} ellipsizeMode="tail">
               {label}
             </Text>
           </View>
@@ -165,17 +165,22 @@ const styles = StyleSheet.create({
   big: { fontSize: 22, fontWeight: '700' },
   line: { fontSize: 14, lineHeight: 20 },
   action: { marginTop: 8, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  // RX-PILLS: wrap onto a second line instead of overflowing the screen edge.
   strip: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    columnGap: 6,
+    rowGap: 4,
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   stripLabel: { fontSize: 12, fontWeight: '600' },
-  badge: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, maxWidth: 120 },
+  badge: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, maxWidth: 160, flexShrink: 1, minWidth: 0 },
   badgeText: { fontSize: 12 },
+  // A label that still doesn't fit truncates inside its own pill, never at the screen edge.
+  badgeLabel: { flexShrink: 1, minWidth: 0 },
   scroll: { maxHeight: 420 },
   note: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
   offToggle: { paddingVertical: 12 },

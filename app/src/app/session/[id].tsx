@@ -313,6 +313,10 @@ export default function ChatScreen() {
     () => ({ ...answersFromReplies(state.items, meta.replies), ...meta.reactions, ...pendingAnswers.answers }),
     [state.items, meta.replies, meta.reactions, pendingAnswers.answers],
   );
+  const reactionFor = (item: ChatItem): ReactionKind | null => {
+    const sid = serverMessageId(item.id);
+    return sid === null ? null : (shownReactions[sid] ?? null);
+  };
   const replyLineFor = useMemo(() => replyLines(state.items, meta.replies), [state.items, meta.replies]);
   // FlatList cells re-render on `data`; chip and ↩ state live outside it.
   const rxExtra = useMemo(() => ({ shownReactions, replyLineFor, canReact }), [shownReactions, replyLineFor, canReact]);
@@ -523,10 +527,7 @@ export default function ChatScreen() {
               }
               approvals={approvals}
               onReact={canReact ? onReact : undefined}
-              reaction={(() => {
-                const sid = serverMessageId(item.id);
-                return sid === null ? null : (shownReactions[sid] ?? null);
-              })()}
+              reaction={reactionFor(item)}
               replyLine={replyLineFor[item.id] ?? null}
             />
           )}
@@ -597,6 +598,8 @@ export default function ChatScreen() {
         speaking={actionsFor !== null && speech.speakingId === actionsFor.id}
         onPick={onMessageAction}
         onClose={() => setActionsFor(null)}
+        onReact={canReact ? onReact : undefined}
+        reaction={actionsFor ? reactionFor(actionsFor) : null}
       />
       <SelectTextSheet text={selectText} onClose={() => setSelectText(null)} />
       <RegenerateSheet

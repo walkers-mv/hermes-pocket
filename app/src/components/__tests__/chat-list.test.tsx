@@ -154,3 +154,25 @@ it('long-press keeps rename/delete and adds pin/archive (a sheet: Android Alert 
   expect(flagCalls()).toEqual([{ path: '/sessions/s1/pin', method: 'PUT' }]);
   expect(screen.getByTestId('snackbar')).toHaveTextContent(/Pinned/);
 });
+
+it('chips row keeps its height while a run is active (style assertion, not a layout measurement)', async () => {
+  // Regression: with an active run the RunStrip mounts under the chips and, because the
+  // horizontal ScrollView kept RN's default flexShrink: 1 with no height, it squashed the
+  // chips and clipped their labels. Jest cannot measure layout, so lock the styles instead.
+  const { StyleSheet } = jest.requireActual('react-native');
+  const { container } = await render(<SessionsScreen />);
+  await screen.findByTestId('run-run_7'); // the strip that used to do the crushing is mounted
+  // The host scroll view that carries the chips (the only horizontal one on this screen).
+  const rows = container.queryAll((n) => n.props.horizontal === true && n.props.style != null);
+  expect(rows).toHaveLength(1);
+  const rowStyle = StyleSheet.flatten(rows[0].props.style);
+  expect(rowStyle.flexShrink).toBe(0);
+  expect(typeof rowStyle.height).toBe('number');
+  for (const key of ['all', 'pinned', 'cron', 'archived']) {
+    const chip = StyleSheet.flatten(screen.getByTestId(`chip-${key}`).props.style);
+    expect(typeof chip.height).toBe('number');
+    expect(rowStyle.height).toBeGreaterThanOrEqual(chip.height);
+  }
+  const label = StyleSheet.flatten(screen.getByText('Pinned').props.style);
+  expect(typeof label.lineHeight).toBe('number');
+});

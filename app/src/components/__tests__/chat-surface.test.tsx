@@ -3,6 +3,7 @@
  * resolved, expired), the context meter (hidden when null), tool-scope badges,
  * the long-press sheet per role, and the trace sheet.
  */
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { parseCard } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
@@ -152,6 +153,28 @@ describe('context meter and tool scope', () => {
     expect(screen.queryByText('Browser')).toBeNull();
     await fireEvent.press(screen.getByTestId('tool-scope'));
     expect(onPress).toHaveBeenCalled();
+  });
+
+  it('RX-PILLS: long labels wrap instead of clipping; every badge and +N render; truncation stays inside the pill', async () => {
+    const long = ['Web Search and Extraction', 'Browser Automation Suite', 'Terminal and Processes', 'Image Generation', 'Memory'];
+    await render(
+      <ToolScopeBadges
+        toolsets={long.map((label, i) => ({ name: `t${i}`, label, description: null, enabled: true }))}
+        onPress={jest.fn()}
+      />,
+    );
+    const strip = StyleSheet.flatten(screen.getByTestId('tool-scope').props.style);
+    expect(strip.flexWrap).toBe('wrap');
+    expect(strip.flexDirection).toBe('row');
+    for (const label of long.slice(0, 3)) {
+      const text = screen.getByText(label);
+      expect(text.props.numberOfLines).toBe(1);
+      expect(text.props.ellipsizeMode).toBe('tail');
+      expect(StyleSheet.flatten(text.props.style)).toEqual(expect.objectContaining({ flexShrink: 1, minWidth: 0 }));
+    }
+    expect(screen.queryByText('Image Generation')).toBeNull();
+    expect(screen.getByText('+2')).toBeTruthy();
+    expect(screen.getByLabelText(/Tools: 5 toolsets on/)).toBeTruthy();
   });
 });
 
