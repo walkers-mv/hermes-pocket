@@ -1,7 +1,7 @@
 # smoke-apk: release APK smoke gate (A1)
 
 `tools/smoke-apk.sh <apk> [--keep]` boots a headless x86_64 emulator, installs the release
-APK, launches it, simulates a UnifiedPush ping, and fails on any `io.github.walkersmv.hermes` entry
+APK, launches it, simulates a UnifiedPush ping, and fails on any crash entry for the app (package read from the APK, or `SMOKE_PACKAGE`)
 in `logcat -b crash`. It exists because two crashes only showed on a real R8-minified release
 build on Android, and jest/JVM tests passed both times:
 
@@ -41,7 +41,7 @@ echo no | ~/toolchains/android-sdk/cmdline-tools/latest/bin/avdmanager create av
 
 ## How it runs
 
-1. Preflight: the APK's package is `io.github.walkersmv.hermes` and it ships x86_64 native code; the
+1. Preflight: the APK declares a package (`SMOKE_PACKAGE` pins one) and it ships x86_64 native code; the
    serial `emulator-$SMOKE_PORT` (default 5584) must not exist yet. Every adb call is
    `adb -s emulator-5584` with a timeout, so a phone on the same adb server is never touched.
 2. Boot: `sg kvm -c 'exec emulator -avd hermes-smoke-35 -port 5584 -no-window -no-audio

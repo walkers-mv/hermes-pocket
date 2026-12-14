@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A1 release smoke gate: boot a headless x86_64 emulator, install a release APK, launch it,
 # simulate a UnifiedPush ping so hermes-push's Payload class loads and parsePing runs, and
-# fail on any io.github.walkersmv.hermes entry in `logcat -b crash`.
+# fail on any crash-buffer entry for the app (its package is read from the APK).
 #
 #   tools/smoke-apk.sh <apk> [--keep]
 #
@@ -34,7 +34,9 @@ export JAVA_HOME=${JAVA_HOME:-$HOME/toolchains/jdk17}
 AVD=${SMOKE_AVD:-hermes-smoke-35}
 PORT=${SMOKE_PORT:-5584}
 SERIAL=emulator-$PORT
-PKG=io.github.walkersmv.hermes
+# The app id under test: SMOKE_PACKAGE, else whatever the APK declares (forks and personal
+# builds set their own android.package via app.config.js).
+PKG=${SMOKE_PACKAGE:-}
 BOOT_TIMEOUT=${SMOKE_BOOT_TIMEOUT:-300}
 LAUNCH_WAIT=${SMOKE_LAUNCH_WAIT:-20}
 PUSH_WAIT=${SMOKE_PUSH_WAIT:-10}
@@ -89,6 +91,8 @@ for t in "$ADB_BIN" "$ANDROID_HOME/emulator/emulator" "$AAPT"; do
 done
 [ -f "$ANDROID_AVD_HOME/$AVD.ini" ] || { echo "missing AVD $AVD in $ANDROID_AVD_HOME (see tools/smoke-apk/README.md)" >&2; exit 2; }
 APK_PKG=$("$AAPT" dump badging "$APK" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*versionName='\([^']*\)'.*/\1 \2/p")
+[ -n "$APK_PKG" ] || { echo "cannot read the package from $APK" >&2; exit 2; }
+[ -n "$PKG" ] || PKG=${APK_PKG%% *}
 [ "${APK_PKG%% *}" = "$PKG" ] || { echo "not a $PKG apk: $APK ($APK_PKG)" >&2; exit 2; }
 "$AAPT" dump badging "$APK" | grep -q "native-code:.*x86_64" || { echo "apk has no x86_64 native code; the emulator cannot run it" >&2; exit 2; }
 log "apk: $(basename "$APK") ($APK_PKG)"
