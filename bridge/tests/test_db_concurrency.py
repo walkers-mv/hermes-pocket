@@ -74,7 +74,15 @@ def _calls(store, ctx, i, j):
     ev = store.add_notification(user_id=p.user_id, profile="default", kind="run_finished",
                                 title="t", body="b", data={"i": i}, dedupe_key=f"k{i}_{j}")
     row = store.start_run(p, f"s{i}")
+    mon = store.create_monitor_token(f"m{i}_{j}")[1]  # R7
+    store.create_monitor_token(f"mr{i}_{j}")  # R7: one to revoke
     return {
+        "create_monitor_token": lambda: mon,
+        "rotate_monitor_token": lambda: store.rotate_monitor_token(f"mx{i}_{j}"),  # no such: None
+        "revoke_monitor_token": lambda: store.revoke_monitor_token(f"mr{i}_{j}"),
+        "list_monitor_tokens": lambda: store.list_monitor_tokens(),
+        "authenticate_monitor": lambda: store.authenticate_monitor(mon),
+        "token_kind": lambda: store.token_kind(ctx["token"]),
         "active_device": lambda: store.active_device(p.device_id),
         "add_notification": lambda: ev,
         "authenticate": lambda: ctx["miss"].append(1) if store.authenticate(ctx["token"]) is None else None,

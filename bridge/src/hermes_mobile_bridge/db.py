@@ -873,10 +873,9 @@ class Store:
                                 (name,)).fetchone()
         if row is None:
             return False
-        now = time.time()
-        self.conn.execute("UPDATE monitor_tokens SET revoked_at=?, name=? WHERE id=?",
-                          (now, f"{name}~revoked-{row['id']}", row["id"]))
-        return True
+        cur = self.conn.execute("UPDATE monitor_tokens SET revoked_at=?, name=? WHERE id=? AND revoked_at IS NULL",
+                                (time.time(), f"{name}~revoked-{row['id']}", row["id"]))
+        return cur.rowcount == 1
 
     def list_monitor_tokens(self) -> list[sqlite3.Row]:
         return self.conn.execute(
