@@ -140,6 +140,20 @@ def test_status_reads_the_running_commit_and_flags_a_pending_restart(e):
     assert "RESTART PENDING" not in out and "undeployed: none" in out
 
 
+def test_status_warns_about_a_full_privilege_healthcheck_token(e):
+    # R7: a device token answers /agent/status without "credential"; a monitoring one says so.
+    c1 = init(e)
+    tok = e.tmp / "token"
+    tok.write_text("fake-token-for-tests\n")
+    (e.state / "agent_status").write_text('{"bridge": {"commit": "%s"}}' % c1)
+    out = ok(e.run("--status", HM_HEALTH_TOKEN_FILE=str(tok)))
+    assert "FULL-PRIVILEGE" in out and "monitor-token rotate ops-healthcheck --create" in out
+    assert "fake-token-for-tests" not in out
+    (e.state / "agent_status").write_text('{"bridge": {"commit": "%s"}, "credential": "monitor"}' % c1)
+    out = ok(e.run("--status", HM_HEALTH_TOKEN_FILE=str(tok)))
+    assert "FULL-PRIVILEGE" not in out and "undeployed: none" in out
+
+
 def test_status_keeps_the_token_off_curls_command_line(e):
     # F10: argv is world-readable (/proc/<pid>/cmdline); the header comes from a file descriptor.
     c1 = init(e)

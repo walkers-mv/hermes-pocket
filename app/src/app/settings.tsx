@@ -36,7 +36,7 @@ export default function SettingsScreen() {
     ];
     if (queued > 0) lines.push(`${queued} unsent message${queued === 1 ? '' : 's'} will be discarded.`);
     lines.push('Any reply that’s streaming now will be stopped.');
-    lines.push('This phone’s access is revoked on the box if it can be reached. If it can’t, revoke it there (hermes-mobile devices revoke).');
+    lines.push('This phone’s access is revoked on the box if it can be reached. If it can’t, you’ll be told which device to revoke there (hermes-mobile devices revoke).');
     Alert.alert('Unpair this phone?', lines.join('\n\n'), [
       { text: 'Cancel', style: 'cancel' },
       // signOut revokes the token on the bridge (DELETE /devices/me, best-effort), then deletes it here.

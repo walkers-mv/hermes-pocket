@@ -133,15 +133,19 @@ write_state() {
 }
 
 # ------------------------------------------------------------------ --status
-running_commit() {  # what the service actually runs, from /agent/status; empty if unknown
+running_commit() {  # "<commit> <credential>" from /agent/status; empty if unknown
   [ -r "$TOKEN_FILE" ] || return 0
   command -v "$CURL" >/dev/null 2>&1 || return 0
   # F10: the token goes through a file descriptor (printf is a builtin), never curl's argv,
   # which any local user can read in /proc/<pid>/cmdline.
+  # R7: the credential is "monitor" for a read-only monitoring token; a device token
+  # (full privilege) answers without the field.
   "$CURL" -fsS --max-time 5 -H @<(printf 'Authorization: Bearer %s\n' "$(cat "$TOKEN_FILE")") \
     "$URL/agent/status" 2>/dev/null \
     | python3 -c 'import json,sys
-try: print(json.load(sys.stdin)["bridge"]["commit"] or "")
+try:
+    b = json.load(sys.stdin)
+    if b["bridge"]["commit"]: print(b["bridge"]["commit"], b.get("credential") or "device")
 except Exception: pass' 2>/dev/null
 }
 
@@ -155,11 +159,17 @@ if [ "$MODE" = status ]; then
     say "live     $LIVE does not exist (not cut over yet: see bridge/deploy/cutover.md)"
   fi
   R="$(running_commit)"
+  CRED="${R#* }"; R="${R%% *}"
+  if [ -n "$R" ] && [ "$CRED" != monitor ]; then
+    say "WARNING: $TOKEN_FILE is a FULL-PRIVILEGE device token; use a read-only one:"
+    say "  hermes-mobile monitor-token rotate ops-healthcheck --create --token-file $TOKEN_FILE"
+    say "  then revoke the old ops-healthcheck device (docs/ops-runbook.md, \"Healthcheck token\")"
+  fi
   if [ -n "$R" ]; then
     say "running  $(short "$R") tag=$(tags_at "$R" | tail -n1)"
     [ -n "$L" ] && [ "$R" != "$L" ] && say "RESTART PENDING: the live checkout moved but the service still runs $(short "$R")"
   else
-    say "running  unknown (no healthcheck token or bridge unreachable); assuming the live checkout"
+    say "running  unknown (no healthcheck token, token refused, or bridge unreachable); assuming the live checkout"
     R="$L"
   fi
   if [ -n "$R" ]; then
@@ -325,6 +335,7 @@ deploy: NOT restarted. To go live (the owner's OK), run:
 deploy: then check it (want: active, /health 200 status ok, bridge.commit = $SHA):
 
     systemctl --user is-active hermes-mobile-bridge
+    # $TOKEN_FILE: the read-only monitoring token (hermes-mobile monitor-token)
     AUTH() { printf 'Authorization: Bearer %s\n' "\$(cat $TOKEN_FILE)"; }   # keeps the token out of argv
     curl -fsS -H @<(AUTH) $URL/health
     curl -fsS -H @<(AUTH) $URL/agent/status | python3 -c 'import json,sys; b=json.load(sys.stdin)["bridge"]; print(b["commit"], b["tag"], "undeployed=%s" % b["undeployed"]); sys.exit(b["commit"] != "$SHA")'

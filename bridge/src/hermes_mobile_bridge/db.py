@@ -505,6 +505,16 @@ def _under(prefix: str, path: str) -> bool:
     return path == prefix or path.startswith(prefix + "/")
 
 
+# R7: monitoring credentials (Store.create_monitor_token). The prefix lets principal()
+# route a token to the right table and lets an operator tell one from a device token.
+MONITOR_TOKEN_PREFIX = "hmon_"
+MONITOR_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+
+
+def new_monitor_token() -> str:
+    return MONITOR_TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
 def hash_secret(secret: str) -> str:
     # Tokens and codes are high-entropy random values, so a plain SHA-256 is
     # sufficient (no password-style KDF needed).
@@ -531,6 +541,10 @@ class Principal:
     user_name: str
     profile: str
     admin: bool = False  # F5: users.is_admin
+    # R7: a read-only monitoring credential (monitor_tokens, hmon_...), not a device. It
+    # belongs to no user (device_id = user_id = 0, user_name = ""), and principal() lets
+    # it reach MONITOR_ROUTES only (403 monitor_scope everywhere else).
+    monitor: bool = False
 
 
 class _Result:
@@ -685,6 +699,18 @@ class Store:
         # Devices revoked by an older bridge kept their push rows: drop them.
         self.conn.execute("DELETE FROM push_tokens WHERE device_id IN "
                           "(SELECT id FROM devices WHERE revoked_at IS NOT NULL)")
+        # ---- R7 (opsauth): read-only monitoring credentials. Never devices: no user, no
+        # profile; `hmon_` + random, sha256 only. Additive (a new table); older code ignores it.
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS monitor_tokens ("
+            " id INTEGER PRIMARY KEY,"
+            " name TEXT NOT NULL UNIQUE,"
+            " token_hash TEXT NOT NULL UNIQUE,"
+            " created_at REAL NOT NULL,"
+            " rotated_at REAL,"
+            " last_used_at REAL,"
+            " revoked_at REAL)")
+        # ---- end R7
 
     def close(self) -> None:
         self.conn.close()
@@ -828,6 +854,62 @@ class Store:
         row = self.conn.execute("SELECT 1 FROM devices WHERE id=? AND user_id=? AND revoked_at IS NULL",
                                 (device_id, user_id)).fetchone()
         return row is not None and self.revoke_device(device_id)
+
+    # R7 monitoring credentials ----------------------------------------------
+    def create_monitor_token(self, name: str, now: Optional[float] = None) -> tuple[int, str]:
+        """A new read-only monitoring token: (id, token). The token is shown once."""
+        if not MONITOR_NAME_RE.match(name):
+            raise ValueError(f"invalid monitor token name: {name!r}")
+        token = new_monitor_token()
+        cur = self.conn.execute(
+            "INSERT INTO monitor_tokens(name, token_hash, created_at) VALUES (?,?,?)",
+            (name, hash_secret(token), time.time() if now is None else now))
+        return int(cur.lastrowid), token
+
+    def rotate_monitor_token(self, name: str, now: Optional[float] = None) -> Optional[str]:
+        """A fresh secret for the active token `name` (the old one stops working), or None."""
+        token = new_monitor_token()
+        cur = self.conn.execute(
+            "UPDATE monitor_tokens SET token_hash=?, rotated_at=? WHERE name=? AND revoked_at IS NULL",
+            (hash_secret(token), time.time() if now is None else now, name))
+        return token if cur.rowcount == 1 else None
+
+    def revoke_monitor_token(self, name: str) -> bool:
+        """Revoke the active token `name`. Its row stays (listed as revoked); the name is
+        then free again: a revoked row is renamed out of the way."""
+        row = self.conn.execute("SELECT id FROM monitor_tokens WHERE name=? AND revoked_at IS NULL",
+                                (name,)).fetchone()
+        if row is None:
+            return False
+        cur = self.conn.execute("UPDATE monitor_tokens SET revoked_at=?, name=? WHERE id=? AND revoked_at IS NULL",
+                                (time.time(), f"{name}~revoked-{row['id']}", row["id"]))
+        return cur.rowcount == 1
+
+    def list_monitor_tokens(self) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT id, name, created_at, rotated_at, last_used_at, revoked_at FROM monitor_tokens "
+            "ORDER BY id").fetchall()
+
+    def authenticate_monitor(self, token: str) -> Optional[Principal]:
+        """R7: a monitoring Principal for an active hmon_ token, else None."""
+        if not token.startswith(MONITOR_TOKEN_PREFIX):
+            return None
+        row = self.conn.execute("SELECT id FROM monitor_tokens WHERE token_hash=? AND revoked_at IS NULL",
+                                (hash_secret(token),)).fetchone()
+        if row is None:
+            return None
+        self.conn.execute("UPDATE monitor_tokens SET last_used_at=? WHERE id=?", (time.time(), row["id"]))
+        return Principal(0, 0, "", "default", False, monitor=True)
+
+    def token_kind(self, token: str) -> str:
+        """R7, for the CLI's check: 'monitor' / 'device' (full privilege) for an ACTIVE
+        credential, 'revoked' for a known but revoked one, else 'unknown'. Never logs."""
+        h = hash_secret(token)
+        for table, kind in (("monitor_tokens", "monitor"), ("devices", "device")):
+            row = self.conn.execute(f"SELECT revoked_at FROM {table} WHERE token_hash=?", (h,)).fetchone()
+            if row is not None:
+                return "revoked" if row["revoked_at"] else kind
+        return "unknown"
 
     # cards -----------------------------------------------------------------
     def put_card(self, profile: str, card_id: str, card_json: str, session_id: Optional[str] = None) -> None:

@@ -20,7 +20,8 @@ via `uv run`). No sudo needed.
 ```sh
 cd ~/hermes-mobile/bridge
 AUTH() { printf 'Authorization: Bearer %s\n' "$(cat ~/.config/hermes-mobile/healthcheck_token)"; }
-# ops-healthcheck device token, handed to curl as `-H @<(AUTH)`: through a file
+# the read-only ops-healthcheck monitoring token (see "Healthcheck token"), handed to
+# curl as `-H @<(AUTH)`: through a file
 # descriptor, never on the command line (argv is readable by every local user)
 ```
 
@@ -34,8 +35,10 @@ curl -s -H @<(AUTH) https://<box>.<tailnet>.ts.net:8443/health   # the phone's p
 tailscale serve status                                       # :8443 -> http://100.x.y.z:8643
 ```
 
-A healthy `/health` looks like `{"status":"ok", "upstream":{"reachable":true,...}}`.
-`401` means the token is bad (see "Rotate a token"). `"status":"degraded"` or
+A healthy `/health` looks like `{"status":"ok", "upstream":{"reachable":true,...},
+"credential":"monitor"}`. `401` means the token is bad (see "Healthcheck token");
+`403 monitor_scope` means a monitoring token was used on a route other than
+`GET /health` / `GET /agent/status`. `"status":"degraded"` or
 `reachable:false` means Hermes is down; check `systemctl --user status hermes-gateway`.
 `hermes-mobile-bridge.service` restarting over and over usually means the Tailscale IP
 isn't up (`tailscale ip -4`) or something else holds :8643.
@@ -165,9 +168,36 @@ A phone can also unpair itself (the app's Unpair calls `DELETE /devices/me`), an
 admin's phone can revoke another user's device. A NEW user needs its own `--profile`
 (or `--profile default --share-default-profile`); `--admin` makes or promotes an admin.
 
-For the **ops-healthcheck** token, revoke its device and delete
-`~/.config/hermes-mobile/healthcheck_token`. The next
-`deploy/swap-to-systemd.sh` run (a no-op if the unit is healthy) pairs a fresh one.
+## Healthcheck token
+
+Monitoring (the checks above, `deploy.sh --status`, `swap-to-systemd.sh`) uses a
+**read-only monitoring token** (`hmon_…`), not a device: it belongs to no user, can call
+only `GET /health` and `GET /agent/status` (403 `monitor_scope` everywhere else), and
+those answer it without any user, profile, device, model, jobs or crash details.
+
+```sh
+F=~/.config/hermes-mobile/healthcheck_token
+uv run hermes-mobile monitor-token rotate ops-healthcheck --create --token-file $F  # mint / rotate (mode 600, never printed)
+uv run hermes-mobile monitor-token list
+uv run hermes-mobile monitor-token check --token-file $F    # exit 0 monitor, 3 = full-privilege device token
+uv run hermes-mobile monitor-token revoke ops-healthcheck
+```
+
+Rotation takes effect at once (the old secret gets 401). Without `--token-file` the
+token is printed once on stdout.
+
+**Migrating an old full-privilege `ops-healthcheck` device.** Older
+`swap-to-systemd.sh` runs paired a *device* named `ops-healthcheck` under an existing
+user (maybe the admin), so `$F` can do anything that user can. It keeps working, but
+`deploy.sh --status`, `swap-to-systemd.sh` and `monitor-token check` warn about it.
+To migrate (after deploying a bridge with R7):
+
+```sh
+uv run hermes-mobile monitor-token rotate ops-healthcheck --create --token-file $F   # replaces $F
+curl -fsS -H @<(AUTH) http://100.x.y.z:8643/health    # 200 with "credential":"monitor"
+uv run hermes-mobile devices list                     # find the old ops-healthcheck device
+uv run hermes-mobile devices revoke <id>
+```
 
 If the **Hermes API key** changes (`API_SERVER_KEY` in `~/.hermes/.env`), refresh the copy
 without echoing it, then restart:
@@ -295,8 +325,9 @@ push crash); this gate catches both. Details: `tools/smoke-apk/README.md`.
 
 ## Swap from a hand-started bridge (one-off)
 
-`BRIDGE_HOST=100.x.y.z HC_USER=<existing user> deploy/swap-to-systemd.sh` (both are
-required: the script is a template) stops whatever `hermes-mobile serve` owns :8643,
+`BRIDGE_HOST=100.x.y.z deploy/swap-to-systemd.sh` (required: the script is a template;
+`HC_USER` is no longer used) mints the read-only `ops-healthcheck` monitoring token if
+needed, stops whatever `hermes-mobile serve` owns :8643,
 enables and starts the unit, and waits 20 s for an authed 200. If the check fails,
 it rolls back to the ad-hoc process. It is safe to re-run. Live phone streams drop
 for a few seconds during the swap.

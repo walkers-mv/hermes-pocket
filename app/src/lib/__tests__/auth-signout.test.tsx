@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { ApiError } from '../api';
 import { AppProvider, useApp } from '../AppContext';
 import { SIGNED_OUT_NOTICE } from '../authConfirm';
+import { REVOKED_NOTICE } from '../signOutNotice';
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 jest.mock('@react-native-community/netinfo', () => ({
@@ -20,11 +21,14 @@ const mockClear = jest.fn(async () => {
 const mockSaveUrl = jest.fn(async (u: string) => {
   mockOrder.push(`save ${u}`);
 });
+const mockSaveUnrevoked = jest.fn(async (_d: unknown) => {});
 jest.mock('../auth', () => ({
   loadCredentials: async () => ({ baseUrl: 'https://box', token: 'tok-A', user: 'alice', deviceId: '1', deviceName: 'pixel', pairedAt: 1 }),
   clearCredentials: () => mockClear(),
   saveCredentials: async () => {},
   saveBridgeUrl: (u: string) => mockSaveUrl(u),
+  saveUnrevokedDevice: (d: unknown) => mockSaveUnrevoked(d),
+  loadUnrevokedDevice: async () => null,
 }));
 jest.mock('../cache', () => ({
   cache: { unseal: jest.fn(), clear: jest.fn() },
@@ -177,6 +181,38 @@ describe('unpair revokes the token on the bridge (APP-06)', () => {
     expect(ctx!.creds).toBeNull();
     expect(seen).toEqual([{ url: 'https://box/devices/me', method: 'DELETE', auth: 'Bearer tok-A' }]);
     expect(mockOrder).toEqual(['revoke https://box/devices/me', 'clear']);
+  });
+
+  // R8: the outcome is shown, and a token that may still work is named (id + name, never the token).
+  it.each([
+    [200, 'revoked'],
+    [401, 'revoked'],
+    [404, 'unsupported'],
+    [500, 'failed'],
+    ['network', 'failed'],
+  ] as const)('bridge answers %s → the pair screen says %s', async (answer, outcome) => {
+    recordRequests(answer);
+    mockSaveUnrevoked.mockClear();
+    await render(
+      <AppProvider>
+        <Probe />
+      </AppProvider>,
+    );
+    await waitFor(() => expect(ctx?.creds?.token).toBe('tok-A'));
+    await act(async () => ctx!.signOut());
+    const notice = ctx!.authNotice!;
+    expect(notice).not.toContain('tok-A');
+    expect(mockSaveUnrevoked).toHaveBeenCalledTimes(1);
+    if (outcome === 'revoked') {
+      expect(notice).toBe(REVOKED_NOTICE);
+      expect(mockSaveUnrevoked).toHaveBeenCalledWith(null);
+    } else {
+      expect(notice).toMatch(/^Signed out on this phone, but /);
+      expect(notice).toContain('device 1 (“pixel”) on box');
+      expect(notice).toContain('hermes-mobile devices revoke 1');
+      expect(notice).toContain(outcome === 'unsupported' ? 'too old' : 'could not be reached');
+      expect(mockSaveUnrevoked).toHaveBeenCalledWith({ outcome, deviceId: '1', deviceName: 'pixel', host: 'box' });
+    }
   });
 });
 

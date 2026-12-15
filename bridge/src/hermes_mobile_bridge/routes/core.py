@@ -20,9 +20,13 @@ from .. import rules as rules_mod
 from ..cards import parse_caps
 from ..cards.pipeline import CardPipeline
 from ..config import hermes_config_path
-from ..db import Principal
+from ..db import MONITOR_TOKEN_PREFIX, Principal
 from ..upstream import Upstream
 from .common import SESSION_ID_RE, Ctx, _err, log
+
+# R7: the only (method, path) pairs a monitoring credential (hmon_…) may call. Both
+# answer a reduced, identity-free body for it (routes/health.py).
+MONITOR_ROUTES = frozenset({("GET", "/health"), ("GET", "/agent/status")})
 
 CAPS_TTL_S = 60.0         # re-read Hermes /v1/capabilities at most this often (and on /health)
 
@@ -37,16 +41,32 @@ def build(ctx: Ctx) -> None:
         scheme, _, token = header.partition(" ")
         token = token.strip()
         # A service credential (hms_…) is never a device: refused without a DB lookup.
-        p = (store.authenticate(token) if scheme.lower() == "bearer" and token and not token.startswith("hms_")
-             else None)
+        # R7: a monitoring credential (hmon_…) is looked up in its own table only.
+        p = None
+        if scheme.lower() == "bearer" and token and not token.startswith("hms_"):
+            p = (store.authenticate_monitor(token) if token.startswith(MONITOR_TOKEN_PREFIX)
+                 else store.authenticate(token))
         if p is None:
             raise HTTPException(
                 401,
                 {"code": "unauthorized", "message": "pair this device first"},
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        if p.monitor:
+            monitor_guard(request)
         profile_guard(p)
         return p
+
+    def monitor_guard(request: Request) -> None:
+        """R7: a monitoring credential reaches MONITOR_ROUTES only, by method + the matched
+        route's path template (an allowlist here, in the one auth dependency, so a new route
+        is closed to it by default; no matched route = refused). Everything else: 403
+        monitor_scope."""
+        template = getattr(request.scope.get("route"), "path", None)
+        if (request.method, template) not in MONITOR_ROUTES:
+            log.info("monitor_scope refused method=%s", request.method)
+            raise HTTPException(403, {"code": "monitor_scope",
+                                      "message": "a monitoring token can only read /health and /agent/status"})
 
     def profile_guard(p: Principal) -> None:
         if p.profile != "default" and not settings.multiplex_profiles:
