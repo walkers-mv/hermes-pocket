@@ -52,6 +52,10 @@ class FakeS1:
         return [q for q in self.base.requests if q["method"] == method and q["path"].endswith(suffix)]
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
+        from conftest import stamp_profile
+        return stamp_profile(self.base, request, await self._route(request))  # R3
+
+    async def _route(self, request: httpx.Request) -> httpx.Response:
         import re
         path, method = request.url.path, request.method
         if self.base.down:

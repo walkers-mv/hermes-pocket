@@ -114,7 +114,7 @@ the route tables (main and internal), the overlap order, the app shapes and the 
 | `HERMES_MOBILE_RUN_RETAIN_S` | `1800` | How long a finished run's replay buffer is kept for resume (the run itself is never timed out by the bridge) |
 | `HERMES_MOBILE_RUN_BUFFER_EVENTS` | `10000` | Per-run replay buffer cap, in events |
 | `HERMES_MOBILE_RUN_BUFFER_BYTES` | `8388608` | Per-run replay buffer cap, in bytes (whichever cap is hit first) |
-| `HERMES_MULTIPLEX_PROFILES` | unset | Set to `1` only once Hermes has `gateway.multiplex_profiles` on. Until then, users mapped to a non-`default` profile get `503 profile_isolation_unavailable` (see below) |
+| `HERMES_MULTIPLEX_PROFILES` | unset | Set to `1` only once Hermes has `gateway.multiplex_profiles` on. Until then, users mapped to a non-`default` profile get `503 profile_isolation_unavailable`; they also need the `profile-confirm` Hermes patch, or they get `profile_unconfirmed` (see "Profile isolation") |
 | `HERMES_MOBILE_PUSH_ORIGINS` | unset | Comma-separated origins (`scheme://host[:port]`, nothing else) that UnifiedPush endpoints may live on: the self-hosted ntfy server's tailnet URL, e.g. `https://<box>.<tailnet>.ts.net:<port>`. Set = `UnifiedPushSender`. Unset, or every entry invalid = the no-op `LogSender`. An entry must be https, or http to a loopback/Tailscale IP (`127/8`, `::1`, `localhost`, `100.64/10`, `fd7a:115c:a1e0::/48`). Bad entries are dropped and logged as `push origin_rejected reason=…`. `/health` → `push.sender` says which sender is live |
 | `HERMES_MOBILE_CRON_POLL_S` | `60` | W1-B cron poller interval in seconds; `0` turns it off |
 | `HERMES_MOBILE_RULES_CHECK_S` | `300` | HARDEN R1: how often the bridge re-checks that Block rules are enforced (config.yaml `command_denylist` non-empty needs Hermes `features.approval_rules.deny`, patch S5). `/health` and `/agent/status` also check. `0` turns the loop off |
@@ -1382,10 +1382,33 @@ named profile. One upstream client, one key.
 
 Caveat, from `_resolve_request_profile`: if `gateway.multiplex_profiles` is
 **off**, Hermes ignores the prefix and serves the default profile. That would
-silently merge users. So the bridge fails closed: a user whose profile isn't
-`default` gets `503 profile_isolation_unavailable` until you set
-`HERMES_MULTIPLEX_PROFILES=1` after enabling multiplexing in Hermes. Unknown
-profiles get a 404 from Hermes when multiplexing is on.
+silently merge users. So the bridge fails closed, twice:
+
+1. **Config gate.** A user whose profile isn't `default` gets
+   `503 profile_isolation_unavailable` until you set `HERMES_MULTIPLEX_PROFILES=1`
+   after enabling multiplexing in Hermes.
+2. **Upstream confirmation (R3).** The env var is only the operator's word, and
+   it can drift from Hermes's config (an upgrade, a reset, a typo). So the bridge
+   also requires Hermes to say which profile it actually served:
+   `patches/apply-hermes-profile-confirm.sh` makes every API response (JSON, SSE
+   and errors) carry `X-Hermes-Profile: <profile>`. In `upstream.py`, every call
+   for a non-default profile must come back with its own profile in that header;
+   otherwise the response is dropped unread and the phone gets
+   `502 profile_unconfirmed`. Before anything that can change state (any non-GET
+   request, and every SSE stream: chat turns, `/v1/runs` events), the bridge first
+   sends `GET /p/<profile>/health` and sends nothing else unless the header
+   confirms the profile (`503 profile_unconfirmed`). On a Hermes without the patch,
+   non-default users are therefore refused outright. The `default` profile needs
+   no header, so a single-user install keeps working on an unpatched Hermes (a
+   header naming another profile is still refused).
+
+Unknown profiles get a 404 from Hermes when multiplexing is on.
+
+**Profiles separate people who trust each other; they are not a security
+boundary.** They share one Hermes process, one OS user, one filesystem and the
+same terminal/file tools: an agent run in any profile can read another profile's
+files on disk. Truly untrusted users need their own Hermes process (and bridge)
+under their own OS user, not a profile.
 
 The cancel registry is also keyed by user, so one user can't cancel another
 user's stream, even on a colliding session id.

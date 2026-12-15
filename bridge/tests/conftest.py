@@ -103,6 +103,15 @@ class FakeRunStream(httpx.AsyncByteStream):
         self.owner.closed.set()
 
 
+def stamp_profile(base, request: httpx.Request, resp: httpx.Response) -> httpx.Response:
+    """R3: what the profile-confirm Hermes patch does, per `base.served_profile`
+    (a FakeHermes). Fakes that wrap FakeHermes call this on their own responses."""
+    m = re.match(r"/p/([^/]+)/", request.url.path)
+    if m and base.served_profile is not None and "X-Hermes-Profile" not in resp.headers:
+        resp.headers["X-Hermes-Profile"] = m.group(1) if base.served_profile == "echo" else base.served_profile
+    return resp
+
+
 @dataclass
 class FakeHermes:
     requests: list[dict] = field(default_factory=list)
@@ -135,8 +144,15 @@ class FakeHermes:
     lose_responses: int = 0  # the next N accepted turns' replies are lost (ReadError)
     persist_user: bool = False  # accepted input lands in history (Hermes persists per step)
     reply_after: str | None = None  # ...and so does this assistant reply
+    # R3 profile-confirm patch: X-Hermes-Profile on every /p/ response. "echo" = the
+    # patched multiplexing Hermes (the prefix's profile); None = unpatched (no header);
+    # any other string = Hermes served that profile instead (e.g. multiplexing off).
+    served_profile: str | None = "echo"
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
+        return stamp_profile(self, request, await self._route(request))
+
+    async def _route(self, request: httpx.Request) -> httpx.Response:
         if self.down:
             raise httpx.ConnectError("connection refused", request=request)
         body = json.loads(request.content) if request.content else None
@@ -146,7 +162,7 @@ class FakeHermes:
                               "query": dict(request.url.params)})
         if request.headers.get("authorization") != f"Bearer {UPSTREAM_KEY}":
             return httpx.Response(401, json={"error": {"message": "Invalid API key"}})
-        if path == "/health":
+        if path == "/health" or re.fullmatch(r"/p/[^/]+/health", path):
             return httpx.Response(200, json={"status": "ok", "platform": "hermes-agent", "version": "0.19.0"})
         if path == "/v1/capabilities" and self.caps_features is not None:
             return httpx.Response(200, json={"object": "hermes.api_server.capabilities",
