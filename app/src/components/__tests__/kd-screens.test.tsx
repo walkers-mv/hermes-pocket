@@ -219,6 +219,38 @@ describe('new task', () => {
   });
 });
 
+// ---------------------------------------------------------------- R5 non-admin device
+
+describe('R5: a non-admin device', () => {
+  const app = mockAppValue as typeof mockAppValue & { health?: unknown };
+  beforeEach(() => {
+    app.health = { admin: false };
+  });
+  afterEach(() => {
+    delete app.health;
+  });
+
+  it('new task: no "Let the dispatcher do it" toggle', async () => {
+    handler = server({ dispatch: status(dispatchIdle) });
+    await render(<KanbanBoardScreen />);
+    await screen.findByTestId(`task-card-${TID}`);
+    await fireEvent.press(screen.getByTestId('new-task'));
+    expect(screen.getByTestId('new-task-title')).toBeTruthy();
+    expect(screen.queryByTestId('new-task-kd')).toBeNull();
+  });
+
+  it('a @kd task\'s gate: no Approve/Deny, no Ready chip, a line saying why', async () => {
+    mockParams = { id: TID };
+    handler = server({ dispatch: status(dispatchIdle), detail: { ...detailMergeGate, dispatch: { lease: detailMergeGate.dispatch.lease, gate: MERGE_GATE } } });
+    await render(<KanbanTaskScreen />);
+    expect(await screen.findByTestId('decide-admin-only')).toHaveTextContent('Only an admin device can answer this.');
+    expect(screen.queryByTestId('approve')).toBeNull();
+    expect(screen.queryByTestId('deny')).toBeNull();
+    expect(screen.queryByTestId('move-ready')).toBeNull();
+    expect(screen.getByTestId('move-todo')).toBeTruthy(); // other moves stay
+  });
+});
+
 // ---------------------------------------------------------------- detail
 
 describe('task detail', () => {

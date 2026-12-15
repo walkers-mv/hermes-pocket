@@ -212,6 +212,12 @@ export type Health = {
   user: string | null;
   profile: string | null;
   /**
+   * F5/R5 (`/health` → `admin`): may this device make owner decisions (dispatch opt-in,
+   * Ready for a dispatch task, its gates)? Null when the bridge doesn't say; the bridge's
+   * 403 admin_required is the real control, this only hides what would be refused.
+   */
+  admin?: boolean | null;
+  /**
    * S2 slash-command availability from the bridge (`/health` → `commands`).
    * Null when this bridge predates S2 and reports no map.
    */
@@ -311,6 +317,7 @@ export function parseHealth(raw: unknown): Health {
     upstreamLatencyMs: num(upObj.latency_ms),
     user: str(o.user),
     profile: str(o.profile),
+    admin: typeof o.admin === 'boolean' ? o.admin : null,
     commands: parseCommandMap(o.commands),
     rules: parseRulesStatus(o.rules),
     uploads: parseUploadLimits(o.uploads),
