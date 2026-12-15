@@ -6,10 +6,25 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from './api';
+import type { Health } from './protocol';
 import { laneHint, POLL_MS, type DispatchGate, type DispatchLease, type DispatchStatus, type KanbanApi, type LaneId, type RunEvent } from './kanban';
 
 /** The dispatcher's assignee (design v2.4: `@kd` set through the app is the opt-in). */
 export const DISPATCH_ASSIGNEE = '@kd';
+/**
+ * R5: dispatch decisions (opt in, Ready for a @kd task, its questions and gates) are an
+ * admin's. Hidden only when /health says admin: false; unknown shows them and the bridge
+ * answers 403 admin_required.
+ */
+export function mayDecideDispatch(health: Health | 'error' | null): boolean {
+  return !(health && health !== 'error' && health.admin === false);
+}
+
+/** R5: is this a dispatch task (opted in, or carrying a dispatcher gate)? */
+export function isDispatchTask(task: { assignee: string | null }, gate: unknown = null): boolean {
+  return task.assignee === DISPATCH_ASSIGNEE || gate != null;
+}
+
 /** A heartbeat older than this is stale (§6), and so is a leader last seen longer ago. */
 export const STALE_S = 5 * 60;
 
@@ -27,6 +42,7 @@ export const ERROR_COPY: Record<string, string> = {
   native_kanban_unavailable: 'Kanban unavailable (Hermes changed or isn’t reachable).',
   no_live_lease: 'Nothing is running this task.',
   credential_not_found: 'That credential is already revoked.',
+  admin_required: 'Only an admin device can decide this.',
 };
 
 /** v2.2c: GET /kanban/dispatch `reason` → the status line. */

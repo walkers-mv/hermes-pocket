@@ -30,6 +30,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
+from .. import kanban as kanban_mod
 from .. import kanban_dispatch as kd
 from ..agent import _git_dir as git_dir, _read_ref as read_ref
 from ..db import Principal
@@ -333,11 +334,13 @@ def build(ctx: Ctx) -> APIRouter:
     ctx.export(dispatch_sweep, dispatch_sweeper)
 
     # ------------------------------------------------------------ decisions (from the adapter)
-    def kanban_decision_hook(p: Principal, task_id: str, choice: str) -> None:
+    def kanban_decision_hook(p: Principal, task_id: str, choice: str, content_hash: Optional[str] = None) -> None:
         g = ds.pending_gate(task_id)
         if g is None:
             return
-        ds.decide_gate(g["id"], "approved" if choice == "approve" else "denied", p.user_name, now())
+        # R5: the adapter lets only an admin get here; the hash is what the approval covers.
+        ds.decide_gate(g["id"], "approved" if choice == "approve" else "denied", p.user_name, now(),
+                       content_hash if choice == "approve" else None)
         if choice == "approve" and g["kind"] == "retry":
             store.kanban_overlay_set(p.profile, task_id, {"dispatch_attempts": 0})
         log.info("kd gate=%s kind=%s decision=%s", g["id"], g["kind"], choice)
@@ -365,6 +368,17 @@ def build(ctx: Ctx) -> APIRouter:
         if ov["dispatch_attempts"] >= a.failure_limit:
             return None, None
         return repo, None
+
+    async def task_now(profile: str, task_id: str) -> dict:
+        """The task's detail exactly as `kd show` sees it (same comment window)."""
+        return await native("get_detail", tenant=profile, id=task_id, comments_limit=kanban_mod.COMMENTS_IN_DETAIL)
+
+    async def approval_problem(profile: str, task_id: str) -> tuple[Optional[str], Optional[str]]:
+        """R5, re-checked by the dispatcher itself (never a stored flag): (warning, hash now).
+        warning is None only while an admin's approval covers the task as it is now."""
+        d = await task_now(profile, task_id)
+        return (kanban_mod.approval_problem(store, profile, d),
+                kanban_mod.task_content_hash(store, profile, d))
 
     # ------------------------------------------------------------ service routes
     @router.get("/internal/kanban/dispatch/state")
@@ -420,6 +434,11 @@ def build(ctx: Ctx) -> APIRouter:
                     if repo is None:
                         if warning is not None:
                             warn(svc.profile, f["id"], warning)
+                        continue
+                    warning, _ = await approval_problem(svc.profile, f["id"])
+                    if warning is not None:  # R5: no admin approval of this content
+                        warn(svc.profile, f["id"], warning)
+                        log.info("kd claim skip task=%s reason=approval", f["id"])
                         continue
                     ov = overlay(f["id"])
                     lease = ds.insert_lease(task_id=f["id"], profile=svc.profile, claim_key=key,
@@ -538,12 +557,22 @@ def build(ctx: Ctx) -> APIRouter:
             lease = own_lease(svc, lease_id)
             a = allow.get()
             repo = a.repos.get(lease["repo"]) if a.ok else None
+            problem, current = await approval_problem(svc.profile, lease["task_id"])
+            if problem is not None and lease["status"] == "offered":
+                # R5: changed between the claim and the briefing; never brief a lane with it.
+                log.info("kd show lease=%s status=409 reason=approval_stale", lease_id)
+                raise Fail(409, "approval_stale", "the task changed since an admin approved it")
             try:
                 task = await ctx.kanban_detail_profile(svc.profile, lease["task_id"])
             except ctx.KanbanNativeError as e:
                 raise Fail(e.status, e.code, e.message) from None
+            # R5: a gate approval covers the task content it was given on; after any change
+            # it is void (the lane asks again).
+            approved = ds.approved_gates(lease["task_id"])
             gates = [{"id": g["id"], "kind": g["kind"], "params": json.loads(g["params"]),
-                      "decided_at": g["decided_at"]} for g in ds.approved_gates(lease["task_id"])]
+                      "decided_at": g["decided_at"]} for g in approved if g["content_hash"] == current]
+            if len(gates) != len(approved):
+                log.info("kd show lease=%s voided_gates=%s", lease_id, len(approved) - len(gates))
             attempts = [{"lease": x["id"], "end_reason": x["end_reason"], "branch": x["branch"]}
                         for x in ds.leases_for(lease["task_id"]) if x["id"] != lease_id]
             um = ds.unfinished_merge(lease["task_id"])
@@ -573,6 +602,11 @@ def build(ctx: Ctx) -> APIRouter:
                 repo = a.repos.get(lease["repo"]) if a.ok else None
                 if repo is None or a.sha != lease["allowlist_sha"]:
                     raise Fail(409, "allowlist_changed", "the allowlist changed since the claim")
+                problem, _ = await approval_problem(svc.profile, lease["task_id"])
+                if problem is not None:  # R5: changed since the claim; give the task back
+                    await fail_lease(lease, "approval_stale", release_native=True)
+                    warn(svc.profile, lease["task_id"], problem)
+                    raise Fail(409, "approval_stale", "the task changed since an admin approved it")
                 if not isinstance(want["lane_name"], str) or not kd.LANE_NAME_RE.match(want["lane_name"]):
                     raise Fail(400, "invalid_request", "lane_name is malformed")
                 if want["branch"] != f"kd/{lease['task_id']}":

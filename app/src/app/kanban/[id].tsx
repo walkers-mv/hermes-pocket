@@ -45,7 +45,9 @@ import {
   errorCopy,
   gateLabel,
   heartbeatLine,
+  isDispatchTask,
   leaseLine,
+  mayDecideDispatch,
   mergeParams,
   mergePolicy,
   nextStepCopy,
@@ -61,7 +63,7 @@ export default function KanbanTaskScreen() {
   const theme = useTheme();
   const k = theme.kanban;
   const insets = useSafeAreaInsets();
-  const { reportError } = useApp();
+  const { reportError, health } = useApp();
   const api = useKanbanApi();
   useOverlayVersion();
 
@@ -162,6 +164,8 @@ export default function KanbanTaskScreen() {
   // Ages use the newer of the two polls (detail, dispatcher status).
   const hb = live ? heartbeatLine(isLiveLease(lease) ? lease.lastAliveAt : (active?.lastAliveAt ?? null), Math.max(now, dispatch.loadedAt)) : null;
   const gate = needsYou && task?.dispatch?.gate?.status === 'pending' ? task.dispatch.gate : null;
+  // R5: a dispatch task's Ready, questions and gates are an admin's (the bridge enforces it).
+  const adminOnly = !!task && isDispatchTask(task, gate) && !mayDecideDispatch(health);
   const policy = gate ? mergePolicy(dispatch.status, typeof gate.params.repo === 'string' ? gate.params.repo : null) : null;
 
   return (
@@ -232,14 +236,20 @@ export default function KanbanTaskScreen() {
                   ))}
                 </View>
               ) : null}
-              <View style={styles.btnRow}>
-                <Pressable onPress={() => decide('approve')} style={[styles.approve, { backgroundColor: k.primary }]} accessibilityRole="button" testID="approve">
-                  <Text style={[styles.btnText, { color: k.onPrimary }]}>Approve and unblock</Text>
-                </Pressable>
-                <Pressable onPress={() => decide('deny')} style={[styles.deny, { borderColor: k.primary }]} accessibilityRole="button" testID="deny">
-                  <Text style={[styles.btnText, { color: k.link }]}>Deny</Text>
-                </Pressable>
-              </View>
+              {adminOnly ? (
+                <Text style={[styles.nextStep, { color: k.noteInfo }]} testID="decide-admin-only">
+                  Only an admin device can answer this.
+                </Text>
+              ) : (
+                <View style={styles.btnRow}>
+                  <Pressable onPress={() => decide('approve')} style={[styles.approve, { backgroundColor: k.primary }]} accessibilityRole="button" testID="approve">
+                    <Text style={[styles.btnText, { color: k.onPrimary }]}>Approve and unblock</Text>
+                  </Pressable>
+                  <Pressable onPress={() => decide('deny')} style={[styles.deny, { borderColor: k.primary }]} accessibilityRole="button" testID="deny">
+                    <Text style={[styles.btnText, { color: k.link }]}>Deny</Text>
+                  </Pressable>
+                </View>
+              )}
               {gate ? (
                 <Text style={[styles.nextStep, { color: k.noteInfo }]} testID="gate-next">
                   {nextStepCopy(gate, policy)} {DENY_COPY}
@@ -259,7 +269,7 @@ export default function KanbanTaskScreen() {
 
           <Section label="Move to">
             <View style={styles.chips}>
-              {LANES.filter((l) => l.id !== task.lane && l.id !== 'running').map((l) => (
+              {LANES.filter((l) => l.id !== task.lane && l.id !== 'running' && !(adminOnly && l.id === 'ready')).map((l) => (
                 <Pressable
                   key={l.id}
                   onPress={() => (l.id === 'blocked' ? setBlocking(true) : move(l.id))}

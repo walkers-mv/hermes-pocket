@@ -45,8 +45,9 @@ behind a TLS reverse proxy you trust.
   phone; a phone can unpair itself with `DELETE /devices/me`).
 - **Admin role.** The first user ever paired is the admin (`pair --admin` makes more).
   Only an admin device can change the approval rules (`PUT /approval-rules`), switch the
-  kanban dispatcher (`PUT /kanban/dispatch`), revoke dispatcher credentials, or revoke another
-  user's devices; others get `403 admin_required`. `/health` → `admin` and `/agent/status` →
+  kanban dispatcher (`PUT /kanban/dispatch`), revoke dispatcher credentials, opt a kanban task
+  into dispatch (`@kd`), move a `@kd` task to Ready, release its dispatch hold, approve/deny its
+  questions and gates (R5), or revoke another user's devices; others get `403 admin_required`. `/health` → `admin` and `/agent/status` →
   `user.admin` tell the app whether to show those controls. A DB from before this role: the
   earliest-created user becomes the admin.
 - **The profile is the isolation boundary, not the user.** Users on the same Hermes profile
@@ -1394,8 +1395,12 @@ Code: `kanban_dispatch.py` (allowlist, service tokens, lease/gate store, gate qu
   tokens are refused on every device route. Service routes (`/internal/kanban/*`) exist only
   on the internal listener (`serve --internal-port`).
 - **What gets dispatched:** only an `@kd` task opted in through the app and moved to Ready
-  (or approved) by the owner, with an allowlisted workspace, no open dependency, no pending gate,
-  under the failure limit. One live lease box-wide (a DB unique index). The native claim
+  (or approved) by an admin device, with an allowlisted workspace, no open dependency, no pending
+  gate, under the failure limit, and (R5) only while its content still matches what that admin
+  approved: the overlay records `approved_hash/by/at` (sha256 of everything `kd show` briefs a
+  lane with); a later non-admin edit or comment, or a demoted approver, makes the picker skip it,
+  `kd show`/`accept` on an offered lease answer `409 approval_stale`, and a gate approved before
+  the change is not listed in `approved_gates`. Design: `kanban-dispatcher.md` §v2.10. One live lease box-wide (a DB unique index). The native claim
   lock is `kd:<lease>`. Liveness = the picker's `alive` (every tick). Expiry = Hermes's own
   15-min TTL reclaim.
 - **The leader's verbs:** `hermes-mobile kd status|show|accept|note|gate|gate-executed|complete|release`.

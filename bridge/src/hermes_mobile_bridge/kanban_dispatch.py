@@ -370,9 +370,11 @@ class DispatchStore:
         return self.c.execute("SELECT * FROM kanban_gates WHERE task_id=? AND status='pending' "
                               "ORDER BY asked_at DESC LIMIT 1", (task_id,)).fetchone()
 
-    def decide_gate(self, gid: str, status: str, by: str, now: float) -> bool:
-        return self.c.execute("UPDATE kanban_gates SET status=?, decided_at=?, decided_by=? WHERE id=? "
-                              "AND status='pending'", (status, now, by, gid)).rowcount == 1
+    def decide_gate(self, gid: str, status: str, by: str, now: float, content_hash: Optional[str] = None) -> bool:
+        """R5: an approval records the task's content hash it was given against."""
+        return self.c.execute("UPDATE kanban_gates SET status=?, decided_at=?, decided_by=?, content_hash=? "
+                              "WHERE id=? AND status='pending'",
+                              (status, now, by, content_hash, gid)).rowcount == 1
 
     def approved_gates(self, task_id: str) -> list:
         return self.c.execute("SELECT * FROM kanban_gates WHERE task_id=? AND status='approved' "

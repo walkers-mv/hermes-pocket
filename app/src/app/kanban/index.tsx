@@ -37,6 +37,7 @@ import {
   errorCopy,
   isKanbanUnavailable,
   laneHintFor,
+  mayDecideDispatch,
   reasonCopy,
   useDispatchStatus,
   workspaceWarning,
@@ -324,7 +325,9 @@ function NewTaskSheet({
 }) {
   const theme = useTheme();
   const k = theme.kanban;
-  const { reportError } = useApp();
+  const { reportError, health } = useApp();
+  // R5: opting into dispatch is an admin's decision; a non-admin device doesn't get the toggle.
+  const mayDispatch = mayDecideDispatch(health);
   const [title, setTitle] = useState('');
   const [kd, setKd] = useState(false);
   const [workspace, setWorkspace] = useState('');
@@ -337,7 +340,7 @@ function NewTaskSheet({
     setBusy(true);
     setError(null);
     try {
-      await onCreate(title, kd ? { assignee: DISPATCH_ASSIGNEE, workspace } : {});
+      await onCreate(title, kd && mayDispatch ? { assignee: DISPATCH_ASSIGNEE, workspace } : {});
       setTitle('');
       setKd(false);
       setWorkspace('');
@@ -362,14 +365,16 @@ function NewTaskSheet({
           style={[styles.input, { backgroundColor: k.input, color: theme.text }]}
           testID="new-task-title"
         />
-        <View style={styles.toggleRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: theme.text, fontSize: 15 }}>Let the dispatcher do it</Text>
-            <Text style={{ color: k.noteInfo, fontSize: 12, marginTop: 2 }}>Assigns @kd. It’s dispatched once you move it to Ready.</Text>
+        {mayDispatch && (
+          <View style={styles.toggleRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: theme.text, fontSize: 15 }}>Let the dispatcher do it</Text>
+              <Text style={{ color: k.noteInfo, fontSize: 12, marginTop: 2 }}>Assigns @kd. It’s dispatched once you move it to Ready.</Text>
+            </View>
+            <Switch value={kd} onValueChange={setKd} accessibilityLabel="Let the dispatcher do it" testID="new-task-kd" />
           </View>
-          <Switch value={kd} onValueChange={setKd} accessibilityLabel="Let the dispatcher do it" testID="new-task-kd" />
-        </View>
-        {kd && (
+        )}
+        {kd && mayDispatch && (
           <View style={{ gap: 8 }} testID="new-task-workspace-section">
             <Text style={{ color: k.noteInfo, fontSize: 13 }}>Workspace</Text>
             {repos.length > 0 && (

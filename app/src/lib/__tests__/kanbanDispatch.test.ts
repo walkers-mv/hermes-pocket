@@ -15,9 +15,11 @@ import {
   eventLine,
   gateLabel,
   heartbeatLine,
+  isDispatchTask,
   isKanbanUnavailable,
   laneHintFor,
   leaseLine,
+  mayDecideDispatch,
   mergeParams,
   mergePolicy,
   nextStepCopy,
@@ -25,6 +27,7 @@ import {
   shortAge,
   workspaceWarning,
 } from '../kanbanDispatch';
+import { parseHealth } from '../protocol';
 import detailRunning from './fixtures/kd/detail_running.json';
 import detailMergeGate from './fixtures/kd/detail_merge_gate.json';
 import dispatchActive from './fixtures/kd/dispatch_active.json';
@@ -322,5 +325,25 @@ describe('new task workspace', () => {
     expect(workspaceWarning('~/elsewhere', s)).toBe('Not on the allowlist, won’t be dispatched.');
     expect(workspaceWarning('', s)).toBeNull();
     expect(workspaceWarning('~/elsewhere', null)).toBeNull();
+  });
+});
+
+describe('R5: dispatch decisions are an admin device\'s', () => {
+  it('/health admin is parsed; only an explicit false hides the decisions', () => {
+    expect(parseHealth({ admin: true }).admin).toBe(true);
+    expect(parseHealth({ admin: false }).admin).toBe(false);
+    expect(parseHealth({}).admin).toBeNull();
+    expect(mayDecideDispatch(parseHealth({ admin: false }))).toBe(false);
+    expect(mayDecideDispatch(parseHealth({ admin: true }))).toBe(true);
+    expect(mayDecideDispatch(parseHealth({}))).toBe(true); // an older bridge: its 403 decides
+    expect(mayDecideDispatch(null)).toBe(true);
+    expect(mayDecideDispatch('error')).toBe(true);
+  });
+
+  it('a dispatch task is @kd or carries a gate', () => {
+    expect(isDispatchTask({ assignee: '@kd' })).toBe(true);
+    expect(isDispatchTask({ assignee: '@ops' })).toBe(false);
+    expect(isDispatchTask({ assignee: null }, { id: 'g' })).toBe(true);
+    expect(ERROR_COPY.admin_required).toBe('Only an admin device can decide this.');
   });
 });

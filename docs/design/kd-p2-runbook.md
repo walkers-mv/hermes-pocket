@@ -59,6 +59,11 @@ URL=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/kd-s
 IURL=$(python3 -c 'import json,os;print(json.load(open(os.path.expanduser("~/kd-scratch-run/scratch.json")))["internal_url"])')
 DEV="Authorization: Bearer $(cat ~/kd-scratch-run/cfg/device.token)"   # in your shell only
 ```
+`device.token` belongs to the scratch DB's first user, so it is an admin device. R5: opting a
+task in (`@kd`), moving a `@kd` task to Ready and approving/denying its gates need an admin
+device (`403 admin_required` otherwise), and each such decision covers only the task text it
+was made on: an edit or comment from another device afterwards takes the task out of dispatch
+(card warning "Changed after an admin approved it…") until an admin moves it to Ready again.
 
 ## 3. Shims and the scratch lane template
 
@@ -164,7 +169,7 @@ Watch: `curl -s -H "$DEV" $URL/kanban/tasks/$TID` (lane, note, question), `hc ls
    → card Blocked, question "Merge kd/… (1 commit, head …) into main in kd-scratch?".
    Check: `git -C ~/kd-scratch log -1 --format=%B kd/$TID` ends with the trailer.
 
-Approve (this is the owner's tap; t4 does it with curl at the owner's ask):
+Approve (this is the owner's tap, from an admin device; t4 does it with curl at the owner's ask):
 
 ```sh
 curl -s -H "$DEV" -X POST $URL/kanban/tasks/$TID/approve
