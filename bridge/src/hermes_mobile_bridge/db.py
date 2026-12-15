@@ -674,6 +674,18 @@ class Store:
         # NULL = unknown). input_tokens is a sum over calls, so only 1 call is a context size.
         if "api_calls" not in cols:
             self.conn.execute("ALTER TABLE runs ADD COLUMN api_calls INTEGER")
+        # R5 (kanban dispatch authorization): what an admin approved for dispatch, exactly.
+        # approved_hash = kanban.content_hash() of the task (everything the lane is briefed
+        # with) when an admin opted it in / moved it to Ready / approved it; any later change
+        # makes the record stale and the picker skips the task. A gate approval records the
+        # same hash, so an edit after a merge approval voids that approval too.
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(kanban_overlay)")}
+        for col, typ in (("approved_hash", "TEXT"), ("approved_by", "INTEGER"), ("approved_at", "REAL")):
+            if col not in cols:
+                self.conn.execute(f"ALTER TABLE kanban_overlay ADD COLUMN {col} {typ}")
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(kanban_gates)")}
+        if "content_hash" not in cols:
+            self.conn.execute("ALTER TABLE kanban_gates ADD COLUMN content_hash TEXT")
         # Devices revoked by an older bridge kept their push rows: drop them.
         self.conn.execute("DELETE FROM push_tokens WHERE device_id IN "
                           "(SELECT id FROM devices WHERE revoked_at IS NOT NULL)")
@@ -1660,7 +1672,8 @@ class Store:
     def kanban_overlay_set(self, profile: str, task_id: str, fields: dict) -> None:
         """Upsert overlay fields (note, note_kind, workspace, opted_in_by, opted_in_at)."""
         allowed = ("note", "note_kind", "workspace", "opted_in_by", "opted_in_at", "ready_seq", "ready_by",
-                   "dispatch_attempts", "dispatch_hold", "dispatch_warning")
+                   "dispatch_attempts", "dispatch_hold", "dispatch_warning",
+                   "approved_hash", "approved_by", "approved_at")  # R5
         fields = {k: v for k, v in fields.items() if k in allowed}
         now = time.time()
         self.conn.execute("INSERT OR IGNORE INTO kanban_overlay(task_id, profile, updated_at) VALUES (?,?,?)",

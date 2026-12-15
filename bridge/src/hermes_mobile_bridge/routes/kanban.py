@@ -65,7 +65,7 @@ class NativeError(Exception):
 
 def build(ctx: Ctx) -> APIRouter:
     store, upstream = ctx.store, ctx.upstream
-    principal, valid_session_id = ctx.principal, ctx.valid_session_id
+    principal, valid_session_id, require_admin = ctx.principal, ctx.valid_session_id, ctx.require_admin
     router = APIRouter()
     KANBAN_NO_STORE = {"Cache-Control": "no-store"}
 
@@ -150,6 +150,43 @@ def build(ctx: Ctx) -> APIRouter:
             store.kanban_overlay_set(p.profile, f["id"], {"ready_seq": f["move_seq"], "ready_by": by,
                                                           "dispatch_warning": None})
 
+    # ---------------------------------------------------------------- R5 dispatch approval
+    # Opting a task into dispatch, moving a dispatch task to Ready and answering its gates
+    # are owner decisions (403 admin_required for everyone else). Each admin decision stamps
+    # the task's content hash; any later change by anyone else voids it (kanban.approval_problem,
+    # re-checked by the picker at claim time). An admin's own edit keeps a still-valid stamp.
+    def is_kd(f: dict) -> bool:
+        return f.get("assignee") == kanban_mod.DISPATCH_ASSIGNEE
+
+    def pending_gate(tid: str):
+        ds = getattr(ctx.state, "dispatch_store", None)
+        return ds.pending_gate(tid) if ds is not None else None
+
+    def stamp_approval(p: Principal, d: dict) -> None:
+        if not p.admin:  # callers check; never let a non-admin stamp by accident
+            return
+        tid = d["task"]["id"]
+        store.kanban_overlay_set(p.profile, tid, {
+            "approved_hash": kanban_mod.task_content_hash(store, p.profile, d), "approved_by": p.user_id,
+            "approved_at": time.time(), "dispatch_warning": None})
+        log.info("kanban op=dispatch_approval task=%s by=user:%s", tid, p.user_id)
+
+    async def approvals_held(p: Principal, tids: list[str]) -> list[str]:
+        """The tasks among `tids` an admin's change should keep approved: dispatch tasks whose
+        stamp is valid right now. Empty for a non-admin (their change voids it)."""
+        if not p.admin:
+            return []
+        held = []
+        for t in tids:
+            d = await raw_detail(p, t)
+            if is_kd(d["task"]) and kanban_mod.approval_problem(store, p.profile, d) is None:
+                held.append(t)
+        return held
+
+    async def restamp(p: Principal, tids: list[str]) -> None:
+        for t in tids:
+            stamp_approval(p, await raw_detail(p, t))
+
     async def kanban_detail_profile(profile: str, task_id: str) -> dict:
         d = await call("get_detail", tenant=profile, id=task_id, comments_limit=kanban_mod.COMMENTS_IN_DETAIL)
         tid = d["task"]["id"]
@@ -222,6 +259,8 @@ def build(ctx: Ctx) -> APIRouter:
         except kanban_mod.Invalid as exc:
             return kanban_invalid("create", exc)
         kanban_board(board_id)
+        if fields.get("assignee") == "@" + kanban_mod.DISPATCH_ASSIGNEE:
+            require_admin(p)  # R5: opting into dispatch is an owner decision
         try:
             res = await call("create", tenant=p.profile, title=fields["title"], lane=lane,
                              assignee=native_assignee(fields.get("assignee")),
@@ -233,6 +272,8 @@ def build(ctx: Ctx) -> APIRouter:
             store.kanban_overlay_set(p.profile, tid, over)
             d = await raw_detail(p, tid)
             authorize_ready(p, d, p.user_name)
+            if is_kd(d["task"]):
+                stamp_approval(p, d)
             out = compose(p, d)
         except NativeError as e:
             return fail("create", e)
@@ -250,7 +291,7 @@ def build(ctx: Ctx) -> APIRouter:
     async def kanban_patch(task_id: str, request: Request, p: Principal = Depends(principal)):
         try:
             tid = resolve_id(p, task_id)
-            await raw_detail(p, tid)  # 404 before the body is looked at, as in v1
+            d0 = await raw_detail(p, tid)  # 404 before the body is looked at, as in v1
             body = await kanban_body(request)
             ov = store.kanban_overlay([tid]).get(tid)
             current = {"note": ov["note"] if ov else None, "note_kind": ov["note_kind"] if ov else None}
@@ -258,6 +299,13 @@ def build(ctx: Ctx) -> APIRouter:
                 fields = kanban_mod.patch_body(body, current)
             except kanban_mod.Invalid as exc:
                 return kanban_invalid("update", exc)
+            opting_in = fields.get("assignee") == "@" + kanban_mod.DISPATCH_ASSIGNEE
+            if opting_in:
+                require_admin(p)  # R5: opting into dispatch is an owner decision
+            if (fields.get("dispatch_hold") is False and ov is not None and ov["dispatch_hold"]
+                    and is_kd(d0["task"])):
+                require_admin(p)  # R5: releasing a hold lets the dispatcher take it again
+            held = await approvals_held(p, [tid])
             native_args: dict = {}
             if "title" in fields:
                 native_args["title"] = fields["title"]
@@ -271,7 +319,10 @@ def build(ctx: Ctx) -> APIRouter:
             if "assignee" in fields:
                 over.update(opt_in_fields(p, fields["assignee"]))
             store.kanban_overlay_set(p.profile, tid, over)
-            out = await kanban_detail(p, tid)
+            d = await raw_detail(p, tid)
+            if is_kd(d["task"]) and (opting_in or tid in held):
+                stamp_approval(p, d)
+            out = compose(p, d)
         except NativeError as e:
             return fail("update", e)
         log.info("kanban op=update task=%s fields=%s", tid, ",".join(sorted(fields)))
@@ -291,16 +342,21 @@ def build(ctx: Ctx) -> APIRouter:
     async def kanban_move(task_id: str, request: Request, p: Principal = Depends(principal)):
         try:
             tid = resolve_id(p, task_id)
-            before = (await raw_detail(p, tid))["task"]["lane"]
+            d0 = await raw_detail(p, tid)
+            before = d0["task"]["lane"]
             body = await kanban_body(request)
             try:
                 lane, question = kanban_mod.move_body(body)
             except kanban_mod.Invalid as exc:
                 return kanban_invalid("move", exc)
+            if lane == "ready" and is_kd(d0["task"]):
+                require_admin(p)  # R5: sending a dispatch task to Ready is the dispatch approval
             await call("move", tenant=p.profile, id=tid, lane=lane, question=question)
             d = await raw_detail(p, tid)
             if lane == "ready":
                 authorize_ready(p, d, p.user_name)
+                if is_kd(d["task"]):
+                    stamp_approval(p, d)
             out = compose(p, d)
         except NativeError as e:
             return fail("move", e)
@@ -311,18 +367,22 @@ def build(ctx: Ctx) -> APIRouter:
     async def kanban_resolve(task_id: str, choice: str, request: Request, p: Principal) -> JSONResponse:
         try:
             tid = resolve_id(p, task_id)
-            await raw_detail(p, tid)
+            d0 = await raw_detail(p, tid)
             body = await kanban_body(request)
             if body:
                 return kanban_invalid(choice, kanban_mod.Invalid("approve/deny take no fields"))
+            if is_kd(d0["task"]) or pending_gate(tid) is not None:
+                require_admin(p)  # R5: a dispatch task's questions and gates (merge, ...) are the owner's
             res = await call("resolve", tenant=p.profile, id=tid, choice=choice, author=p.user_name)
             store.kanban_comment_kind_set(res["comment_id"], tid, "user", "decision")
+            d = await raw_detail(p, tid)
             hook = getattr(ctx, "kanban_decision_hook", None)
             if hook is not None:  # the dispatcher's gates (routes/kanban_dispatch.py)
-                hook(p, tid, choice)
-            d = await raw_detail(p, tid)
+                hook(p, tid, choice, kanban_mod.task_content_hash(store, p.profile, d))
             if choice == "approve":
                 authorize_ready(p, d, p.user_name)
+                if is_kd(d["task"]):
+                    stamp_approval(p, d)
             out = compose(p, d)
         except NativeError as e:
             return fail(choice, e)
@@ -362,8 +422,14 @@ def build(ctx: Ctx) -> APIRouter:
                     if e.code == "task_not_found":
                         raise NativeError(404, "link_target_not_found", "no such task") from None
                     raise
+            held = await approvals_held(p, [tid])
+            try:
+                held += await approvals_held(p, [other])
+            except NativeError:
+                pass  # a missing target is the link call's own 404 below
             await call("link", tenant=p.profile, parent=parent, child=child)
             store.kanban_overlay_touch(p.profile, tid)
+            await restamp(p, held)
             out = await kanban_detail(p, tid)
         except NativeError as e:
             return fail("link", e)
@@ -379,7 +445,13 @@ def build(ctx: Ctx) -> APIRouter:
                 return _err(400, "invalid_request", "type must be depends_on or blocks")
             other = resolve_id(p, other_id)
             parent, child = (other, tid) if kind == "depends_on" else (tid, other)
+            held = await approvals_held(p, [tid])
+            try:
+                held += await approvals_held(p, [other])
+            except NativeError:
+                pass  # an archived/missing other task has nothing to keep
             await call("unlink", tenant=p.profile, parent=parent, child=child)
+            await restamp(p, held)
         except NativeError as e:
             return fail("unlink", e)
         log.info("kanban op=unlink task=%s type=%s other=%s", tid, kind, other)
@@ -390,6 +462,7 @@ def build(ctx: Ctx) -> APIRouter:
         try:
             tid = resolve_id(p, task_id)
             await raw_detail(p, tid)
+            held = await approvals_held(p, [tid])
         except NativeError as e:
             return fail("run", e)
         body = await kanban_body(request)
@@ -419,6 +492,7 @@ def build(ctx: Ctx) -> APIRouter:
             started_at = float(st) if isinstance(st, (int, float)) and not isinstance(st, bool) else None
         run_id = store.kanban_overlay_add_run(p.profile, tid, label, sid, started_at)
         try:
+            await restamp(p, held)
             out = await kanban_detail(p, tid)
         except NativeError as e:
             return fail("run", e)
@@ -435,7 +509,9 @@ def build(ctx: Ctx) -> APIRouter:
                 text = kanban_mod.comment_body(body)
             except kanban_mod.Invalid as exc:
                 return kanban_invalid("comment", exc)
+            held = await approvals_held(p, [tid])
             c = await call("comment", tenant=p.profile, id=tid, author=p.user_name, body=text)
+            await restamp(p, held)
         except NativeError as e:
             return fail("comment", e)
         log.info("kanban op=comment task=%s comment=%s", tid, c["id"])

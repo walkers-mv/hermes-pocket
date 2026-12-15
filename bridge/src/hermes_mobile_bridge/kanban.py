@@ -8,6 +8,8 @@ JSON shapes app 1.11.5 parses. `card()` / `detail()` below are that merge.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sqlite3
 from typing import Any, Optional
@@ -294,3 +296,53 @@ def detail(d: dict, ov: Any, overlay_runs: list, kinds: dict, offset: int) -> di
     out["comments"] = [native_comment_out(c, kinds) for c in d["comments"]]
     out["comments_truncated"] = bool(d["comments_truncated"])
     return out
+
+
+# ------------------------------------------------------------------ R5 dispatch approval
+def content_hash(d: dict, ov: Any, overlay_runs: list, kinds: dict) -> str:
+    """R5: a hash of everything a dispatched lane is briefed with (`kd show` prints the task
+    detail as BOARD DATA), minus what only the system writes. An admin's dispatch approval
+    records it; the picker dispatches only while it still matches.
+
+    In: title, assignee, the overlay note and workspace (the repo is resolved from it), the
+    native workspace, links (other task's id and title; not its lane, which moves as
+    dependencies finish), user-added runs (label, session), and the ids of every comment not
+    written by the dispatcher itself (agent comments are excluded: they are the dispatcher's
+    own claim/attempt notes). Out: lanes, moves, heartbeats, native runs, warnings, holds."""
+    f = d["task"]
+    doc = {
+        "title": f.get("title"), "assignee": f.get("assignee"),
+        "note": ov["note"] if ov is not None else None,
+        "workspace": ov["workspace"] if ov is not None else None,
+        "workspace_kind": f.get("workspace_kind"), "workspace_path": f.get("workspace_path"),
+        "links": sorted([ln["type"], ln["task"]["id"], ln["task"]["title"]] for ln in d.get("links", [])),
+        "runs": sorted([r["id"], r["label"], r["session_id"]] for r in overlay_runs),
+        "comments": sorted(c["id"] for c in d.get("comments", [])
+                           if (kinds.get(c["id"]) is None or kinds[c["id"]]["author_kind"] != "agent")),
+    }
+    return hashlib.sha256(json.dumps(doc, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def task_content_hash(store: Any, profile: str, d: dict) -> str:
+    """content_hash() of a sidecar get_detail `d` with the bridge's own overlay rows."""
+    tid = d["task"]["id"]
+    return content_hash(d, store.kanban_overlay([tid]).get(tid), store.kanban_overlay_runs(profile, tid),
+                        store.kanban_comment_kinds([c["id"] for c in d.get("comments", [])]))
+
+
+NOT_APPROVED = "Not approved for dispatch by an admin; an admin must move it to Ready here"
+CHANGED_SINCE_APPROVAL = "Changed after an admin approved it; an admin must move it to Ready again"
+
+
+def approval_problem(store: Any, profile: str, d: dict) -> Optional[str]:
+    """R5: None if an admin's dispatch approval covers this task exactly as it is now (the
+    approver is still an admin and the content hash matches), else the warning to show."""
+    tid = d["task"]["id"]
+    ov = store.kanban_overlay([tid]).get(tid)
+    if ov is None or ov["approved_by"] is None or not ov["approved_hash"]:
+        return NOT_APPROVED
+    if ov["approved_by"] not in store.admin_user_ids():
+        return NOT_APPROVED
+    if ov["approved_hash"] != task_content_hash(store, profile, d):
+        return CHANGED_SINCE_APPROVAL
+    return None
