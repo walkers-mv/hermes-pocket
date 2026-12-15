@@ -522,12 +522,14 @@ async def test_close_never_deletes_a_normal_chat(client, hermes, fake, pair_devi
     assert ("default", "s1") in hermes.sessions
 
 
-async def test_close_is_per_user(client, store, pair_device):
+async def test_close_is_per_session_not_per_user(client, store, pair_device):
+    """R6: sessions are shared by a profile's users, so "temporary" is the session's: any
+    of them may close it (test_retention.py covers the rest)."""
     token = await pair_device()
     other = await pair_device("rachel")  # same profile, another user
     sid = (await make_temp(client, token))["session"]["id"]
-    assert (await client.post(f"/sessions/{sid}/close", headers=auth(other))).status_code == 404
-    assert store.get_temporary("default", sid) is not None
+    assert (await client.post(f"/sessions/{sid}/close", headers=auth(other))).status_code == 204
+    assert store.get_temporary("default", sid) is None
 
 
 async def test_close_keeps_the_row_when_hermes_is_down(client, fake, store, pair_device):

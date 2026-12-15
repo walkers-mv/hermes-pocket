@@ -220,7 +220,7 @@ def build(ctx: Ctx) -> APIRouter:
             return _err(409, "stream_active", "cancel the in-flight response before deleting")
         resp = await proxy_json("DELETE", Upstream.session_path(p.profile, session_id))
         if resp.status_code == 200:
-            purge_session_uploads(p.profile, session_id)
+            purge_session_state(p.profile, session_id)  # R6: every bridge trace of it
         log.info("session delete session=%s status=%s", session_id, resp.status_code)
         return resp
 
@@ -232,6 +232,16 @@ def build(ctx: Ctx) -> APIRouter:
         store.forget_session_uploads(profile, session_id)
         if owned:
             log.info("uploads purged session=%s count=%s", session_id, len(owned))
+
+    def purge_session_state(profile: str, session_id: str) -> None:
+        """R6: the session is gone in Hermes: drop everything the bridge kept of it, for
+        every user: uploads, DB rows (flags, cards, turns, runs, notifications, ...),
+        and the run buffers a resume could replay (now, not after retain_s)."""
+        purge_session_uploads(profile, session_id)
+        store.forget_session(profile, session_id)
+        n = state.runs.evict_session(profile, session_id, extra=list(state.streams.values()))
+        if n:
+            log.info("runs evicted session=%s count=%s", session_id, n)
 
     @router.get("/sessions/{session_id}/messages")
     async def session_messages(session_id: str, request: Request, p: Principal = Depends(principal)):
@@ -250,8 +260,9 @@ def build(ctx: Ctx) -> APIRouter:
 
     # ------------------------------------------------------ temporary chats (W3-B)
     def temporary_row(p: Principal, session_id: str):
-        row = store.get_temporary(p.profile, session_id)
-        return row if row is not None and row["user_id"] == p.user_id else None
+        """R6: a session-level property: temporary for every user of the profile (the
+        session is shared), not just for the user who created it."""
+        return store.get_temporary(p.profile, session_id)
 
     async def temporary_refused(p: Principal) -> Optional[JSONResponse]:
         """A temporary chat's turns must narrow toolsets, so it needs runs + S4."""
@@ -304,8 +315,7 @@ def build(ctx: Ctx) -> APIRouter:
             if code not in (200, 204, 404):
                 log.warning("temporary purge_failed session=%s reason=%s status=%s", session_id, reason, code)
                 return False
-            purge_session_uploads(profile, session_id)
-            store.forget_session(profile, session_id)
+            purge_session_state(profile, session_id)
             log.info("temporary purged session=%s reason=%s upstream=%s", session_id, reason, code)
             return True
         finally:
@@ -346,25 +356,33 @@ def build(ctx: Ctx) -> APIRouter:
     @router.post("/sessions/{session_id}/close")
     async def close_session(session_id: str, p: Principal = Depends(principal)):
         """Close a temporary chat: cancel any live turn, then purge it. 204; 404 when
-        it isn't (or is no longer) a temporary chat of this user."""
+        it isn't (or is no longer) a temporary chat in this user's profile.
+
+        R6: any user of the profile may close it (the session is shared, and any of
+        them could DELETE it anyway), and every user's turn on it is stopped first."""
         valid_session_id(session_id)
         if temporary_row(p, session_id) is None:
             return _err(404, "temporary_session_not_found", "no such temporary chat (already purged?)")
-        pending = state.starting.get((p.user_id, session_id))
-        if pending is not None:
+        pendings = [pend for (_, sid), pend in list(state.starting.items())
+                    if sid == session_id and pend.profile == p.profile]
+        for pending in pendings:
             # SEND (P1-B): a turn still starting gets the Stop, then we wait for it to settle.
             pending.cancel = True
+        for pending in pendings:
             try:
                 await asyncio.wait_for(pending.ready.wait(), TEMPORARY_CLOSE_WAIT_S)
             except TimeoutError:
                 return _err(409, "stream_active", "a turn is still starting; try again")
-        run = state.streams.get((p.user_id, session_id))
-        if run is not None and not run.done:
+        live = [r for r in list(state.streams.values())
+                if r.profile == p.profile and r.session_id == session_id and not r.done]
+        for run in live:
             if run.chat_path == "runs" and run.run_id:
                 await stop_upstream_run(p.profile, run.run_id)
             run.stop(_CANCELLED)
-            if run.task is not None:
-                await asyncio.wait({run.task}, timeout=TEMPORARY_CLOSE_WAIT_S)
+        tasks = {r.task for r in live if r.task is not None}
+        if tasks:
+            await asyncio.wait(tasks, timeout=TEMPORARY_CLOSE_WAIT_S)
+        for run in live:
             log.info("temporary close cancelled session=%s run=%s", session_id, run.run_id)
         if not await purge_temporary(p.profile, session_id, reason="closed"):
             return _err(502, "upstream_unreachable", "couldn't delete it in Hermes yet; it will be retried")

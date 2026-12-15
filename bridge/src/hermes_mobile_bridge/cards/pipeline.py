@@ -120,7 +120,9 @@ class CardPipeline:
         if self.caps.render == "html" and self.store is not None and self.device_id is not None:
             # Persist so the signed /c/{token}/ URL can re-render it; same content as the
             # stored Hermes message it came from.
-            self.store.put_card(self.profile, card["id"], json.dumps(card, ensure_ascii=False))
+            # R6: tagged with its chat, so purging the chat deletes it too.
+            self.store.put_card(self.profile, card["id"], json.dumps(card, ensure_ascii=False),
+                                session_id=self.session_id)
             token, exp = self.artifacts.sign(self.device_id, "card:" + card["id"])
             shaped["render"] = {"url": f"/c/{token}/", "expires_at": exp, "height": estimate_height(card)}
         return shaped
