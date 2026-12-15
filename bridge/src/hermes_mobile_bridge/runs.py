@@ -13,6 +13,8 @@ run always goes to completion and its reply is durable in Hermes history. Only a
 explicit cancel stops a run early (runaway protection is Hermes' own agent
 timeout). The TTL applies to the *buffer*: a finished run stays resumable for
 retain_s, after which resume is 404 and the app refetches messages.
+R6: a purged session (temporary chat closed/expired, or any chat deleted) evicts
+its runs at once, for every user (RunRegistry.evict_session): no replay after that.
 
 Seq bookkeeping: Hermes events carry `id: <seq>`. Bridge events (card,
 artifact.created, bridge.cancelled, error) carry no id. Each is anchored to the
@@ -30,7 +32,7 @@ import re
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Optional
+from typing import Iterable, Optional
 
 TERMINAL = frozenset({"completed", "failed", "cancelled"})
 
@@ -74,6 +76,7 @@ class Run:
         self.size = 0
         self.trimmed_through = 0
         self.last_seq = 0
+        self.purged = False  # R6: its session was purged; nothing is buffered from now on
         self._changed = asyncio.Event()
 
     # ------------------------------------------------------------- lifecycle
@@ -119,6 +122,8 @@ class Run:
 
     # ---------------------------------------------------------------- buffer
     def append(self, chunk: bytes) -> None:
+        if self.purged:
+            return
         seq = chunk_seq(chunk)
         if seq is not None:
             self.last_seq = max(self.last_seq, seq)
@@ -158,6 +163,17 @@ class Run:
         return chunks, self.base + len(self.entries), False
 
 
+    def purge(self) -> None:
+        """R6: drop every buffered chunk (the response content) now, and buffer nothing
+        more. A reader still following sees `fell_behind` and stops; a resume can no
+        longer replay."""
+        self.purged = True
+        self.base += len(self.entries)
+        self.entries.clear()
+        self.size = 0
+        self.trimmed_through = max(self.trimmed_through, self.last_seq) + 1
+        self._wake()
+
     def usage(self) -> Optional[dict]:
         """`usage` of this run's buffered run.completed event, if it got that far."""
         for _, _, chunk in reversed(self.entries):
@@ -182,6 +198,8 @@ class RunRegistry:
     def index(self, run: Run) -> None:
         self.prune()
         assert run.run_id is not None
+        if run.purged:
+            return  # R6: its session is gone
         self._runs[(run.user_id, run.run_id)] = run
 
     def get(self, *, user_id: int, profile: str, session_id: str, run_id: str) -> Optional[Run]:
@@ -208,6 +226,18 @@ class RunRegistry:
         mine = [r for (uid, _), r in self._runs.items()
                 if uid == user_id and r.profile == profile and r.session_id == session_id]
         return max(mine, key=lambda r: r.started_at, default=None)
+
+    def evict_session(self, profile: str, session_id: str, extra: Iterable[Run] = ()) -> int:
+        """R6: forget every run of this session (all users) and purge their buffers now,
+        instead of keeping them for retain_s. `extra` are runs not indexed yet (no run
+        id): purged too. A live one keeps running upstream but buffers nothing more and
+        can't be indexed again. Returns how many runs were purged."""
+        keys = [k for k, r in self._runs.items() if r.profile == profile and r.session_id == session_id]
+        runs = {id(r): r for r in (self._runs.pop(k) for k in keys)}
+        runs.update({id(r): r for r in extra if r.profile == profile and r.session_id == session_id})
+        for run in runs.values():
+            run.purge()
+        return len(runs)
 
     def live(self) -> list[Run]:
         return [r for r in self._runs.values() if not r.done]

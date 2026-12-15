@@ -674,6 +674,14 @@ class Store:
         # NULL = unknown). input_tokens is a sum over calls, so only 1 call is a context size.
         if "api_calls" not in cols:
             self.conn.execute("ALTER TABLE runs ADD COLUMN api_calls INTEGER")
+        # R6 (retention): a rendered card remembers the chat it came from, so purging that
+        # chat (forget_session) deletes it. Rows written before this have NULL and are
+        # left as they are (never guess-deleted); re-reading their chat's history fills
+        # the id in (put_card upserts it).
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(cards)")}
+        if "session_id" not in cols:
+            self.conn.execute("ALTER TABLE cards ADD COLUMN session_id TEXT")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS cards_session ON cards(profile, session_id)")
         # Devices revoked by an older bridge kept their push rows: drop them.
         self.conn.execute("DELETE FROM push_tokens WHERE device_id IN "
                           "(SELECT id FROM devices WHERE revoked_at IS NOT NULL)")
@@ -822,11 +830,13 @@ class Store:
         return row is not None and self.revoke_device(device_id)
 
     # cards -----------------------------------------------------------------
-    def put_card(self, profile: str, card_id: str, card_json: str) -> None:
+    def put_card(self, profile: str, card_id: str, card_json: str, session_id: Optional[str] = None) -> None:
+        """R6: `session_id` is the chat the card came from (forget_session deletes it)."""
         self.conn.execute(
-            "INSERT INTO cards(id, profile, json, created_at) VALUES (?,?,?,?) "
-            "ON CONFLICT(id, profile) DO UPDATE SET json=excluded.json",
-            (card_id, profile, card_json, time.time()),
+            "INSERT INTO cards(id, profile, json, created_at, session_id) VALUES (?,?,?,?,?) "
+            "ON CONFLICT(id, profile) DO UPDATE SET json=excluded.json, "
+            "session_id=COALESCE(excluded.session_id, cards.session_id)",
+            (card_id, profile, card_json, time.time(), session_id),
         )
 
     def get_card(self, profile: str, card_id: str) -> Optional[str]:
@@ -1412,10 +1422,13 @@ class Store:
             (p.profile, session_id, p.user_id, time.time() if now is None else now, expires_at))
 
     def temporary_sessions(self, p: Principal) -> dict[str, float]:
-        """{session_id: expires_at} of this user's temporary chats in this profile."""
+        """{session_id: expires_at} of the temporary chats in this user's profile.
+
+        R6: "temporary" belongs to the session, not to the user who made it: sessions
+        are shared by every user of a profile, so all of them see (and get) the same
+        restrictions. `user_id` on the row is only who created it."""
         return {r["session_id"]: r["expires_at"] for r in self.conn.execute(
-            "SELECT session_id, expires_at FROM temporary_sessions WHERE user_id=? AND profile=?",
-            (p.user_id, p.profile))}
+            "SELECT session_id, expires_at FROM temporary_sessions WHERE profile=?", (p.profile,))}
 
     def get_temporary(self, profile: str, session_id: str) -> Optional[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM temporary_sessions WHERE profile=? AND session_id=?",
@@ -1430,9 +1443,13 @@ class Store:
 
         A missing RX table (reactions/replies, rx.missing_table only) is skipped: its rows
         can't exist, and the purge must still finish. Any other error raises as before."""
+        # R6: also its rendered cards, turn rows (they hold a hash of the message text),
+        # run-log rows, and the notifications that point at it.
         for table in ("session_flags", "session_models", "approval_history", "temporary_sessions",
-                      "artifact_sessions"):
+                      "artifact_sessions", "cards", "turns", "runs"):
             self.conn.execute(f"DELETE FROM {table} WHERE profile=? AND session_id=?", (profile, session_id))
+        self.conn.execute("DELETE FROM notifications WHERE profile=? AND json_valid(data) "
+                          "AND json_extract(data, '$.session_id')=?", (profile, session_id))
         for table in rx.RX_TABLES:
             try:
                 self.conn.execute(f"DELETE FROM {table} WHERE profile=? AND session_id=?", (profile, session_id))
