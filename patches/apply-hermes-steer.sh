@@ -124,9 +124,11 @@ check_hash() {  # file qualname expected...
 
 API=gateway/platforms/api_server.py
 # name  pre-patch-hash (S5-stacked)  patched-hash   ("missing" = new in this patch)
+# An optional third hash = the patched form with approval-binding
+# (apply-hermes-approval-binding.sh) stacked on top, so --check stays truthful.
 EDITED=(
   "$API APIServerAdapter._http_route_table a86fa431639ef243801323e548e32112272b1f6070502af55f6b7d9a4a038644 a0f19a44b2de86e622d6b6f2f5cfc9566aed6021f5f91099c278d5f75940fac2"
-  "$API APIServerAdapter._handle_capabilities ccabd8e1af3c4470d2138a2557266fbb70f5694feb1b355d0d3e9a05d962e769 bce8bc597528298807625e6ba646586dbe9f017bf5b7f8ab009c89fdf4ddc0e7"
+  "$API APIServerAdapter._handle_capabilities ccabd8e1af3c4470d2138a2557266fbb70f5694feb1b355d0d3e9a05d962e769 bce8bc597528298807625e6ba646586dbe9f017bf5b7f8ab009c89fdf4ddc0e7 6cae77f1b9d222078f654bf419fa19f1975ae088b56e6ec92e73e636eef2a5c6"
   "$API APIServerAdapter._handle_steer_run missing 1510a7ab6ecc9f37d60720b56dd9f084eed119956037e2c9bb6aa655b4f56bc2"
 )
 # Called or mirrored, unchanged: the patch relies on their contracts.
@@ -194,7 +196,7 @@ if [[ "$MODE" == "apply" ]]; then
   patch -d "$SITE" -p1 --no-backup-if-mismatch -f < "$PATCH"
   for t in "${TARGETS[@]}"; do "$HERMES_PY" -I -m py_compile "$t"; done
   for row in "${EDITED[@]}"; do
-    read -r file qual _orig want <<<"$row"
+    read -r file qual _orig want _stacked <<<"$row"
     [[ "$(fn_hash "$SITE/$file" "$qual")" == "$want" ]] \
       || { echo "post-apply hash mismatch: $file::$qual" >&2; exit 1; }
   done

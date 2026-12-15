@@ -127,8 +127,9 @@ check_hash() {  # file qualname expected...
 AP=tools/approval.py
 API=gateway/platforms/api_server.py
 # name  pre-patch-hash  patched-hash   ("missing" = new in this patch)
-# An optional third hash = the patched form with steer (apply-hermes-steer.sh)
-# stacked on top, so this --check stays truthful with steer applied.
+# Optional further hashes = the patched form with steer (apply-hermes-steer.sh)
+# and then approval-binding stacked on top, so this --check stays truthful
+# with them applied.
 EDITED=(
   "$AP approve_permanent 174535e0be8afd8e7b81ff464a7e278acaa2740148091555c9c3a8968c1287ad 14b7f0199e9c0b30a81b41201553d7ab35805517bc533b79c2ff2d9519bb5a50"
   "$AP load_permanent 4524b3f4130aac18d4820a760f57e0199b1096e7717d11d9904a2c56f2a496d8 87bfd2df7af2eeb5744c6a8228a589557dc6604b2f6acdd94d80b076199a3741"
@@ -147,7 +148,7 @@ EDITED=(
   "$AP _match_command_denylist missing e35dd1f1eabc6901426d4512f3a41f40088c8e1278b996f67dd6468da240b6b4"
   "$AP _denylist_block_result missing 6ee665d64163afa1c698d97dee3f8e669fa21275d9e69f93408c58d172f1e3fc"
   "$AP list_approval_patterns missing 36e9f3aff1dac99865b6cbc06f7e2d7446671630c5b7a2356ccdbccef61a4c1a"
-  "$API APIServerAdapter._handle_capabilities a8eb44f62a0e91a20d2cf39d3636cba764ccbd5fb9dd6741884854c3f1032ba0 ccabd8e1af3c4470d2138a2557266fbb70f5694feb1b355d0d3e9a05d962e769 bce8bc597528298807625e6ba646586dbe9f017bf5b7f8ab009c89fdf4ddc0e7"
+  "$API APIServerAdapter._handle_capabilities a8eb44f62a0e91a20d2cf39d3636cba764ccbd5fb9dd6741884854c3f1032ba0 ccabd8e1af3c4470d2138a2557266fbb70f5694feb1b355d0d3e9a05d962e769 bce8bc597528298807625e6ba646586dbe9f017bf5b7f8ab009c89fdf4ddc0e7 6cae77f1b9d222078f654bf419fa19f1975ae088b56e6ec92e73e636eef2a5c6"
   "$API APIServerAdapter._http_route_table 3302d79cec6711db33544c8122d0c8e0d46be8bb8d2130838f677dbed1d3336d a86fa431639ef243801323e548e32112272b1f6070502af55f6b7d9a4a038644 a0f19a44b2de86e622d6b6f2f5cfc9566aed6021f5f91099c278d5f75940fac2"
   "$API APIServerAdapter._handle_approval_patterns missing 769a6e8d1f17353c8ac9f0eda44296b1835a68a96456b1c994afd572010be61b"
 )

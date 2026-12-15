@@ -1,0 +1,140 @@
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -2068,6 +2068,7 @@
+                 "realtime_voice": False,
+                 "session_continuity_header": "X-Hermes-Session-Id",
+                 "session_key_header": "X-Hermes-Session-Key",
++                "run_approval_binding": True,
+                 "cors": bool(self._cors_origins),
+             },
+             "endpoints": {
+@@ -5613,18 +5614,45 @@
+             _coerce_request_bool(body.get("all"), default=False)
+             or _coerce_request_bool(body.get("resolve_all"), default=False)
+         )
++        # approval-binding (local patch): with "approval_id" the answer applies
++        # to that one pending approval of this run, or to nothing (409
++        # approval_stale); it never falls through to the oldest one.
++        approval_id = body.get("approval_id") if isinstance(body, dict) else None
++        if approval_id is not None:
++            if (not isinstance(approval_id, str) or not approval_id
++                    or len(approval_id) > 128 or resolve_all):
++                return web.json_response(
++                    _openai_error(
++                        "approval_id must be a non-empty string and cannot be combined with all",
++                        code="invalid_approval_id",
++                    ),
++                    status=400,
++                )
+         try:
+-            from tools.approval import resolve_gateway_approval
++            from tools.approval import resolve_gateway_approval, resolve_gateway_approval_by_id
+ 
+-            resolved = resolve_gateway_approval(
+-                approval_session_key,
+-                choice,
+-                resolve_all=resolve_all,
+-            )
++            if approval_id is not None:
++                resolved = resolve_gateway_approval_by_id(
++                    approval_session_key, approval_id, choice,
++                )
++            else:
++                resolved = resolve_gateway_approval(
++                    approval_session_key,
++                    choice,
++                    resolve_all=resolve_all,
++                )
+         except Exception as exc:
+             logger.exception("[api_server] approval resolution failed for run %s", run_id)
+             return web.json_response(_openai_error(str(exc)), status=500)
+ 
++        if approval_id is not None and resolved <= 0:
++            return web.json_response(
++                _openai_error(
++                    f"Approval is not pending for run {run_id} (answered, expired or unknown)",
++                    code="approval_stale",
++                ),
++                status=409,
++            )
+         if resolved <= 0:
+             return web.json_response(
+                 _openai_error(
+@@ -5644,6 +5672,7 @@
+                     "timestamp": time.time(),
+                     "choice": choice,
+                     "resolved": resolved,
++                    "approval_id": approval_id,
+                 })
+             except Exception:
+                 pass
+@@ -5653,6 +5682,7 @@
+             "run_id": run_id,
+             "choice": choice,
+             "resolved": resolved,
++            "approval_id": approval_id,
+         })
+ 
+     async def _handle_stop_run(self, request: "web.Request") -> "web.Response":
+--- a/tools/approval.py
++++ b/tools/approval.py
+@@ -15,6 +15,7 @@
+ import logging
+ import os
+ import re
++import secrets
+ import shlex
+ import sys
+ import tempfile
+@@ -2106,6 +2107,39 @@
+     return len(targets)
+ 
+ 
++def resolve_gateway_approval_by_id(session_key: str, approval_id: str, choice: str,
++                                   reason: Optional[str] = None) -> int:
++    """Resolve exactly the pending approval whose ``approval_id`` matches.
++
++    approval-binding (local patch): every queued approval carries an
++    immutable, unguessable ``approval_id`` (minted in
++    _await_gateway_decision and sent in the approval.request event). The
++    lookup and the removal happen under one lock, so an id is consumed at
++    most once: a second answer, an answer after the timeout dropped the
++    entry, or an id from another session/run all find nothing.
++
++    Returns 1 when that approval was resolved, 0 otherwise. It never falls
++    back to the oldest entry.
++    """
++    if not isinstance(approval_id, str) or not approval_id:
++        return 0
++    with _lock:
++        queue = _gateway_queues.get(session_key)
++        if not queue:
++            return 0
++        entry = next((e for e in queue if e.data.get("approval_id") == approval_id), None)
++        if entry is None:
++            return 0
++        queue.remove(entry)
++        if not queue:
++            _gateway_queues.pop(session_key, None)
++        entry.result = choice
++        if reason:
++            entry.reason = reason
++    entry.event.set()
++    return 1
++
++
+ def has_blocking_approval(session_key: str) -> bool:
+     """Check if a session has one or more blocking gateway approvals waiting."""
+     with _lock:
+@@ -3263,6 +3297,11 @@
+     primary_key = approval_data.get("pattern_key", "")
+     all_keys = approval_data.get("pattern_keys", [primary_key])
+ 
++    # approval-binding (local patch): a fresh immutable id per request, always
++    # minted here (never taken from the caller), so the approval.request event
++    # names exactly this entry and resolve_gateway_approval_by_id() can answer
++    # it and nothing else.
++    approval_data["approval_id"] = secrets.token_hex(16)
+     entry = _ApprovalEntry(approval_data)
+     with _lock:
+         _gateway_queues.setdefault(session_key, []).append(entry)
