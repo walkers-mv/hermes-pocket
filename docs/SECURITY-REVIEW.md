@@ -16,6 +16,11 @@ fitted only one deployment. Every medium finding is fixed. The remaining
 low and info items are either fixed or listed under known limitations in
 `bridge/README.md`.
 
+An external source-level review of commit `47dd037` found three high and four medium
+issues that this review missed, mostly in how approvals and shared profiles are
+trusted. They are listed, with their fixes, under
+[External review of 47dd037](#external-review-of-47dd037).
+
 ## Bridge
 
 | ID | Severity | Finding | Status |
@@ -84,6 +89,32 @@ to Hermes checks auth first and doesn't weaken approvals or the sandbox.
 | DR-5 | Low | Steer text and steer count were unbounded below the body cap. | **Fixed.** 8 KiB per steer (413 `steer_too_long`), 32 per run (429 `too_many_steers`). |
 | DR-6 | Info | A malformed price in the model catalogue cache caused a 500 on `/models`. | **Fixed.** Bad prices are skipped. |
 | DR-7 | Info | Hermes's steer marker is a fixed string that tool output could imitate (upstream). | Known limitation. |
+
+## External review of 47dd037
+
+An independent source-level review of `47dd037` (December 2026) checked the bridge,
+the app, the deploy scripts and the Hermes patches against the Hermes 0.19.0 source.
+It found no unauthenticated remote compromise, but disagreed that every medium issue
+was resolved. Each finding was confirmed in the code before it was fixed.
+
+| ID | Severity | Finding | Status |
+| --- | --- | --- | --- |
+| R1 | High | Approval answers weren't bound to a command. The bridge forwarded only the run ID and choice, and Hermes resolved the oldest pending approval of the run, so the command shown and the command authorized could differ when several were pending or the screen was stale. | **Fixed.** A new Hermes patch (`approval-binding`) gives each pending approval an immutable ID in `approval.request`. An answer names that ID, and the bridge and Hermes apply it to that approval or to nothing (409 `approval_stale`). Without the patch the bridge refuses every approval answer (409 `approval_binding_unavailable`, `/health` `approvals.bound: false`). |
+| R2 | High | The run approval route accepted `session` and `always` from any user. Hermes persists `always` into its command allowlist, bypassing the admin-only rules editor. | **Fixed.** The route accepts only `once` and `deny`, for every user including admins (400 `invalid_approval_choice`). Permanent rules come only from the admin rules editor. |
+| R3 | High | Profile isolation trusted `HERMES_MULTIPLEX_PROFILES=1`. With multiplexing off in Hermes, `/p/<profile>/` is silently served from the default profile, so a configuration mismatch exposed the owner's chats to other users. | **Fixed.** A new Hermes patch (`profile-confirm`) stamps `X-Hermes-Profile` on every response, streams and errors included. For non-default profiles the bridge drops any response that doesn't confirm its profile (the body is never returned) and checks the profile before every state-changing call and stream, failing closed with `profile_unconfirmed`. Profiles still share one process and OS user: untrusted users need separate Hermes processes and OS users. |
+| R4 | Medium | Inbox approvals were blind. The notification carried IDs and an expiry but no command, and the Inbox still enabled Approve. | **Fixed.** Pushes stay content-free. The Inbox fetches the pending command from the bridge and enables Approve only after showing it, bound to that approval's ID. Deny always works. |
+| R5 | Medium | Once kanban dispatch was on, any user sharing the profile could opt tasks into dispatch, move them to Ready and answer capability gates, merge approvals included. | **Fixed.** Those decisions are admin-only (403 `admin_required`). Each is bound to a hash of the exact task content the agent is briefed with; a later change by another user voids it, and the dispatcher re-checks the approval and the approver's role when it claims and briefs a task. |
+| R6 | Medium | Temporary chats left content behind: finished run buffers for up to 30 minutes, and rendered cards stored without a session ID, so cleanup couldn't find them. Temporary status was per user while sessions are shared per profile. | **Fixed.** Closing, expiring or deleting a chat removes run buffers, cards, turn and run-log rows, notifications, flags, reactions and uploads at once. Temporary is a session property for every user of the profile. Known limit: artifact files the agent wrote stay in the profile's artifacts directory, and cards stored before the fix are left as they are (their links expire within an hour). |
+| R7 | Medium | The health-check credential was a full device token, possibly the owner's admin identity. | **Fixed.** Read-only monitoring tokens (`hmon_`, tied to no user) may call only `GET /health` and `GET /agent/status`, enforced by an allowlist in the auth dependency; everything else is 403 `monitor_scope`. `hermes-mobile monitor-token` manages them, and `deploy.sh --status` warns when the health-check token is still a device. |
+| R8 | Low | Unpairing ignored whether the bridge actually revoked the token. | **Fixed.** The app shows the outcome. If revocation failed, it keeps and shows the device ID and name (never the token) so it can be revoked by hand. |
+| R9 | Info | The docs said artifact pages have no network access, but the CSP allows same-origin requests (`connect-src 'self'`) for artifact state. | **Fixed (docs).** The docs now say that artifact pages can reach only the bridge's own origin, without device credentials. |
+
+The review also recommended deployment hardening that code can't enforce: run Hermes
+under a dedicated, restricted OS user; keep development-agent credentials apart from
+personal email, calendar and admin credentials; restrict Tailscale access to the
+devices that need it; and set `HERMES_MOBILE_INTERNAL_TOKEN`. The biggest residual
+risk is prompt injection combined with autonomous tool execution, so limit what the
+agent can do if an approval check ever fails.
 
 ## Publication scrub
 
