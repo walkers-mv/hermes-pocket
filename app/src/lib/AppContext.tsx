@@ -4,12 +4,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { ApiError, BridgeClient } from './api';
 import { createAuthFailureHandler } from './authConfirm';
-import { clearCredentials, loadCredentials, saveBridgeUrl, saveCredentials, type Credentials } from './auth';
+import {
+  clearCredentials,
+  loadCredentials,
+  loadUnrevokedDevice,
+  saveBridgeUrl,
+  saveCredentials,
+  saveUnrevokedDevice,
+  type Credentials,
+} from './auth';
 import { cache, sqliteOutboxStore } from './cache';
 import { deriveState, pollDelayMs, type ConnState } from './connectivity';
 import { Outbox } from './outbox';
 import { push } from './push';
 import type { Health } from './protocol';
+import { signOutOutcome, unrevokedNotice, type RevokeOutcome } from './signOutNotice';
 
 type AppCtx = {
   ready: boolean;
@@ -52,7 +61,10 @@ type AppCtx = {
    * (authConfirm.ts): a single 401 never unpairs.
    */
   reportError: (e: unknown) => void;
-  /** Why the app last signed itself out (shown on the pair screen), or null. */
+  /**
+   * Shown on the pair screen: why the app last signed itself out, or (R8) what an
+   * unpair really did (revoked, or not, with the device id/name to revoke by hand). Null otherwise.
+   */
   authNotice: string | null;
   recheck: () => void;
 };
@@ -88,7 +100,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     loadCredentials()
-      .then(setCreds)
+      .then(async (c) => {
+        setCreds(c);
+        // R8: an earlier unpair that could not revoke its token: say so again (id/name only).
+        const u = c ? null : await loadUnrevokedDevice().catch(() => null);
+        if (u) setAuthNotice(unrevokedNotice(u));
+      })
       .finally(() => setReady(true));
   }, []);
 
@@ -146,6 +163,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (c: Credentials) => {
       await saveCredentials(c);
+      await saveUnrevokedDevice(null).catch(() => undefined);
       cache.unseal();
       setAuthNotice(null);
       setPairUrl(null);
@@ -180,8 +198,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await push.unpair().catch(() => undefined);
       // APP-06: revoke the token on the bridge it was paired with (never a new
       // address), after push has used it to drop the endpoint. Best-effort.
-      if (revoke && was) await new BridgeClient(was.baseUrl, was.token).revokeSelf().catch(() => undefined);
+      let outcome: RevokeOutcome | null = null;
+      if (revoke && was) outcome = await new BridgeClient(was.baseUrl, was.token).revokeSelf().catch(() => 'failed' as const);
       await clearCredentials();
+      // R8: say what really happened. If the token may still work, keep the device's
+      // id and name (never the token) so the user can revoke it by hand, even after a restart.
+      if (outcome && was) {
+        const { notice, unrevoked } = signOutOutcome(outcome, was);
+        await saveUnrevokedDevice(unrevoked).catch(() => undefined);
+        setAuthNotice(notice);
+      }
     },
     [outbox, setHealth],
   );

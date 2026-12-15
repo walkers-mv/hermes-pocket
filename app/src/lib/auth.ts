@@ -1,5 +1,6 @@
 /** Device credentials live only in the OS keystore (expo-secure-store). */
 import * as SecureStore from 'expo-secure-store';
+import { parseUnrevoked, type UnrevokedDevice } from './signOutNotice';
 
 const KEY_URL = 'hermes.bridgeUrl';
 const KEY_TOKEN = 'hermes.deviceToken';
@@ -7,6 +8,8 @@ const KEY_USER = 'hermes.user';
 const KEY_DEVICE_ID = 'hermes.deviceId';
 const KEY_DEVICE_NAME = 'hermes.deviceName';
 const KEY_PAIRED_AT = 'hermes.pairedAt';
+/** R8: id/name/host (never the token) of a pairing whose unpair could not revoke it. */
+const KEY_UNREVOKED = 'hermes.unrevokedDevice';
 
 /** Everything tied to one pairing. The bridge URL outlives it on purpose. */
 const PAIRING_KEYS = [KEY_TOKEN, KEY_USER, KEY_DEVICE_ID, KEY_DEVICE_NAME, KEY_PAIRED_AT];
@@ -57,4 +60,13 @@ export async function clearCredentials(): Promise<void> {
 
 export async function lastBridgeUrl(): Promise<string | null> {
   return SecureStore.getItemAsync(KEY_URL);
+}
+
+/** R8: remember (or forget, with null) a pairing the bridge may still accept. Non-secret. */
+export async function saveUnrevokedDevice(d: UnrevokedDevice | null): Promise<void> {
+  await setOrDelete(KEY_UNREVOKED, d ? JSON.stringify(d) : null);
+}
+
+export async function loadUnrevokedDevice(): Promise<UnrevokedDevice | null> {
+  return parseUnrevoked(await SecureStore.getItemAsync(KEY_UNREVOKED));
 }
