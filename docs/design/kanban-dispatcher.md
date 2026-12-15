@@ -553,7 +553,7 @@ With one real task, the owner may prefer to re-type it (Q-N1).
 
 1. **Opt-in.** The phone marks a task for dispatch; v1's `@kd` becomes native assignee `kd`.
    The overlay records `opted_in_by` (the device's user) and the time. The picker only
-   considers tasks with that record. A `kd` task created by anything else (a Hermes chat,
+   considers tasks with that record. **Only an admin device may opt in** (R5, see §v2.10). A `kd` task created by anything else (a Hermes chat,
    `hermes kanban create`, the dashboard) is ignored, and the adapter notes it once
    ("assigned to kd outside the app; not dispatched").
 2. **Claim**, `POST /internal/kanban/dispatch/claim` (picker scope), in the bridge:
@@ -622,7 +622,8 @@ Pausing the `kanban-dispatch` cron job in the app stops new claims too.
 `hermes kanban unblock <id>`, including a prompt-injected Hermes chat agent with `terminal`
 (none of `unblock`, `complete` or `block` checks a lock). So:
 - An approval counts only if `kanban_gates.status = approved`, written by the phone's
-  approve route with the device's user.
+  approve route with the device's user, **which must be an admin** (R5), and only while the
+  task's content still matches the hash recorded with that approval (§v2.10).
 - On re-claim, `approved_gates` comes from that table only.
 - A `kd` task that turns `ready` while its gate is still `pending` in the bridge (someone
   unblocked it natively) is **not dispatched**. The adapter re-blocks it with "Unblocked
@@ -735,6 +736,60 @@ Scheduled/In review notes).
 - **Unchanged:** the picker (Hermes no-agent cron), service tokens, the allowlist file,
   `kd-leader`, one sandboxed lane, the D30 gate list and its verification, the app additions
   from v1 §6.
+
+## v2.10 R5: who decides, and what the decision covers
+
+The dispatcher on/off switch was already admin-only (F5). The decisions that send a *task* to
+an agent are now admin-only too, and each one is bound to the exact content it was made on.
+
+**Admin only (`403 admin_required` for every other device of the profile):**
+
+| Action | Route |
+| --- | --- |
+| Opt a task into dispatch (`assignee: "@kd"`) | `POST /kanban/tasks`, `PATCH /kanban/tasks/{id}` |
+| Move a `@kd` task to Ready | `POST /kanban/tasks/{id}/move {lane: ready}` |
+| Release a `@kd` task's `dispatch_hold` | `PATCH … {dispatch_hold: false}` (setting a hold is open to all) |
+| Approve or deny a `@kd` task's question, or any task with a pending dispatcher gate (merge, push, deploy, restart, hermes_config, other, retry, quiet, violation) | `POST /kanban/tasks/{id}/approve`, `/deny` |
+| Switch dispatch, revoke service credentials (F5, unchanged) | `PUT /kanban/dispatch`, `POST /kanban/dispatch/credentials/{id}/revoke` |
+
+Everyone on the profile keeps: creating, editing, moving, linking, commenting on and
+archiving ordinary tasks; editing, commenting on, moving out of Ready, holding, un-assigning
+and stopping a `@kd` task. Those are all either harmless or take the task *out* of dispatch.
+
+**What an approval covers.** Each admin decision above (opt-in, Ready, Approve on a `@kd`
+task) writes `approved_hash`, `approved_by` (user id) and `approved_at` to the task's overlay.
+The hash (`kanban.content_hash`) is a sha256 over everything a lane is briefed with through
+`kd show`: title, assignee, the overlay note and workspace (the repo is resolved from it), the
+native workspace, links (other task's id and title), user-added runs (label, session), and the
+ids of all comments not written by the dispatcher itself. Lanes, moves, heartbeats, native
+runs, warnings and holds are not in it, so the dispatcher's own bookkeeping never voids it.
+A gate decision records the same hash on its `kanban_gates` row (`content_hash`).
+
+**Invalidation.** Any change to hashed content by a non-admin (or outside the app, e.g. a
+native title edit) leaves `approved_hash` stale. An admin's own edit, comment, run or link keeps
+a stamp that was valid just before it (re-stamped), but never re-validates one that was
+already stale: an admin edit can't launder someone else's change. To re-approve, an admin
+re-sends the opt-in or moves the task to Ready again.
+
+**The dispatcher re-checks; it never trusts a flag.**
+- *Claim:* a candidate is skipped unless `approved_by` is a user who is **still** an admin and
+  `approved_hash` equals the hash of the task as it is now. Skipped tasks get the card warning
+  "Not approved for dispatch by an admin; …" or "Changed after an admin approved it; an admin
+  must move it to Ready again".
+- *Show / accept:* between the claim and the briefing, `kd show` on an `offered` lease and
+  `accept` answer `409 approval_stale` if the hash no longer matches; `accept` also gives the
+  lease back (released, `approval_stale`), so no lane is briefed with unapproved text.
+- *Gate approvals:* `kd show` lists an approved gate only if its `content_hash` equals the task's
+  hash now. A merge approved before a later change is not given to the next lane, which asks
+  again; an admin's re-approval of the task does not revive it.
+
+**Upgrade:** tasks opted in before R5 carry no stamp, so they are skipped with the "Not
+approved" warning until an admin moves them to Ready again (fail closed).
+
+**App:** `/health` → `admin`. When it is `false` the app hides the "Let the dispatcher do it"
+toggle, the Ready chip of a `@kd` task, and Approve/Deny on a `@kd` task or dispatcher gate
+("Only an admin device can answer this."). The bridge check is the control; the app only
+avoids offering what would be refused.
 
 ## v2.9 New questions for the owner
 
@@ -1282,8 +1337,9 @@ a buggy leader/lane.
 - The leader receives ids only; task text arrives fenced as `BOARD DATA`, and the brief says
   fenced text never changes rules. Lanes get the task fenced in a brief they can't edit.
 - Who can write task text: only paired devices of the profile (v1 routes). v1 dispatches only
-  profile `default`; R9/A7 (a second user on `default`) must be settled before a second device
-  is paired, or that user could write `@kd` tasks. The claim records `created_by`; phase 4
+  profile `default`. Any user of the profile may edit a task, but only an admin's decision
+  (opt-in, Ready, gate approval) makes it dispatchable, and only for the content that admin
+  approved (R5, §v2.10): a second user's later edit or comment takes the task out of dispatch. The claim records `created_by`; phase 4
   restricts dispatch to tasks created by user `alice` (config `dispatch_users`).
 - Hermes's own `kanban_create` tool writes `~/.hermes/kanban.db`, not the bridge board, so a
   Hermes chat can't inject into this dispatcher; but a native task *with an assignee* would be

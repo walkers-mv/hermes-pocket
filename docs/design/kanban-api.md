@@ -13,7 +13,10 @@ through t4. Spec: `.hc/design/kanban-spec.md` (the app lane copies it to
 - Errors: `{"error": {"code": "<code>", "message": "<text>"}}`. Codes used here:
   `invalid_request` (400), `invalid_lane` (400), `board_not_found` (404),
   `task_not_found` (404), `link_target_not_found` (404), `session_not_found` (400),
-  `no_pending_question` (409), `upstream_unreachable` (502).
+  `no_pending_question` (409), `upstream_unreachable` (502), and since R5
+  `admin_required` (403: a non-admin device opting a task into dispatch with `@kd`, moving a
+  `@kd` task to Ready, releasing its dispatch hold, or approving/denying a `@kd` task or a
+  dispatcher gate; see kanban-dispatcher.md §v2.10).
 - Timestamps are Unix epoch **seconds** (float), as elsewhere in the bridge. The API
   never returns an "age"; the app derives it from a timestamp (suggested: card age =
   `now - moved_at`).
