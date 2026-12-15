@@ -13,15 +13,16 @@
 # non-default-profile response that does not confirm the requested profile.
 # No new route, no capabilities change (the header itself is the capability).
 #
-# STACKS SIXTH (LAST) on the other local patches. Order after `hermes update`:
+# STACKS SIXTH on the other local patches. Order after `hermes update`:
 #   1. apply-hermes-cancel-on-disconnect.sh
 #   2. apply-hermes-session-rewind-compress.sh   (S1)
 #   3. apply-hermes-run-toolsets.sh              (S4)
 #   4. apply-hermes-approval-rules.sh            (S5)
 #   5. apply-hermes-steer.sh                     (steer)
 #   6. apply-hermes-profile-confirm.sh           (this one)
+#   7. apply-hermes-approval-binding.sh          (R1, stacks on this one)
 # This script refuses to apply unless 1-5 report "applied". Revert in the
-# reverse order (this one first).
+# reverse order (approval-binding first, then this one).
 #
 # Idempotent: applying twice is a no-op. It does NOT restart anything; the
 # running gateway keeps the old code until a human restarts it.
