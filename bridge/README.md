@@ -339,18 +339,30 @@ directory artifact only allowlisted file types are served (html, css, js, json,
 svg, png, jpg, gif, webp, woff/woff2, txt, csv); dotfiles, `..`, and symlinks
 that leave the artifact are 404.
 
-**Lockdown (A3).** Every artifact response carries:
+**Lockdown (A3).** Every artifact page and file under `/a/{token}/` carries:
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline';
   style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:;
-  media-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none';
+  media-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; worker-src 'none';
   object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'
 X-Content-Type-Options: nosniff    Referrer-Policy: no-referrer
 Cross-Origin-Resource-Policy: same-origin    Cache-Control: private, no-store
 ```
 
-Pages can run their own inline or bundled code but can't fetch, load anything
+Cards (`/c/{token}/`), the kit files and the state route's own JSON answers use the
+same policy with `connect-src 'none'` instead; uploads (`/u/`) get
+`default-src 'none'; sandbox`.
+
+Pages can run their own inline or bundled code and load sub-resources from the
+bridge's own origin only. They **can** make network requests (`fetch`, XHR,
+WebSocket, EventSource) to that same origin (`connect-src 'self'`): that is how
+the kit saves and reads artifact state at `/a/{token}/state`. Those requests carry
+no device token (the WebView adds no `Authorization` header), so every
+device-authenticated route answers them 401; what they can reach is what a URL alone
+authorizes: the page's own signed `/a/{token}/` paths (its files and state), any other
+signed `/a/`, `/c/` or `/u/` URL the page was given, the unauthenticated `/kit/` files
+and `POST /pair` (rate limited). They can't reach any other origin, load anything
 from outside, post forms, or frame. CSP can't stop top-level navigation
 (`location = ...`, link taps): the app's WebView must block every navigation
 off `/a/{token}/` and expose no JS bridge (no `onMessage`, no injected JS).
@@ -388,7 +400,8 @@ markup changes, so old artifacts keep rendering.
 
 Checked in headless Chromium at 390×844 (light and dark): the template renders
 as an artifact through a signed URL; under the CSP the kit loads, while a CDN
-script, `fetch` to an outside origin, and a remote image are all blocked.
+script, `fetch` to an outside origin, and a remote image are all blocked (a
+same-origin `fetch` is allowed, see Lockdown).
 
 **Logging.** Artifact names can describe their content, so logs carry a
 10-char hash (`artifact=3f2a…`), and the access log prints `/artifacts/<id>`
