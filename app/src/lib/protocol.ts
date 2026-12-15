@@ -75,7 +75,7 @@ export type ChatEvent =
   /** No seq of its own (it shares a position with the event that produced it); dedupe by card.id. */
   | { kind: 'card'; runId: string | null; seq: null; messageId: string | null; card: Card }
   /** Someone (this phone or another client) answered the run's oldest pending approval. */
-  | { kind: 'approval.responded'; runId: string | null; seq: number | null; choice: string | null }
+  | { kind: 'approval.responded'; runId: string | null; seq: number | null; choice: string | null; approvalId: string | null }
   /** SEND (P1-B): the bridge confirmed a Stop (`bridge.cancelled`); the turn ended cancelled. */
   | { kind: 'cancelled'; runId: string | null; seq: null }
   /**
@@ -599,7 +599,7 @@ export function parseStreamEvent(eventName: string, dataText: string): ChatEvent
       return card ? { kind: 'card', runId, seq: null, messageId, card } : null;
     }
     case 'approval.responded':
-      return { kind: 'approval.responded', runId, seq, choice: str(body.choice) };
+      return { kind: 'approval.responded', runId, seq, choice: str(body.choice), approvalId: str(body.approval_id) };
     case 'bridge.cancelled':
       return { kind: 'cancelled', runId, seq: null };
     case 'done':

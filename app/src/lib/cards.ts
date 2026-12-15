@@ -23,12 +23,16 @@ export type CardAction =
    * Answer a pending approval (bridge-authored approval cards only). The phone
    * only ever sends 'once' or 'deny': 'session' and 'always' buttons are dropped
    * at parse time, so they can't be tapped even if the bridge offers them.
+   * R1: `approvalId` names the one approval the button answers (Hermes's id); a
+   * button without one is dropped, so an answer can never reach another command.
    */
-  | { type: 'approve'; runId: string; choice: 'once' | 'deny' };
+  | { type: 'approve'; runId: string; approvalId: string; choice: 'once' | 'deny' };
 
 /** What an approval card is about (`kind: approval`, `author: bridge`). */
 export type CardApproval = {
   runId: string;
+  /** R1: the approval this card answers; sent with every answer. */
+  approvalId: string;
   /** Epoch seconds when Hermes gives up and denies; null when the bridge doesn't say. */
   expiresAt: number | null;
 };
@@ -56,6 +60,8 @@ const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
+/** Same rule as the bridge's approval_binding.APPROVAL_ID_RE. */
+export const APPROVAL_ID = /^[A-Za-z0-9_-]{16,128}$/;
 
 function parseAction(raw: unknown, bridgeApproval: boolean): CardAction | null {
   const a = obj(raw);
@@ -63,8 +69,9 @@ function parseAction(raw: unknown, bridgeApproval: boolean): CardAction | null {
     case 'approve': {
       // Only the bridge can author an approval card; agent cards never carry `approve`.
       const runId = str(a.approval);
-      if (!bridgeApproval || !runId || !RUN_ID.test(runId)) return null;
-      return a.choice === 'once' || a.choice === 'deny' ? { type: 'approve', runId, choice: a.choice } : null;
+      const approvalId = str(a.approval_id);
+      if (!bridgeApproval || !runId || !RUN_ID.test(runId) || !approvalId || !APPROVAL_ID.test(approvalId)) return null;
+      return a.choice === 'once' || a.choice === 'deny' ? { type: 'approve', runId, approvalId, choice: a.choice } : null;
     }
     case 'open_artifact': {
       const artifact = str(a.artifact);
@@ -103,9 +110,14 @@ export function parseCard(raw: unknown): Card | null {
   let approval: CardApproval | null = null;
   if (bridgeApproval) {
     const first = buttons.find((b) => b.action.type === 'approve');
-    const runId = first && first.action.type === 'approve' ? first.action.runId : null;
+    const act = first && first.action.type === 'approve' ? first.action : null;
     const exp = c.expires_at ?? obj(c.approval).expires_at;
-    if (runId) approval = { runId, expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null };
+    if (act) {
+      // Every button of the card must answer the same approval; otherwise none do.
+      const same = buttons.every((b) => b.action.type !== 'approve' || (b.action.runId === act.runId && b.action.approvalId === act.approvalId));
+      if (same) approval = { runId: act.runId, approvalId: act.approvalId, expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null };
+      else buttons.splice(0, buttons.length, ...buttons.filter((b) => b.action.type !== 'approve'));
+    }
   }
   return {
     id,

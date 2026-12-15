@@ -19,13 +19,14 @@ export function useApprovals(client: InboxClient | null, onFresh: (item: InboxIt
 
   const answer = useCallback(
     async (item: InboxItem, choice: ApprovalChoice) => {
-      if (!client || !item.sessionId || !item.runId) return;
+      // R1: every answer is bound to the notification's approval_id.
+      if (!client || !item.sessionId || !item.runId || !item.approvalId) return;
       // Expired, resolved or already in flight: nothing to send.
       if (!canAnswer(approvalView(item, locals[item.eventId] ?? { phase: 'idle' }, Date.now() / 1000))) return;
       set(item.eventId, { phase: 'sending', choice });
       let err: unknown = null;
       try {
-        await client.answerApproval(item.sessionId, item.runId, choice);
+        await client.answerApproval(item.sessionId, item.runId, item.approvalId, choice);
       } catch (e) {
         err = e;
       }

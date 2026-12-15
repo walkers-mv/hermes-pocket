@@ -20,6 +20,8 @@ export type ApprovalContext = {
   locals: Record<string, ApprovalLocal>;
   /** approval.responded choices per run (ChatState.approvalAnswers). */
   answers: Record<string, (string | null)[]> | undefined;
+  /** R1: approval.responded choices by approval_id (ChatState.approvalAnswersById). */
+  answersById?: Record<string, string | null>;
   /** The chat's current (or last) run, and whether its stream is live. */
   runId: string | null;
   busy: boolean;
@@ -39,7 +41,7 @@ function approvalProps(card: Card, item: ChatItem, ctx: ApprovalContext | undefi
   const streamLost = item.status === 'error' && item.retryable === true;
   return {
     local: ctx.locals[card.id] ?? { phase: 'idle' },
-    answer: answerFor(card, ctx.allCards, ctx.answers),
+    answer: answerFor(card, ctx.allCards, ctx.answers, ctx.answersById),
     runLive: sameRun && (ctx.busy || streamLost),
     onAnswer: (choice) => ctx.onAnswer(card, choice),
   };

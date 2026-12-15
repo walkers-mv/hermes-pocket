@@ -33,8 +33,8 @@ const card = parseCard({
   kind: 'approval',
   author: 'bridge',
   actions: [
-    { id: 'once', label: 'Allow once', action: { type: 'approve', approval: 'run_abc', choice: 'once' } },
-    { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_abc', choice: 'deny' } },
+    { id: 'once', label: 'Allow once', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'once' } },
+    { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'deny' } },
   ],
   text: 'Approval needed: Delete a folder — rm -rf x. Answer it in an app that supports approvals; unanswered means denied.',
 })!;

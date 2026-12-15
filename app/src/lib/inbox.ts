@@ -19,6 +19,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { ApiError } from './api';
 import { bodyBeforeDeadline } from './bodyDeadline';
+import { APPROVAL_ID } from './cards';
 import { PUSH_KINDS, type PushKind } from './push';
 
 export type InboxKind = PushKind;
@@ -196,6 +197,49 @@ export function approvalOutcome(choice: ApprovalChoice, e: unknown): ApprovalLoc
   return { phase: 'error', message: 'Couldn’t send the answer. Try again.' };
 }
 
+/**
+ * R4: one approval a run is waiting on, from the bridge's own state
+ * (GET /sessions/{id}/runs/{run_id}/approval). The push and the stored notification
+ * are content-free; this is where the Inbox gets the command it must show before
+ * Approve is enabled.
+ */
+export type PendingApproval = {
+  approvalId: string;
+  command: string;
+  description: string;
+  /** Epoch seconds. */
+  expiresAt: number | null;
+};
+
+export function parsePendingApprovals(raw: unknown): PendingApproval[] {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  if (!Array.isArray(o.data)) throw new ApiError('Bridge returned an unexpected approval list', null, 'bad_response');
+  const out: PendingApproval[] = [];
+  for (const r of o.data) {
+    if (!r || typeof r !== 'object') continue;
+    const x = r as Record<string, unknown>;
+    if (typeof x.approval_id !== 'string' || !APPROVAL_ID.test(x.approval_id)) continue;
+    out.push({
+      approvalId: x.approval_id,
+      command: typeof x.command === 'string' ? x.command : '',
+      description: typeof x.description === 'string' ? x.description : '',
+      expiresAt: num(x.expires_at),
+    });
+  }
+  return out;
+}
+
+/**
+ * The pending approval this notification is about, or null. Bound by id: another
+ * approval of the same run never stands in for it, and one with nothing to show
+ * (no command and no description) doesn't count.
+ */
+export function pendingFor(item: Pick<InboxItem, 'approvalId'>, pending: readonly PendingApproval[]): PendingApproval | null {
+  if (!item.approvalId) return null;
+  const p = pending.find((x) => x.approvalId === item.approvalId);
+  return p && (p.command.trim() || p.description.trim()) ? p : null;
+}
+
 export function formatCountdown(secondsLeft: number): string {
   const m = Math.floor(secondsLeft / 60);
   const s = secondsLeft % 60;
@@ -315,13 +359,24 @@ export class InboxClient {
     await this.request(`/notifications/${encodeURIComponent(eventId)}/dismiss`, 'POST', {});
   }
 
-  /** POST /sessions/{id}/runs/{run_id}/approval. Only 'once' or 'deny' ever leave the phone. */
-  async answerApproval(sessionId: string, runId: string, choice: ApprovalChoice): Promise<void> {
+  /** R4: GET /sessions/{id}/runs/{run_id}/approval: what the run is waiting on. */
+  async pendingApprovals(sessionId: string, runId: string): Promise<PendingApproval[]> {
+    return parsePendingApprovals(
+      await this.request(`/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}/approval`),
+    );
+  }
+
+  /**
+   * POST /sessions/{id}/runs/{run_id}/approval. Only 'once' or 'deny' ever leave the
+   * phone (R2), always bound to one approval_id (R1).
+   */
+  async answerApproval(sessionId: string, runId: string, approvalId: string, choice: ApprovalChoice): Promise<void> {
     if (!APPROVAL_CHOICES.includes(choice)) throw new Error('unsupported approval choice');
+    if (!APPROVAL_ID.test(approvalId)) throw new Error('approval id required');
     await this.request(
       `/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}/approval`,
       'POST',
-      { choice },
+      { choice, approval_id: approvalId },
     );
   }
 }
