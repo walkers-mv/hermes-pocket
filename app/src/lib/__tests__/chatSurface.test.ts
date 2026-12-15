@@ -24,6 +24,15 @@ import { formatDuration, toolDurationMs } from '../tools';
 
 // ------------------------------------------------------------ approval cards
 
+const AP1 = '0123456789abcdef0123456789abcdef';
+const AP2 = 'fedcba9876543210fedcba9876543210';
+const act = (choice: string, approvalId: string | null = AP1) => ({
+  type: 'approve',
+  approval: 'run_abc',
+  ...(approvalId ? { approval_id: approvalId } : {}),
+  choice,
+});
+
 /** What the bridge sends for an approval.request (cards/model.py approval_card → deliver). */
 const approvalWire = (over: Record<string, unknown> = {}) => ({
   v: 1,
@@ -34,10 +43,10 @@ const approvalWire = (over: Record<string, unknown> = {}) => ({
   title: 'Approval needed',
   body: [{ type: 'text', text: 'Delete a folder', style: 'body' }],
   actions: [
-    { id: 'once', label: 'Allow once', style: 'primary', action: { type: 'approve', approval: 'run_abc', choice: 'once' } },
-    { id: 'session', label: 'Allow for this chat', style: 'secondary', action: { type: 'approve', approval: 'run_abc', choice: 'session' } },
-    { id: 'always', label: 'Always', style: 'secondary', action: { type: 'approve', approval: 'run_abc', choice: 'always' } },
-    { id: 'deny', label: 'Deny', style: 'danger', action: { type: 'approve', approval: 'run_abc', choice: 'deny' } },
+    { id: 'once', label: 'Allow once', style: 'primary', action: act('once') },
+    { id: 'session', label: 'Allow for this chat', style: 'secondary', action: act('session') },
+    { id: 'always', label: 'Always', style: 'secondary', action: act('always') },
+    { id: 'deny', label: 'Deny', style: 'danger', action: act('deny') },
   ],
   text: 'Approval needed: Delete a folder — rm -rf x. Answer it in an app that supports approvals; unanswered means denied.',
   render: { url: '/c/tok/', expires_at: 1, height: 180 },
@@ -51,7 +60,7 @@ describe('approval cards', () => {
 
   it('a bridge approval card keeps only once and deny: never session or always', () => {
     const c = parseCard(approvalWire())!;
-    expect(c.approval).toEqual({ runId: 'run_abc', expiresAt: null });
+    expect(c.approval).toEqual({ runId: 'run_abc', approvalId: AP1, expiresAt: null });
     expect(c.buttons.map((b) => b.id)).toEqual(['once', 'deny']);
     expect(approvalButtons(c)).toEqual([
       { id: 'once', label: 'Approve once', choice: 'once' },
@@ -118,27 +127,56 @@ describe('approval cards', () => {
     expect(v).toMatchObject({ status: 'pending', error: expect.stringMatching(/reach/) });
   });
 
-  it('matches answers to the run’s approval cards in order', () => {
-    const second = parseCard(approvalWire({ id: 'c_ap_second0000000' }))!;
-    const all: Card[] = [card, second];
-    expect(answerFor(card, all, { run_abc: ['once'] })).toBe('once');
-    expect(answerFor(second, all, { run_abc: ['once'] })).toBeUndefined();
-    expect(answerFor(second, all, { run_abc: ['once', 'deny'] })).toBe('deny');
+  it('R1: an approve button without an approval_id is dropped (nothing can be answered blind)', () => {
+    const unbound = parseCard(approvalWire({ actions: [{ id: 'once', label: 'Allow once', action: act('once', null) }] }))!;
+    expect(unbound.approval).toBeNull();
+    expect(unbound.buttons).toEqual([]);
+    const bad = parseCard(approvalWire({ actions: [{ id: 'once', label: 'x', action: act('once', 'short') }] }))!;
+    expect(bad.approval).toBeNull();
+    // Buttons for two different approvals on one card: none of them is trusted.
+    const mixed = parseCard(
+      approvalWire({
+        actions: [
+          { id: 'once', label: 'Allow once', action: act('once', AP1) },
+          { id: 'deny', label: 'Deny', action: act('deny', AP2) },
+        ],
+      }),
+    )!;
+    expect(mixed.approval).toBeNull();
+    expect(approvalButtons(mixed)).toEqual([]);
   });
 
-  it('posts only once or deny to POST /sessions/{id}/runs/{run_id}/approval', async () => {
+  it('R1: matches approval.responded to cards by approval_id, never by order', () => {
+    const second = parseCard(
+      approvalWire({ id: 'c_ap_second0000000', actions: [{ id: 'once', label: 'Allow once', action: act('once', AP2) }] }),
+    )!;
+    const all: Card[] = [card, second];
+    // The NEWER approval was answered first: only its card is resolved.
+    expect(answerFor(card, all, { run_abc: ['once'] }, { [AP2]: 'once' })).toBeUndefined();
+    expect(answerFor(second, all, { run_abc: ['once'] }, { [AP2]: 'once' })).toBe('once');
+    // An answer without an id (another client, oldest-first) marks no bound card.
+    expect(answerFor(card, all, { run_abc: ['once'] }, {})).toBeUndefined();
+  });
+
+  it('posts only once or deny, with the tapped card’s approval_id', async () => {
     const request = jest.fn(async () => ({}));
-    await postApproval({ request }, 's 1', 'run_abc', 'once');
-    expect(request).toHaveBeenCalledWith('/sessions/s%201/runs/run_abc/approval', { method: 'POST', body: { choice: 'once' } });
-    await expect(postApproval({ request }, 's1', 'r', 'always' as never)).rejects.toThrow(/unsupported/);
+    await postApproval({ request }, 's 1', 'run_abc', AP2, 'once');
+    expect(request).toHaveBeenCalledWith('/sessions/s%201/runs/run_abc/approval', {
+      method: 'POST',
+      body: { choice: 'once', approval_id: AP2 },
+    });
+    await expect(postApproval({ request }, 's1', 'r', AP1, 'always' as never)).rejects.toThrow(/unsupported/);
+    await expect(postApproval({ request }, 's1', 'r', AP1, 'session' as never)).rejects.toThrow(/unsupported/);
+    await expect(postApproval({ request }, 's1', 'r', '', 'once')).rejects.toThrow(/approval id/);
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('the reducer records approval.responded per run', () => {
-    const ev = parseStreamEvent('approval.responded', JSON.stringify({ run_id: 'run_abc', seq: 7, choice: 'once' }))!;
-    expect(ev).toEqual({ kind: 'approval.responded', runId: 'run_abc', seq: 7, choice: 'once' });
+  it('the reducer records approval.responded per run and by approval_id', () => {
+    const ev = parseStreamEvent('approval.responded', JSON.stringify({ run_id: 'run_abc', seq: 7, choice: 'once', approval_id: AP1 }))!;
+    expect(ev).toEqual({ kind: 'approval.responded', runId: 'run_abc', seq: 7, choice: 'once', approvalId: AP1 });
     const s = chatReducer({ ...initialChat, busy: true, runId: 'run_abc' }, { type: 'event', event: ev });
     expect(s.approvalAnswers).toEqual({ run_abc: ['once'] });
+    expect(s.approvalAnswersById).toEqual({ [AP1]: 'once' });
     expect(s.lastSeq).toBe(7);
   });
 });

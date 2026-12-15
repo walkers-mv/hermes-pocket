@@ -12,6 +12,8 @@ import {
   InboxClient,
   parseInboxItem,
   parseInboxList,
+  parsePendingApprovals,
+  pendingFor,
   targetFor,
   unreadCounts,
   type ApprovalLocal,
@@ -212,12 +214,33 @@ describe('InboxClient', () => {
     expect(calls.every((c) => c.auth === 'Bearer tok')).toBe(true);
   });
 
-  it('approval posts once/deny to the run route; 409 surfaces as ApiError with the code; never "always"', async () => {
-    await expect(client.answerApproval('s1', 'run_1', 'once')).rejects.toMatchObject({ status: 409, serverCode: 'approval_not_active' });
+  it('approval posts once/deny with its approval_id; 409 surfaces as ApiError with the code; never "always"', async () => {
+    const AP = '0123456789abcdef0123456789abcdef';
+    await expect(client.answerApproval('s1', 'run_1', AP, 'once')).rejects.toMatchObject({ status: 409, serverCode: 'approval_not_active' });
     expect(calls[0].url).toBe('https://box/sessions/s1/runs/run_1/approval');
-    expect(JSON.parse(calls[0].body!)).toEqual({ choice: 'once' });
-    await expect(client.answerApproval('s1', 'run_1', 'always' as never)).rejects.toThrow('unsupported');
-    await expect(client.answerApproval('s1', 'run_1', 'session' as never)).rejects.toThrow('unsupported');
+    expect(JSON.parse(calls[0].body!)).toEqual({ choice: 'once', approval_id: AP });
+    await expect(client.answerApproval('s1', 'run_1', AP, 'always' as never)).rejects.toThrow('unsupported');
+    await expect(client.answerApproval('s1', 'run_1', AP, 'session' as never)).rejects.toThrow('unsupported');
+    await expect(client.answerApproval('s1', 'run_1', 'run_1:1', 'once')).rejects.toThrow('approval id');
     expect(calls).toHaveLength(1);
+  });
+
+  it('R4: pendingApprovals parses the bridge list; pendingFor binds by id', async () => {
+    const AP = '0123456789abcdef0123456789abcdef';
+    const OTHER = 'fedcba9876543210fedcba9876543210';
+    const list = parsePendingApprovals({
+      object: 'list',
+      data: [
+        { approval_id: OTHER, command: 'git push --force', description: '', expires_at: 1060 },
+        { approval_id: AP, command: 'rm -rf build', description: 'recursive delete', expires_at: 1060 },
+        { approval_id: 'bad', command: 'x' },
+      ],
+    });
+    expect(list.map((a) => a.approvalId)).toEqual([OTHER, AP]);
+    expect(pendingFor({ approvalId: AP }, list)).toMatchObject({ command: 'rm -rf build', description: 'recursive delete' });
+    expect(pendingFor({ approvalId: 'run_1:1' }, list)).toBeNull(); // never another approval of the run
+    expect(pendingFor({ approvalId: null }, list)).toBeNull();
+    expect(pendingFor({ approvalId: AP }, [{ approvalId: AP, command: ' ', description: '', expiresAt: null }])).toBeNull();
+    expect(() => parsePendingApprovals({})).toThrow();
   });
 });

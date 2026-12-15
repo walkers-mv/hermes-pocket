@@ -384,13 +384,14 @@ export default function ChatScreen() {
   const answerApproval = useCallback(
     async (card: Card, choice: 'once' | 'deny') => {
       const runId = card.approval?.runId;
-      if (!client || !runId) return;
+      const approvalId = card.approval?.approvalId;
+      if (!client || !runId || !approvalId) return;
       const cur = approvalLocals[card.id];
       if (cur && (cur.phase === 'sending' || cur.phase === 'answered')) return;
       setApprovalLocals((m) => ({ ...m, [card.id]: { phase: 'sending', choice } }));
       let err: unknown = null;
       try {
-        await postApproval(client, id, runId, choice);
+        await postApproval(client, id, runId, approvalId, choice);
       } catch (e) {
         err = e;
         reportError(e);
@@ -404,12 +405,13 @@ export default function ChatScreen() {
     () => ({
       locals: approvalLocals,
       answers: state.approvalAnswers,
+      answersById: state.approvalAnswersById,
       runId: state.runId,
       busy: state.busy,
       allCards,
       onAnswer: (card, choice) => void answerApproval(card, choice),
     }),
-    [approvalLocals, state.approvalAnswers, state.busy, state.runId, allCards, answerApproval],
+    [approvalLocals, state.approvalAnswers, state.approvalAnswersById, state.busy, state.runId, allCards, answerApproval],
   );
 
   // Card buttons: a closed set of data-only actions (no code from the card runs).

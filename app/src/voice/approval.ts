@@ -17,7 +17,7 @@ export function approvalPropsFor(card: Card, item: ChatItem, ctx: ApprovalContex
   const streamLost = item.status === 'error' && item.retryable === true;
   return {
     local: ctx.locals[card.id] ?? { phase: 'idle' },
-    answer: answerFor(card, ctx.allCards, ctx.answers),
+    answer: answerFor(card, ctx.allCards, ctx.answers, ctx.answersById),
     runLive: sameRun && (ctx.busy || streamLost),
     onAnswer: (choice) => ctx.onAnswer(card, choice),
   };

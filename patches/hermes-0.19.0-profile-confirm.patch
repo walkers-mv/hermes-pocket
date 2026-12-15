@@ -1,0 +1,51 @@
+--- a/gateway/platforms/api_server.py
++++ b/gateway/platforms/api_server.py
+@@ -63,6 +63,11 @@
+ # (no prefix / multiplexing off → handle as the default profile).
+ _PROFILE_REJECTED = object()
+ 
++# profile-confirm: response header naming the profile a request was served as,
++# and the request key the profile middleware records it under.
++PROFILE_CONFIRM_HEADER = "X-Hermes-Profile"
++_SERVED_PROFILE_KEY = "hermes_served_profile"
++
+ # Profile selected by the /p/<profile>/ URL prefix for the current request.
+ # Set by the profile-prefix middleware; read by handlers / _run_agent.
+ _api_request_profile: ContextVar[Optional[str]] = ContextVar(
+@@ -1465,6 +1470,11 @@
+                     status=404,
+                 )
+             token = _api_request_profile.set(profile)
++            # profile-confirm: the profile this request is ACTUALLY served as
++            # (None = the default profile: no prefix, or multiplexing off and
++            # the prefix ignored). Stamped on the response by
++            # _profile_confirm_on_prepare so a client can refuse a mismatch.
++            request[_SERVED_PROFILE_KEY] = profile or "default"
+             try:
+                 with self._profile_scope(profile):
+                     return await handler(request)
+@@ -1473,6 +1483,16 @@
+ 
+         return profile_prefix_middleware
+ 
++    @staticmethod
++    async def _profile_confirm_on_prepare(request: "web.Request", response) -> None:
++        """profile-confirm: on_response_prepare hook (runs before headers go out,
++        so it covers SSE/StreamResponse and error responses too). Sets
++        X-Hermes-Profile to the profile the request was served as. Absent when
++        the profile middleware did not run or rejected the prefix (404)."""
++        served = request.get(_SERVED_PROFILE_KEY)
++        if isinstance(served, str) and served:
++            response.headers[PROFILE_CONFIRM_HEADER] = served
++
+     def _http_route_table(self) -> List[tuple]:
+         """Return (method, path, handler) rows registered by ``connect()``.
+ 
+@@ -5841,6 +5861,7 @@
+             ]
+             self._app = web.Application(middlewares=mws, client_max_size=MAX_REQUEST_BYTES)
+             assert self._app is not None
++            self._app.on_response_prepare.append(self._profile_confirm_on_prepare)
+             # Native routes + multiplex /p/<profile>/… mirrors. Same handlers;
+             # the profile-prefix middleware validates the prefix and scopes
+             # config/credentials to that profile when multiplexing is on.

@@ -66,6 +66,10 @@ const nowSec = () => Date.now() / 1000;
 type Row = Record<string, unknown>;
 let rows: Row[];
 let approvalStatus: number;
+/** R4: what GET …/runs/run_1/approval returns (status, body). */
+let pending: { status: number; body: unknown };
+const AP = '0123456789abcdef0123456789abcdef';
+const OTHER = 'fedcba9876543210fedcba9876543210';
 const seen: string[] = [];
 
 function row(n: number, kind: string, title: string, data: Row = {}, over: Row = {}): Row {
@@ -77,9 +81,14 @@ beforeEach(() => {
   mockReplace.mockClear();
   seen.length = 0;
   approvalStatus = 200;
+  pending = {
+    status: 200,
+    body: { object: 'list', run_id: 'run_1', bound: true, data: [{ approval_id: AP, command: 'rm -rf build', description: 'recursive delete', expires_at: nowSec() + 45 }] },
+  };
   mockApp = { creds: { baseUrl: 'https://box', token: 'tok' }, conn: 'ok', reportError: jest.fn() };
   rows = [
-    row(1, 'approval', 'Run a command?', { session_id: 's1', run_id: 'run_1', approval_id: 'a1', expires_at: nowSec() + 45, command: 'rm -rf build' }, { state: 'pending' }),
+    // `command` in data is a decoy: the bridge never sends it, and the card must not trust it (R4).
+    row(1, 'approval', 'Run a command?', { session_id: 's1', run_id: 'run_1', approval_id: AP, expires_at: nowSec() + 45, command: 'decoy from data' }, { state: 'pending' }),
     row(2, 'job_failed', 'Backup failed', { job_id: 'job9' }),
     row(3, 'alert', 'Disk 91%', { job_id: 'job3', session_id: 'cron_job3_1' }, { read_at: 5 }),
     row(4, 'brief', 'Morning brief', { job_id: 'job4', session_id: 'cron_job4_1' }),
@@ -97,6 +106,7 @@ beforeEach(() => {
       if (m[2] === 'dismiss') r.dismissed_at = 1;
       return json(r);
     }
+    if (path.endsWith('/approval') && init.method === 'GET') return json(pending.body, pending.status);
     if (path.endsWith('/approval')) {
       if (approvalStatus !== 200) {
         rows[0] = { ...rows[0], state: 'resolved' };
@@ -175,10 +185,36 @@ describe('Inbox list', () => {
     expect(screen.queryByText(/always/i)).toBeNull();
     expect(screen.queryByText(/session/i)).toBeNull();
 
+    expect(screen.getByText('recursive delete')).toBeTruthy();
+    expect(screen.queryByText('decoy from data')).toBeNull();
+    expect(seen).toContain('GET /sessions/s1/runs/run_1/approval');
+
     await fireEvent.press(screen.getByLabelText('Approve once'));
     await waitFor(() => expect(screen.getByText('Approved once')).toBeTruthy());
-    expect(seen).toContain('POST /sessions/s1/runs/run_1/approval {"choice":"once"}');
+    expect(seen).toContain(`POST /sessions/s1/runs/run_1/approval {"choice":"once","approval_id":"${AP}"}`);
     expect(screen.queryByLabelText('Approve once')).toBeNull();
+  });
+
+  it('R4: Approve stays off until the command is shown; can’t fetch it → only Deny', async () => {
+    pending = { status: 404, body: { error: { code: 'run_not_available', message: 'no such run' } } };
+    await render(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText(/Can’t show the command/)).toBeTruthy());
+    expect(screen.queryByTestId('approval-command')).toBeNull();
+    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByLabelText('Deny').props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(screen.getByLabelText('Approve once'));
+    expect(seen.some((s) => s.startsWith('POST /sessions'))).toBe(false);
+    await fireEvent.press(screen.getByLabelText('Deny'));
+    await waitFor(() => expect(screen.getByText('Denied')).toBeTruthy());
+    expect(seen).toContain(`POST /sessions/s1/runs/run_1/approval {"choice":"deny","approval_id":"${AP}"}`);
+  });
+
+  it('R4: another approval of the same run never stands in for this one', async () => {
+    pending = { status: 200, body: { object: 'list', data: [{ approval_id: OTHER, command: 'git push --force', description: '', expires_at: nowSec() + 45 }] } };
+    await render(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText(/Can’t show the command/)).toBeTruthy());
+    expect(screen.queryByText('git push --force')).toBeNull();
+    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(true);
   });
 
   it('approval: a 409 (answered elsewhere) refetches and shows the bridge state', async () => {
@@ -284,7 +320,7 @@ describe('Inbox item page (hermes://inbox/{id})', () => {
     await waitFor(() => expect(screen.getByLabelText('Deny')).toBeTruthy());
     await fireEvent.press(screen.getByLabelText('Deny'));
     await waitFor(() => expect(screen.getByText('Denied')).toBeTruthy());
-    expect(seen).toContain('POST /sessions/s1/runs/run_1/approval {"choice":"deny"}');
+    expect(seen).toContain(`POST /sessions/s1/runs/run_1/approval {"choice":"deny","approval_id":"${AP}"}`);
   });
 
   it('a dismissed/unknown id says it is gone', async () => {

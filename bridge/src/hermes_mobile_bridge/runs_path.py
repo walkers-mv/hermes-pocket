@@ -32,7 +32,9 @@ from .sse import SSEEvent
 
 # Fields of approval.request worth showing. `command`/`description` are already
 # redacted by Hermes (_redact_approval_command / redact_sensitive_text).
-APPROVAL_FIELDS = ("command", "description", "pattern_key", "pattern_keys", "choices",
+# `approval_id` (R1, Hermes patch approval-binding) names the one pending approval
+# an answer may resolve.
+APPROVAL_FIELDS = ("approval_id", "command", "description", "pattern_key", "pattern_keys", "choices",
                    "smart_denied", "allow_permanent")
 
 
@@ -106,7 +108,10 @@ class RunsTranslator:
             body = {k: up[k] for k in APPROVAL_FIELDS if k in up}
             return [self._ev("approval.request", {"message_id": mid, "approval_index": self.approvals, **body}, ts)]
         if name == "approval.responded":
-            return [self._ev("approval.responded", {"message_id": mid, "choice": up.get("choice")}, ts)]
+            body = {"message_id": mid, "choice": up.get("choice")}
+            if isinstance(up.get("approval_id"), str):
+                body["approval_id"] = up["approval_id"]  # R1: which approval was answered
+            return [self._ev("approval.responded", body, ts)]
         if name == "run.completed":
             out = up.get("output")
             return self._done(out if isinstance(out, str) else "", up.get("usage"), ts)

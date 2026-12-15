@@ -115,7 +115,7 @@ the route tables (main and internal), the overlap order, the app shapes and the 
 | `HERMES_MOBILE_RUN_RETAIN_S` | `1800` | How long a finished run's replay buffer is kept for resume (the run itself is never timed out by the bridge) |
 | `HERMES_MOBILE_RUN_BUFFER_EVENTS` | `10000` | Per-run replay buffer cap, in events |
 | `HERMES_MOBILE_RUN_BUFFER_BYTES` | `8388608` | Per-run replay buffer cap, in bytes (whichever cap is hit first) |
-| `HERMES_MULTIPLEX_PROFILES` | unset | Set to `1` only once Hermes has `gateway.multiplex_profiles` on. Until then, users mapped to a non-`default` profile get `503 profile_isolation_unavailable` (see below) |
+| `HERMES_MULTIPLEX_PROFILES` | unset | Set to `1` only once Hermes has `gateway.multiplex_profiles` on. Until then, users mapped to a non-`default` profile get `503 profile_isolation_unavailable`; they also need the `profile-confirm` Hermes patch, or they get `profile_unconfirmed` (see "Profile isolation") |
 | `HERMES_MOBILE_PUSH_ORIGINS` | unset | Comma-separated origins (`scheme://host[:port]`, nothing else) that UnifiedPush endpoints may live on: the self-hosted ntfy server's tailnet URL, e.g. `https://<box>.<tailnet>.ts.net:<port>`. Set = `UnifiedPushSender`. Unset, or every entry invalid = the no-op `LogSender`. An entry must be https, or http to a loopback/Tailscale IP (`127/8`, `::1`, `localhost`, `100.64/10`, `fd7a:115c:a1e0::/48`). Bad entries are dropped and logged as `push origin_rejected reason=…`. `/health` → `push.sender` says which sender is live |
 | `HERMES_MOBILE_CRON_POLL_S` | `60` | W1-B cron poller interval in seconds; `0` turns it off |
 | `HERMES_MOBILE_RULES_CHECK_S` | `300` | HARDEN R1: how often the bridge re-checks that Block rules are enforced (config.yaml `command_denylist` non-empty needs Hermes `features.approval_rules.deny`, patch S5). `/health` and `/agent/status` also check. `0` turns the loop off |
@@ -208,7 +208,7 @@ errors (e.g. `404 session_not_found`) pass through with their status.
 | Method | Path | Upstream |
 | --- | --- | --- |
 | POST | `/pair` | — |
-| GET | `/health` | `GET /health` → `{status: ok\|degraded, api_version, bridge, upstream: {reachable, version, latency_ms}, user, admin, profile}` (`admin`: this device's user may use the admin-only routes). With a monitoring token (R7): only `{status, api_version, bridge, upstream, rules, credential: "monitor"}` |
+| GET | `/health` | `GET /health` → `{status: ok\|degraded, api_version, bridge, upstream: {reachable, version, latency_ms}, user, admin, profile, approvals: {bound, reason}, ...}` (`admin`: this device's user may use the admin-only routes; `approvals.bound`: R1, false = Hermes lacks the approval-binding patch and every approval answer is refused, null = capabilities unreadable). With a monitoring token (R7): only `{status, api_version, bridge, upstream, rules, credential: "monitor"}` |
 | GET | `/sessions?limit&offset` | `GET /p/{profile}/api/sessions` |
 | POST | `/sessions` `{title?}` | `POST /p/{profile}/api/sessions` (only `title` is forwarded; Hermes mints the id) |
 | PATCH | `/sessions/{id}` `{title}` | `PATCH /p/{profile}/api/sessions/{id}` (rename; only the trimmed `title` is forwarded, empty/whitespace → `400 invalid_title`; title is never logged) |
@@ -218,7 +218,8 @@ errors (e.g. `404 session_not_found`) pass through with their status.
 | POST | `/sessions/{id}/cancel` | `session`: closes the upstream stream. `runs`: `POST /p/{profile}/v1/runs/{run_id}/stop` (see Cancellation) |
 | POST | `/sessions/{id}/steer` `{text}` | `runs` only: `POST /p/{profile}/v1/runs/{run_id}/steer` `{text}` (host patch `hermes-0.19.0-steer`) → `{steered: true, session_id, run_id}`. See Steering |
 | GET | `/sessions/{id}/runs/{run_id}/events?after=<seq>` | — resume: replay from the bridge's buffer, then tail live (see Resuming a stream) |
-| POST | `/sessions/{id}/runs/{run_id}/approval` `{choice: once\|session\|always\|deny}` | `runs` only: `POST /p/{profile}/v1/runs/{run_id}/approval`; Hermes's status and body are passed through (`409 approval_not_active` if nothing is pending). `404 run_not_available` for another user's or session's run; `409 approval_not_supported` for a `session`-path run |
+| POST | `/sessions/{id}/runs/{run_id}/approval` `{choice: once\|deny, approval_id}` | `runs` only. R2: `once`/`deny` only, for every user (`session`/`always` → `400 invalid_approval_choice`; permanent rules go through `PUT /approval-rules`). R1: `approval_id` (from the card's button or the GET below; missing/malformed → `400 invalid_approval_id`) must be one this run's `approval.request` carried and still pending, else `409 approval_stale` (answered, expired, unknown, other run), and Hermes must advertise `features.run_approval_binding` (host patch `hermes-0.19.0-approval-binding`), else `409 approval_binding_unavailable`. Forwarded as `POST /p/{profile}/v1/runs/{run_id}/approval {choice, approval_id}`; Hermes resolves exactly that approval or answers 409, which the bridge returns as `409 approval_stale`. `404 run_not_available` for another user's or session's run; `409 approval_not_supported` for a `session`-path run |
+| GET | `/sessions/{id}/runs/{run_id}/approval` | R4: `{object: list, run_id, bound, data: [{approval_id, command, description, expires_at}]}`, the run's pending approvals oldest first, from bridge state (Hermes-redacted text; never logged). Empty once answered, expired, the run ended, or after a bridge restart; empty with `bound: false` without the binding patch. Same 404 scoping as POST. The Inbox shows this command and enables Approve only for its notification's `approval_id` |
 | GET | `/skills` | `GET /p/{profile}/v1/skills` → `{object: list, data: [{name, description, category}]}` (nothing else passes through) |
 | GET | `/models` | `GET /p/{profile}/v1/models` → `{data: [{id, root, default, provider, price, price_status, price_note}], selectable: {available, reason}, pricing: {...}}` — same order as Hermes (its cost order); see Model prices |
 | GET / POST | `/sessions/{id}/model` `{model: str\|null}` | bridge DB only (per user + profile + session). `400 unknown_model` if not in `/models`; `null` clears. Sent as `model` on `/v1/runs` |
@@ -436,8 +437,8 @@ already speak:
 | (start) | `run.started`, `message.started {message: {id: msg_…}}` (synthesized) |
 | `message.delta` | `assistant.delta {message_id, delta}` |
 | `tool.started` / `tool.completed` | same names, `tool` -> `tool_name`; `error: true` -> `tool.failed` |
-| `approval.request` | `approval.request {message_id, command, description, pattern_key, choices, ...}`, plus a bridge-authored `approval` card |
-| `approval.responded` | `approval.responded {message_id, choice}` |
+| `approval.request` | `approval.request {message_id, approval_id, command, description, pattern_key, choices, ...}`, plus a bridge-authored `approval` card whose buttons carry `approval_id` (no buttons when Hermes sent no id) |
+| `approval.responded` | `approval.responded {message_id, choice, approval_id?}` |
 | `run.completed` | `assistant.completed {message_id, content: output}`, `run.completed {messages, usage}`, `done` |
 | `run.failed` | `error {message}`, `done` |
 | `run.cancelled` | `bridge.cancelled` (no id, as on the session path) |
@@ -938,7 +939,9 @@ later never backfills. The poller only ever GETs from Hermes.
 **Approval while detached (relay-path hook, app.py `produce()`):** when
 `approval.request` arrives on a run with no reader (`run.detached`), the bridge
 stores an `approval` notification `data {session_id, run_id, approval_id
-(= "<run_id>:<index>"), expires_at}`; `GET /notifications…` adds `expires_at` and
+(Hermes's id; `"<run_id>:<index>"` from an unpatched Hermes, which can't be
+answered), expires_at}`. R4: it never carries the command; the Inbox reads it
+from `GET /sessions/{id}/runs/{run_id}/approval`. `GET /notifications…` adds `expires_at` and
 `state`: `pending`, `resolved` (an `approval.responded` came through the relay)
 or `expired` (now ≥ `expires_at`; Hermes has denied it, fails closed). Hermes's
 event carries no deadline, so `expires_at` = now + `approvals.timeout` from
@@ -1018,8 +1021,9 @@ Otherwise `501 command_unavailable` (`command: "tool_toggles"`), and on
 
 **Approval card (W2).** The bridge's approval card offers **Allow once / Deny**
 only (no `session`, no `always`), and carries `expires_at` (epoch s = now +
-`approvals.timeout`, read-only, 300 s default) for a countdown. The approval
-route itself still accepts all four Hermes choices.
+`approvals.timeout`, read-only, 300 s default) for a countdown. R2: the approval
+route accepts only `once` and `deny` too (`session`/`always` would persist a
+permanent exception; that is the admin rules editor's job).
 
 ## Wave 3 (W3-B): approval rules + temporary chats
 
@@ -1426,10 +1430,33 @@ named profile. One upstream client, one key.
 
 Caveat, from `_resolve_request_profile`: if `gateway.multiplex_profiles` is
 **off**, Hermes ignores the prefix and serves the default profile. That would
-silently merge users. So the bridge fails closed: a user whose profile isn't
-`default` gets `503 profile_isolation_unavailable` until you set
-`HERMES_MULTIPLEX_PROFILES=1` after enabling multiplexing in Hermes. Unknown
-profiles get a 404 from Hermes when multiplexing is on.
+silently merge users. So the bridge fails closed, twice:
+
+1. **Config gate.** A user whose profile isn't `default` gets
+   `503 profile_isolation_unavailable` until you set `HERMES_MULTIPLEX_PROFILES=1`
+   after enabling multiplexing in Hermes.
+2. **Upstream confirmation (R3).** The env var is only the operator's word, and
+   it can drift from Hermes's config (an upgrade, a reset, a typo). So the bridge
+   also requires Hermes to say which profile it actually served:
+   `patches/apply-hermes-profile-confirm.sh` makes every API response (JSON, SSE
+   and errors) carry `X-Hermes-Profile: <profile>`. In `upstream.py`, every call
+   for a non-default profile must come back with its own profile in that header;
+   otherwise the response is dropped unread and the phone gets
+   `502 profile_unconfirmed`. Before anything that can change state (any non-GET
+   request, and every SSE stream: chat turns, `/v1/runs` events), the bridge first
+   sends `GET /p/<profile>/health` and sends nothing else unless the header
+   confirms the profile (`503 profile_unconfirmed`). On a Hermes without the patch,
+   non-default users are therefore refused outright. The `default` profile needs
+   no header, so a single-user install keeps working on an unpatched Hermes (a
+   header naming another profile is still refused).
+
+Unknown profiles get a 404 from Hermes when multiplexing is on.
+
+**Profiles separate people who trust each other; they are not a security
+boundary.** They share one Hermes process, one OS user, one filesystem and the
+same terminal/file tools: an agent run in any profile can read another profile's
+files on disk. Truly untrusted users need their own Hermes process (and bridge)
+under their own OS user, not a profile.
 
 The cancel registry is also keyed by user, so one user can't cancel another
 user's stream, even on a colliding session id.

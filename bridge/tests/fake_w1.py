@@ -45,6 +45,10 @@ class FakeW1:
         return [q for q in self.base.requests if q["method"] == method and re.search(pattern, q["path"])]
 
     async def __call__(self, request: httpx.Request) -> httpx.Response:
+        from conftest import stamp_profile
+        return stamp_profile(self.base, request, await self._route(request))  # R3
+
+    async def _route(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
         mm = re.fullmatch(r"/p/[^/]+/api/sessions/([^/]+)/messages", path)
         if mm and method == "GET" and mm.group(1) in self.messages:

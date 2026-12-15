@@ -8,7 +8,7 @@
  *   GET /toolsets             → {data: [{name, label, description, enabled}]}
  *   GET /sessions/{id}/messages (Hermes passthrough) → tool_calls, reasoning, reasoning_content
  */
-import type { Card } from './cards';
+import { APPROVAL_ID, type Card } from './cards';
 import type { ChatItem } from './chat';
 import { serverMessageId } from './commands';
 import { approvalView, type ApprovalLocal, type ApprovalView } from './inbox';
@@ -97,12 +97,21 @@ export async function fetchToolsets(client: Requester): Promise<Toolset[]> {
 // ------------------------------------------------------------ approvals in chat
 
 /**
- * The approval.responded choices that belong to `card`: Hermes answers a run's
- * approvals oldest first, so the n-th approval card of a run gets the n-th answer.
+ * The approval.responded choice that belongs to `card`. R1: answers are bound to one
+ * approval, so a card is matched by its approvalId only; an answer for another
+ * approval (or one without an id) never marks this card answered.
  */
-export function answerFor(card: Card, allCards: Card[], answers: Record<string, (string | null)[]> | undefined): string | null | undefined {
+export function answerFor(
+  card: Card,
+  allCards: Card[],
+  answers: Record<string, (string | null)[]> | undefined,
+  answersById?: Record<string, string | null>,
+): string | null | undefined {
   const run = card.approval?.runId;
   if (!run) return undefined;
+  const approvalId = card.approval?.approvalId;
+  if (approvalId) return answersById && approvalId in answersById ? answersById[approvalId] : undefined;
+  // Legacy (a card without an id; not produced by an R1 bridge): oldest-first order.
   const sameRun = allCards.filter((c) => c.approval?.runId === run);
   const i = sameRun.findIndex((c) => c.id === card.id);
   const list = answers?.[run] ?? [];
@@ -129,12 +138,23 @@ export function chatApprovalView(
   return approvalView({ approvalState: null, expiresAt }, local, nowSec);
 }
 
-/** POST /sessions/{id}/runs/{run_id}/approval. Only 'once' or 'deny' ever leave the phone. */
-export async function postApproval(client: Requester, sessionId: string, runId: string, choice: 'once' | 'deny'): Promise<void> {
+/**
+ * POST /sessions/{id}/runs/{run_id}/approval. Only 'once' or 'deny' ever leave the
+ * phone (R2), always with the approval_id of the card the user tapped (R1): the
+ * bridge and Hermes apply it to that approval or to nothing (409 approval_stale).
+ */
+export async function postApproval(
+  client: Requester,
+  sessionId: string,
+  runId: string,
+  approvalId: string,
+  choice: 'once' | 'deny',
+): Promise<void> {
   if (choice !== 'once' && choice !== 'deny') throw new Error('unsupported approval choice');
+  if (!APPROVAL_ID.test(approvalId)) throw new Error('approval id required');
   await client.request(`/sessions/${encodeURIComponent(sessionId)}/runs/${encodeURIComponent(runId)}/approval`, {
     method: 'POST',
-    body: { choice },
+    body: { choice, approval_id: approvalId },
   });
 }
 

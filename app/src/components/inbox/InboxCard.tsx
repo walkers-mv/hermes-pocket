@@ -2,6 +2,12 @@
  * Inbox cards (w1-inbox): one per notification kind, the approval card's
  * buttons and countdown, and a swipe-to-dismiss row built on PanResponder (no
  * gesture-handler dependency). Shared by the Inbox list and the item page.
+ *
+ * R4: an approval notification is content-free. The card fetches what the run is
+ * waiting on from the bridge (GET …/runs/{run_id}/approval) and enables "Approve
+ * once" only after it has shown that command, for the notification's own
+ * approval_id. Can't fetch it (expired, answered, unreachable): Approve stays off;
+ * Deny stays available (it is bound to the same id, and saying no is always safe).
  */
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,11 +19,14 @@ import {
   canAnswer,
   formatCountdown,
   KIND_LABEL,
+  pendingFor,
   type ApprovalChoice,
   type ApprovalLocal,
   type ApprovalView,
   type InboxItem,
+  type PendingApproval,
 } from '@/lib/inbox';
+import { useInboxClient } from './useInboxClient';
 
 /** Seconds since the epoch, ticking once a second while `active`. */
 export function useNow(active: boolean): number {
@@ -133,6 +142,38 @@ export function InboxCard({ item, now, local = { phase: 'idle' }, online, onPres
   );
 }
 
+/** R4: the command this notification's approval is about, as the bridge has it. */
+type Detail = { phase: 'loading' } | { phase: 'ready'; approval: PendingApproval } | { phase: 'unavailable' };
+
+function useApprovalDetail(item: InboxItem, wanted: boolean, online: boolean): Detail {
+  const client = useInboxClient();
+  const [detail, setDetail] = useState<Detail>({ phase: 'loading' });
+  const { sessionId, runId, approvalId } = item;
+  useEffect(() => {
+    if (!wanted) return;
+    if (!client || !sessionId || !runId || !approvalId) {
+      setDetail({ phase: 'unavailable' });
+      return;
+    }
+    let alive = true;
+    setDetail({ phase: 'loading' });
+    client.pendingApprovals(sessionId, runId).then(
+      (list) => {
+        if (!alive) return;
+        const p = pendingFor({ approvalId }, list);
+        setDetail(p ? { phase: 'ready', approval: p } : { phase: 'unavailable' });
+      },
+      () => {
+        if (alive) setDetail({ phase: 'unavailable' });
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [client, sessionId, runId, approvalId, wanted, online]);
+  return detail;
+}
+
 function ApprovalBlock({
   item,
   now,
@@ -148,15 +189,32 @@ function ApprovalBlock({
 }) {
   const theme = useTheme();
   const view = approvalView(item, local, now);
-  const summary = item.command ?? (item.body || null);
-  const routable = item.sessionId !== null && item.runId !== null;
-  const enabled = canAnswer(view) && online && routable && !!onAnswer;
+  const routable = item.sessionId !== null && item.runId !== null && item.approvalId !== null;
   const showButtons = view.status === 'pending' || view.status === 'sending';
+  const detail = useApprovalDetail(item, view.status === 'pending' && routable, online);
+  const enabled = canAnswer(view) && online && routable && !!onAnswer;
+  // Approve only what was shown: the fetched command, for this notification's approval_id.
+  const shown = detail.phase === 'ready' && detail.approval.approvalId === item.approvalId ? detail.approval : null;
   return (
     <View>
-      {summary ? (
+      {shown?.description ? (
+        <Text testID="approval-description" style={[styles.status, { color: theme.text }]}>
+          {shown.description}
+        </Text>
+      ) : null}
+      {shown?.command ? (
         <Text testID="approval-command" style={[styles.command, { backgroundColor: theme.code, color: theme.text }]} selectable>
-          {summary}
+          {shown.command}
+        </Text>
+      ) : null}
+      {view.status === 'pending' && routable && detail.phase === 'loading' ? (
+        <Text testID="approval-detail" style={[styles.status, { color: theme.textDim }]}>
+          Loading the command…
+        </Text>
+      ) : null}
+      {view.status === 'pending' && routable && detail.phase === 'unavailable' ? (
+        <Text testID="approval-detail" style={[styles.status, { color: theme.textDim }]}>
+          Can’t show the command, so it can’t be approved here. You can still deny it.
         </Text>
       ) : null}
       <Text testID="approval-status" style={[styles.status, { color: view.status === 'pending' ? theme.danger : theme.textDim }]}>
@@ -174,7 +232,7 @@ function ApprovalBlock({
           <ApprovalButton
             label="Approve once"
             busy={view.status === 'sending' && view.choice === 'once'}
-            disabled={!enabled}
+            disabled={!enabled || !shown}
             onPress={() => onAnswer?.('once')}
             bg={theme.accent}
             fg={theme.accentText}

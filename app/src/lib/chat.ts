@@ -50,6 +50,8 @@ export type ChatState = {
    * pending approval first). Lets the chat's approval cards show "answered".
    */
   approvalAnswers?: Record<string, (string | null)[]>;
+  /** R1: approval.responded choices by Hermes approval_id (bound answers). */
+  approvalAnswersById?: Record<string, string | null>;
   /** SEND (P1-B): Stop tapped, not yet confirmed (bridge.cancelled or the run's own end). */
   stopping?: boolean;
   /**
@@ -405,7 +407,13 @@ function applyEvent(state: ChatState, ev: ChatEvent): ChatState {
     case 'approval.responded': {
       if (!ev.runId) return { ...state, ...seqState };
       const answers = state.approvalAnswers ?? {};
-      return { ...state, ...seqState, approvalAnswers: { ...answers, [ev.runId]: [...(answers[ev.runId] ?? []), ev.choice] } };
+      const byId = ev.approvalId ? { ...(state.approvalAnswersById ?? {}), [ev.approvalId]: ev.choice } : state.approvalAnswersById;
+      return {
+        ...state,
+        ...seqState,
+        approvalAnswers: { ...answers, [ev.runId]: [...(answers[ev.runId] ?? []), ev.choice] },
+        ...(byId ? { approvalAnswersById: byId } : {}),
+      };
     }
     case 'run.done':
       return { ...state, ...seqState, busy: false, stopping: false, items: clearStopping(finishStreaming(state.items, 'done')) };

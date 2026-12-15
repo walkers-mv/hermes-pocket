@@ -149,10 +149,13 @@ CAPS_PATCHED=a8eb44f62a0e91a20d2cf39d3636cba764ccbd5fb9dd6741884854c3f1032ba0
 CAPS_S5=ccabd8e1af3c4470d2138a2557266fbb70f5694feb1b355d0d3e9a05d962e769
 # steer (apply-hermes-steer.sh) stacks fifth and adds features/endpoints.run_steer.
 CAPS_STEER=bce8bc597528298807625e6ba646586dbe9f017bf5b7f8ab009c89fdf4ddc0e7
+# approval-binding (apply-hermes-approval-binding.sh) stacks last and adds
+# features.run_approval_binding.
+CAPS_BINDING=6cae77f1b9d222078f654bf419fa19f1975ae088b56e6ec92e73e636eef2a5c6
 RESOLVE_PATCHED=76501fb7e622c5520f4cee9684230c21a80106770a2f5c6452dfb3f9d6aaf007
 check_hash "$API" APIServerAdapter._create_agent "$CREATE_ORIG" "$CREATE_PATCHED"
 check_hash "$API" APIServerAdapter._handle_runs "$RUNS_ORIG" "$RUNS_PATCHED"
-check_hash "$API" APIServerAdapter._handle_capabilities "$CAPS_ORIG" "$CAPS_PATCHED" "$CAPS_S5" "$CAPS_STEER"
+check_hash "$API" APIServerAdapter._handle_capabilities "$CAPS_ORIG" "$CAPS_PATCHED" "$CAPS_S5" "$CAPS_STEER" "$CAPS_BINDING"
 check_hash "$API" APIServerAdapter._resolve_run_toolsets missing "$RESOLVE_PATCHED"
 check_hash hermes_cli/tools_config.py _get_platform_tools \
   d134416fb13ce239145279ec346cf00a1578371575ecb05b2fee8cc46edbab6d

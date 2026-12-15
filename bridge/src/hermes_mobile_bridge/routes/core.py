@@ -72,6 +72,9 @@ def build(ctx: Ctx) -> None:
         if p.profile != "default" and not settings.multiplex_profiles:
             # Without multiplexing, Hermes ignores /p/<profile>/ and would
             # serve the default profile: fail closed rather than leak.
+            # This is only the operator's word (the env var). R3: upstream.py
+            # also requires Hermes itself to confirm the served profile on every
+            # call (X-Hermes-Profile, profile-confirm patch) -> profile_unconfirmed.
             raise HTTPException(
                 503,
                 {

@@ -264,7 +264,8 @@ script will roll back until then.
 
 **By hand** (exit 3, or to debug): each script refuses on a version or hash mismatch
 instead of guessing. S4 refuses unless cancel and S1 report "applied"; S5 refuses unless
-cancel, S1 and S4 do; steer refuses unless all four do.
+cancel, S1 and S4 do; steer refuses unless all four do; profile-confirm refuses unless all five do;
+approval-binding refuses unless all six do.
 
 ```sh
 uv tool install hermes-agent==0.19.0 --force --python 3.13   # back to the known version
@@ -273,20 +274,26 @@ patches/apply-hermes-session-rewind-compress.sh             # S1: rewind, compre
 patches/apply-hermes-run-toolsets.sh                        # S4: per-request toolsets on /v1/runs
 patches/apply-hermes-approval-rules.sh                      # S5: command_denylist + live allow/deny
 patches/apply-hermes-steer.sh                               # steer: POST /v1/runs/{id}/steer
+patches/apply-hermes-profile-confirm.sh                     # R3: X-Hermes-Profile on every response
+patches/apply-hermes-approval-binding.sh                    # R1: approvals answered by approval_id only
 for s in patches/apply-hermes-*.sh; do "$s" --check; echo "$s $?"; done   # all must be 0
 systemctl --user restart hermes-gateway
 ```
 
 `--check` exit codes: 0 = applied, 3 = would apply cleanly, 1 = refused (mismatch).
-To back out, revert in **reverse** order (steer, then S5, then S4, then S1). S4's `--revert`
+To back out, revert in **reverse** order (approval-binding, then profile-confirm, then steer, then S5, then S4, then S1).
+Without approval-binding the bridge refuses every approval answer (`409 approval_binding_unavailable`,
+`/health` `approvals.bound: false`), so phone approvals stop working until it is re-applied. S4's `--revert`
 refuses while S5 is applied. S5's `--revert` does NOT check for steer: revert steer first.
-`patches/hermes-update.sh` re-applies only the first four (its patch list is pinned by
-`bridge/tests/test_hermes_update.py`); after it, run `patches/apply-hermes-steer.sh` by hand.
+`patches/hermes-update.sh` re-applies all seven in this order (its patch list is pinned by
+`bridge/tests/test_hermes_update.py`).
 
 Then verify: `/v1/capabilities` lists `session_rewind`, `session_compress`,
-`run_toolsets`, `run_steer` and `approval_rules: {deny: true, live_reload: true}`,
+`run_toolsets`, `run_steer`, `run_approval_binding` and `approval_rules: {deny: true, live_reload: true}`,
+`curl -si -H "Authorization: Bearer $KEY" http://127.0.0.1:8642/p/default/health` shows
+`X-Hermes-Profile: default` (profile-confirm; non-default profiles need it),
 `GET /v1/approval-patterns` answers 200, and the bridge's `/health` shows
-`rules.enforced` true. If a script refuses after an update, upstream changed the code it
+`rules.enforced` true and `approvals.bound` true. If a script refuses after an update, upstream changed the code it
 mirrors. Don't force it: re-derive the patch, or check whether upstream merged the
 feature (`docs/upstream-session-rewind-compress.md`, `docs/upstream-run-toolsets.md`, `docs/upstream-approval-rules.md`).
 Also check `model_routes` under `platforms.api_server.extra` in `~/.hermes/config.yaml`

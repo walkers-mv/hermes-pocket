@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import pytest
 
-from conftest import RUNS_ID, auth
+from conftest import APPROVAL_ID, RUNS_ID, auth
 from test_runs_path import approval_request
 
 pytestmark = pytest.mark.anyio
@@ -58,7 +58,7 @@ async def test_reaction_never_answers_a_pending_approval(app, client, fake, stor
     assert not run.done
 
     # The approval card's own route still answers it.
-    a = await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token), json={"choice": "deny"})
+    a = await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token), json={"choice": "deny", "approval_id": APPROVAL_ID})
     assert a.status_code == 200 and fake.approval_pending is False
     await asyncio.wait_for(t, 2)
 

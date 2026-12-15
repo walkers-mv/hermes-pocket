@@ -19,7 +19,7 @@ import httpx
 import pytest
 import yaml
 
-from conftest import RUNS_ID, SECRET_TEXT, auth, parse_sse
+from conftest import APPROVAL_ID, RUNS_ID, SECRET_TEXT, auth, parse_sse
 from test_commands import TURNS
 from test_runs import open_and_drop
 from test_runs_path import approval_request
@@ -60,6 +60,7 @@ class FakeW3(FakeW2):
             body = json.loads(resp.content)
             if self.s5:
                 body["features"]["approval_rules"] = {"deny": True, "live_reload": True}
+            body["features"]["run_approval_binding"] = True  # R1 patch: answers carry approval_id
             return httpx.Response(200, json=body)
         if re.fullmatch(r"/p/[^/]+/v1/approval-patterns", path):
             self.base.requests.append({"method": method, "path": path, "json": None})
@@ -342,7 +343,7 @@ async def test_suggestions_come_from_answered_approvals_on_the_bridge(app, clien
         await asyncio.wait_for(fake.streaming.wait(), 2)
         await asyncio.sleep(0.05)
         r = await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token),
-                              json={"choice": "once" if i < 2 else "session"})
+                              json={"choice": "once", "approval_id": APPROVAL_ID})
         assert r.status_code == 200
         assert (await asyncio.wait_for(t, 2)).status_code == 200
         while not fake.run_q.empty():
