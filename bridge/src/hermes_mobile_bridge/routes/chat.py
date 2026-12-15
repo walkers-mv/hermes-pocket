@@ -22,6 +22,7 @@ import httpx
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from .. import approval_binding as binding
 from .. import reactions as rx
 from .. import uploads as uploads_mod
 from ..artifacts import log_id
@@ -54,7 +55,10 @@ NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, 
 KEEPALIVE_S = 10.0
 KEEPALIVE = b": keepalive\n\n"
 
-APPROVAL_CHOICES = {"once", "session", "always", "deny"}
+# R2: the phone answers one command, once, or says no. `session`/`always` (Hermes
+# persists `always` into command_allowlist) are refused for everyone, admin included:
+# permanent policy is the admin rules editor's job (routes/rules.py).
+APPROVAL_CHOICES = set(binding.PHONE_CHOICES)
 RUNS_STOP_GRACE_S = 15.0  # after /v1/runs/{id}/stop, wait this long for run.cancelled
 RUNS_POLL_S = 2.0         # events stream lost: poll GET /v1/runs/{id} this often
 MAX_ATTACHMENTS = 10      # per message
@@ -150,6 +154,7 @@ def build(ctx: Ctx) -> APIRouter:
     approval_detached, resolve_approvals = ctx.approval_detached, ctx.resolve_approvals
     record_approval = ctx.record_approval
     fetch_session = ctx.fetch_session
+    refresh_caps = ctx.refresh_caps
     router = APIRouter()
 
     # ------------------------------------------------ RX reactions and replies
@@ -493,37 +498,96 @@ def build(ctx: Ctx) -> APIRouter:
         except ValueError:
             return _err(502, "upstream_bad_response", "unexpected upstream response")
 
-    @router.post("/sessions/{session_id}/runs/{run_id}/approval")
-    async def run_approval(session_id: str, run_id: str, request: Request, p: Principal = Depends(principal)):
-        """Answer a pending `approval.request` (HERMES_CHAT_PATH=runs) -> /v1/runs/{id}/approval."""
+    async def binding_ok() -> bool:
+        """R1: Hermes advertises run_approval_binding (cached caps; re-read once if not)."""
+        if binding.binding_live(state.caps):
+            return True
+        return bool(binding.binding_live(await refresh_caps()))
+
+    def approval_run(session_id: str, run_id: str, p: Principal) -> Run | JSONResponse:
         valid_session_id(session_id)
         if not RUN_ID_RE.match(run_id):
             return _err(400, "invalid_run_id", "invalid run id")
-        try:
-            body = await request.json()
-        except ValueError:
-            body = None
-        choice = body.get("choice") if isinstance(body, dict) else None
-        if choice not in APPROVAL_CHOICES:
-            return _err(400, "invalid_approval_choice", "choice must be one of once, session, always, deny")
         run = state.runs.get(user_id=p.user_id, profile=p.profile, session_id=session_id, run_id=run_id)
         if run is None:
             # Unknown, pruned and someone else's run look the same (as on resume).
             return _err(404, "run_not_available", "no such run")
         if run.chat_path != "runs":
             return _err(409, "approval_not_supported", "this run has no approval channel")
+        return run
+
+    def live_approvals(run: Run) -> list[dict]:
+        """Pending approvals of a run, oldest first, without the ones past their deadline
+        (Hermes has denied those). Dropped from the run as they lapse."""
+        now = state.clock()
+        for aid in [a for a, e in run.approvals.items() if e["expires_at"] <= now]:
+            run.approvals.pop(aid, None)
+        return list(run.approvals.values())
+
+    @router.get("/sessions/{session_id}/runs/{run_id}/approval")
+    async def run_approval_pending(session_id: str, run_id: str, p: Principal = Depends(principal)):
+        """R4: what this run is waiting on, from bridge state: [{approval_id, command,
+        description, expires_at}], oldest first. The Inbox shows the command and binds its
+        Approve button to that approval_id. Empty when nothing is pending (or the run is
+        gone after a bridge restart); `bound` false when Hermes can't bind answers."""
+        run = approval_run(session_id, run_id, p)
+        if isinstance(run, JSONResponse):
+            return run
+        bound = await binding_ok()
+        items = [binding.public(e) for e in live_approvals(run)] if bound and not run.done else []
+        log.info("approval pending session=%s run=%s count=%s bound=%s", session_id, run_id, len(items), bound)
+        return {"object": "list", "run_id": run_id, "bound": bound, "data": items}
+
+    @router.post("/sessions/{session_id}/runs/{run_id}/approval")
+    async def run_approval(session_id: str, run_id: str, request: Request, p: Principal = Depends(principal)):
+        """Answer ONE pending `approval.request` (HERMES_CHAT_PATH=runs) -> /v1/runs/{id}/approval.
+
+        Body {"choice": "once"|"deny", "approval_id": "<id from the card / GET>"}. R2: only
+        once/deny, for everyone. R1: the answer is forwarded with its approval_id, and only
+        for an approval this run is still waiting on; Hermes (approval-binding patch)
+        consumes that id atomically. Anything else is refused, never applied to another
+        command: 409 approval_stale (answered, expired, unknown, other run) or 409
+        approval_binding_unavailable (Hermes without the patch)."""
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        choice = body.get("choice") if isinstance(body, dict) else None
+        if choice not in APPROVAL_CHOICES:
+            return _err(400, "invalid_approval_choice",
+                        "choice must be once or deny; permanent rules are set in the admin rules editor")
+        run = approval_run(session_id, run_id, p)
+        if isinstance(run, JSONResponse):
+            return run
+        if not await binding_ok():
+            log.warning("approval refused session=%s run=%s reason=binding_unavailable", session_id, run_id)
+            return _err(409, "approval_binding_unavailable",
+                        "Hermes can't bind an answer to one approval (approval-binding patch missing); "
+                        "answer it on the box")
+        aid = binding.valid_approval_id(body.get("approval_id"))
+        if aid is None:
+            return _err(400, "invalid_approval_id", "approval_id of the approval you are answering is required")
+        entry = next((e for e in live_approvals(run) if e["approval_id"] == aid), None) if not run.done else None
+        if entry is None:
+            log.info("approval refused session=%s run=%s reason=stale", session_id, run_id)
+            return _err(409, "approval_stale", "that approval is no longer waiting (answered, expired or unknown)")
         try:
             r = await upstream.request("POST", Upstream.run_path(p.profile, run_id, "/approval"),
-                                       json={"choice": choice})
+                                       json={"choice": choice, "approval_id": aid})
         except httpx.HTTPError as exc:
             log.warning("approval failed session=%s run=%s kind=%s", session_id, run_id, type(exc).__name__)
             return _err(502, "upstream_unreachable", "Hermes API server unreachable")
         log.info("approval session=%s run=%s choice=%s status=%s", session_id, run_id, choice, r.status_code)
         if r.status_code == 200:
+            run.approvals.pop(aid, None)
             try:
-                store.record_approval_answer(p, run_id, choice, now=state.clock())
+                store.record_approval_answer(p, run_id, choice, now=state.clock(), index=entry["index"])
             except Exception as exc:  # noqa: BLE001
                 log.warning("approval history_failed run=%s kind=%s", run_id, type(exc).__name__)
+        elif r.status_code in (404, 409):
+            # Hermes no longer has it (answered elsewhere, timed out, run ended): stale.
+            run.approvals.pop(aid, None)
+            return _err(409, "approval_stale", "that approval is no longer waiting (answered, expired or unknown)")
         return _passthrough(r)
 
     @router.post("/sessions/{session_id}/messages")
@@ -1025,23 +1089,37 @@ def build(ctx: Ctx) -> APIRouter:
                         # Forward it, plus a bridge-authored card (agents can't forge one).
                         run.append(ev.encode(event_id=seq))
                         req = event_payload(ev.data) or {}
-                        log.info("approval request session=%s run=%s seq=%s", session_id, run.run_id, seq)
+                        index = int(req.get("approval_index") or 0)
+                        # Hermes's event has no deadline: approvals.timeout (config.yaml, read-only).
+                        expires = int(state.clock() + approval_timeout_s(
+                            hermes_config_path(settings.hermes_config_path)))
+                        # R1: remember exactly what Hermes is waiting on, by its approval_id;
+                        # only those ids can be answered. No id = unpatched Hermes = unanswerable.
+                        aid = binding.valid_approval_id(req.get("approval_id"))
+                        if aid:
+                            run.approvals[aid] = binding.pending_entry(req, approval_id=aid, index=index,
+                                                                       expires_at=expires)
+                        else:
+                            run.unbound_approvals += 1
+                        log.info("approval request session=%s run=%s seq=%s bound=%s", session_id, run.run_id,
+                                 seq, bool(aid))
                         record_approval(p, session_id, run.run_id, req)  # W3-B suggestions
                         if run.detached and run.run_id and not temporary:  # W3-B: no notifications
                             # RELAY HOOK (W1-B): nobody is reading, so ask via the Inbox.
                             # Never raises into the relay: a failure only loses the notification.
                             approval_detached(p, session_id, run.run_id, req)
                         if pipeline.caps:
-                            # Hermes's event has no deadline: approvals.timeout (config.yaml, read-only).
-                            expires = int(state.clock() + approval_timeout_s(
-                                hermes_config_path(settings.hermes_config_path)))
-                            card = approval_card(session_id, run.run_id or "", int(req.get("approval_index") or 0),
-                                                 req, expires_at=expires)
+                            card = approval_card(session_id, run.run_id or "", index, req, expires_at=expires,
+                                                 approval_id=aid)
                             run.append(_card_event(session_id, run.run_id, req.get("message_id"), seq,
                                                    pipeline.deliver(card)))
                         continue
                     if ev.event == "approval.responded" and run.run_id:
-                        resolve_approvals(p, run.run_id)  # RELAY HOOK (W1-B), never raises
+                        # R1: with an id, exactly that approval is done (else: unknown which).
+                        done_id = binding.valid_approval_id((event_payload(ev.data) or {}).get("approval_id"))
+                        if done_id:
+                            run.approvals.pop(done_id, None)
+                        resolve_approvals(p, run.run_id, done_id)  # RELAY HOOK (W1-B), never raises
                     payload = event_payload(ev.data) if ev.event in _REWRITTEN else None
                     if payload is None:
                         run.append(ev.encode(event_id=seq))

@@ -63,6 +63,7 @@ class FakeStream(httpx.AsyncByteStream):
 
 
 RUNS_ID = "run_v1abc"  # the fake /v1/runs run id
+APPROVAL_ID = "0123456789abcdef0123456789abcdef"  # R1: the fake approval.request's approval_id
 
 
 def runs_script(final: str = "Hello " + SECRET_TEXT, deltas: list | None = None) -> list[dict]:
@@ -133,6 +134,11 @@ class FakeHermes:
     runs_stop_status: int = 200
     run_status: dict = field(default_factory=lambda: {"status": "running"})  # GET /v1/runs/{id}
     approval_pending: bool = False
+    # R1 (patch approval-binding): advertise features.run_approval_binding and answer
+    # only `approval_id` == pending_approval_id (else 409 approval_stale). False = an
+    # unpatched Hermes (FIFO, no feature).
+    approval_binding: bool = True
+    pending_approval_id: str = APPROVAL_ID
     # STEER: POST /v1/runs/{id}/steer (the host patch); status 200 = steered.
     steer_status: int = 200
     steers: list = field(default_factory=list)  # (run_id, text) Hermes accepted
@@ -164,9 +170,12 @@ class FakeHermes:
             return httpx.Response(401, json={"error": {"message": "Invalid API key"}})
         if path == "/health" or re.fullmatch(r"/p/[^/]+/health", path):
             return httpx.Response(200, json={"status": "ok", "platform": "hermes-agent", "version": "0.19.0"})
-        if path == "/v1/capabilities" and self.caps_features is not None:
+        if path == "/v1/capabilities" and (self.caps_features is not None or self.approval_binding):
+            features = dict(self.caps_features or {})
+            if self.approval_binding:
+                features["run_approval_binding"] = True
             return httpx.Response(200, json={"object": "hermes.api_server.capabilities",
-                                             "features": dict(self.caps_features)})
+                                             "features": features})
         m = re.fullmatch(r"/p/([^/]+)/api/sessions", path)
         if m and request.method == "GET":
             prof = m.group(1)
@@ -246,9 +255,13 @@ async def _fake_runs(self, request: httpx.Request, run_id, tail, body) -> httpx.
     if tail == "/approval":
         if not self.approval_pending:
             return httpx.Response(409, json={"error": {"code": "approval_not_active"}})
+        aid = body.get("approval_id") if self.approval_binding else None
+        if aid is not None and aid != self.pending_approval_id:
+            return httpx.Response(409, json={"error": {"code": "approval_stale"}})
         self.approval_pending = False
         choice = body["choice"]
-        self.run_q.put_nowait({"event": "approval.responded", "run_id": RUNS_ID, "choice": choice})
+        self.run_q.put_nowait({"event": "approval.responded", "run_id": RUNS_ID, "choice": choice,
+                               **({"approval_id": aid} if aid is not None else {})})
         out = "ran it" if choice != "deny" else "BLOCKED: denied by user"
         self.run_q.put_nowait({"event": "run.completed", "run_id": RUNS_ID, "output": out, "usage": {}})
         self.run_q.put_nowait(None)

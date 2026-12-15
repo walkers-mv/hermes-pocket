@@ -59,6 +59,13 @@ class Run:
         self.run_id: Optional[str] = None
         self.turn_id: Optional[str] = None  # SEND (P1-A): the app's turn_id, if it sent one
         self.steers = 0  # DR-5: POST /steer calls forwarded for this run
+        # R1: approvals Hermes is waiting on, by Hermes's approval_id (oldest first):
+        # {approval_id: {"approval_id", "command", "description", "expires_at", "index"}}.
+        # Only these ids may be answered; an answer is forwarded with its id.
+        self.approvals: dict[str, dict] = {}
+        # R1: approval.requests that came without an approval_id (Hermes lacks the
+        # approval-binding patch). Those can't be answered from the phone (fail closed).
+        self.unbound_approvals = 0
         self.status = "running"
         self.started_at = time.monotonic()
         self.finished_at: Optional[float] = None
@@ -90,6 +97,7 @@ class Run:
         if not self.done:
             self.status = status
             self.finished_at = time.monotonic()
+            self.approvals.clear()  # R1: Hermes drops a finished run's queue; so do we
             self._wake()
 
     def stop(self, sentinel: object) -> None:

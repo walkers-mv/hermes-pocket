@@ -1131,13 +1131,18 @@ class Store:
             (time.time(), event_id, user_id))
         return self.get_notification(user_id, event_id)
 
-    def resolve_approvals(self, user_id: int, run_id: str, now: Optional[float] = None) -> int:
-        """Mark this user's unanswered approval notifications for `run_id` resolved."""
+    def resolve_approvals(self, user_id: int, run_id: str, now: Optional[float] = None,
+                          approval_id: Optional[str] = None) -> int:
+        """Mark this user's unanswered approval notifications for `run_id` resolved: all of
+        them, or (R1) only the one for `approval_id` when Hermes said which was answered."""
         now = time.time() if now is None else now
-        return self.conn.execute(
-            "UPDATE notifications SET resolved_at=? WHERE user_id=? AND kind='approval' "
-            "AND resolved_at IS NULL AND json_extract(data, '$.run_id')=?",
-            (now, user_id, run_id)).rowcount
+        sql = ("UPDATE notifications SET resolved_at=? WHERE user_id=? AND kind='approval' "
+               "AND resolved_at IS NULL AND json_extract(data, '$.run_id')=?")
+        args: tuple = (now, user_id, run_id)
+        if approval_id is not None:
+            sql += " AND json_extract(data, '$.approval_id')=?"
+            args += (approval_id,)
+        return self.conn.execute(sql, args).rowcount
 
     # job app delivery (W1-B) -------------------------------------------------
     def set_job_delivery(self, p: Principal, job_id: str, mode: str) -> None:
@@ -1388,12 +1393,16 @@ class Store:
              time.time() if now is None else now))
 
     def record_approval_answer(self, p: Principal, run_id: str, choice: str,
-                               now: Optional[float] = None) -> int:
-        """Hermes resolves the oldest pending approval of the run: mark that one."""
+                               now: Optional[float] = None, index: Optional[int] = None) -> int:
+        """Mark the answered approval of the run: the one at `index` (R1: answers are bound
+        to one approval, not necessarily the oldest), else the oldest unanswered one."""
+        by_index = "" if index is None else " AND approval_index=?"
         return self.conn.execute(
             "UPDATE approval_history SET choice=?, answered_at=? WHERE id=(SELECT id FROM approval_history "
-            "WHERE user_id=? AND profile=? AND run_id=? AND choice IS NULL ORDER BY approval_index, id LIMIT 1)",
-            (choice, time.time() if now is None else now, p.user_id, p.profile, run_id)).rowcount
+            "WHERE user_id=? AND profile=? AND run_id=? AND choice IS NULL" + by_index +
+            " ORDER BY approval_index, id LIMIT 1)",
+            (choice, time.time() if now is None else now, p.user_id, p.profile, run_id)
+            + (() if index is None else (index,))).rowcount
 
     def approval_counts(self, p: Principal, since: float) -> list[tuple[str, int, float]]:
         """[(pattern key, times approved, last approved at)] since `since`, this user and profile."""

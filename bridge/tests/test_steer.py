@@ -187,7 +187,7 @@ async def test_health_steer_unavailable_without_patch_and_route_refuses(client, 
 
 
 async def test_health_steer_unavailable_when_caps_unreadable(client, fake, pair_device):
-    fake.caps_features = None  # no /v1/capabilities
+    fake.caps_features, fake.approval_binding = None, False  # no /v1/capabilities
     cmds = (await client.get("/health", headers=auth(await pair_device()))).json()["commands"]
     assert cmds["steer"]["available"] is False and cmds["steer"]["reason"] == commands.NO_CAPS
 

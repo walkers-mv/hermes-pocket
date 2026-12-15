@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 
 from .. import __version__
 from .. import agent as agent_mod
+from .. import approval_binding
 from .. import crash as crash_mod
 from .. import uploads as uploads_mod
 from ..cards.model import SCHEMA as CARD_SCHEMA
@@ -69,6 +70,9 @@ def build(ctx: Ctx) -> APIRouter:
             "wiki": wiki_health(p),  # WIKI1
             # HARDEN R1: {enforced: true|false|null, state, reason, deny_rules}
             "rules": rules_public(rules_status()),
+            # R1: {bound: true|false|null, reason}. false = Hermes lacks the approval-binding
+            # patch: the bridge refuses every approval answer (approval_binding_unavailable).
+            "approvals": approval_binding.health(state.caps),
             # ANYFILE: the app's attach cap and the kinds an upload may come back as.
             "uploads": {"max_bytes": settings.upload_max_bytes, "kinds": list(uploads_mod.KINDS)},
         }

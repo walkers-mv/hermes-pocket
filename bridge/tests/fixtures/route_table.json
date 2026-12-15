@@ -3099,6 +3099,44 @@
   {
    "type": "APIRoute",
    "path": "/sessions/{session_id}/runs/{run_id}/approval",
+   "name": "run_approval_pending",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [
+    "run_id",
+    "session_id"
+   ],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "session_id",
+    "run_id",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "run_approval_pending_sessions__session_id__runs__run_id__approval_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "run_approval_pending"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/sessions/{session_id}/runs/{run_id}/approval",
    "name": "run_approval",
    "methods": [
     "POST"
@@ -3944,6 +3982,10 @@
   [
    "GET /sessions/{session_id}/model",
    "POST /sessions/{session_id}/model"
+  ],
+  [
+   "GET /sessions/{session_id}/runs/{run_id}/approval",
+   "POST /sessions/{session_id}/runs/{run_id}/approval"
   ],
   [
    "GET /uploads/{upload_id}",

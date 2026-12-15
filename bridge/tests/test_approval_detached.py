@@ -12,7 +12,7 @@ from dataclasses import replace
 
 import pytest
 
-from conftest import RUNS_ID, SECRET_TEXT, auth
+from conftest import APPROVAL_ID, RUNS_ID, SECRET_TEXT, auth
 from hermes_mobile_bridge.config import DEFAULT_APPROVAL_TIMEOUT_S, approval_timeout_s
 from test_runs import open_and_drop
 from test_runs_path import approval_request
@@ -71,7 +71,8 @@ async def test_detached_approval_creates_pending_notification(app, client, fake,
     r = await client.get(f"/notifications/{row['event_id']}", headers=auth(token))
     n = r.json()
     assert n["kind"] == "approval" and n["state"] == "pending"
-    assert n["data"] == {"session_id": "s1", "run_id": RUNS_ID, "approval_id": f"{RUNS_ID}:1",
+    # R1/R4: Hermes's approval_id, so the Inbox's answer is bound to this approval.
+    assert n["data"] == {"session_id": "s1", "run_id": RUNS_ID, "approval_id": APPROVAL_ID,
                          "expires_at": T0 + 120}
     assert n["expires_at"] == T0 + 120  # from approvals.timeout, not the nested security.timeout
     assert SECRET_TEXT not in json.dumps(n)  # the command isn't copied into the notification
@@ -91,10 +92,12 @@ async def test_approval_expires_on_the_configured_timeout(app, client, fake, sto
     assert (await client.get(url, headers=auth(token))).json()["state"] == "pending"
     clock[0] = T0 + 120
     assert (await client.get(url, headers=auth(token))).json()["state"] == "expired"
-    # Hermes has denied it by now (fails closed): answering is Hermes's 409, state stays expired.
+    # Hermes has denied it by now (fails closed): the bridge refuses it as stale, state stays expired.
     fake.approval_pending = False
-    r = await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token), json={"choice": "once"})
-    assert r.status_code == 409
+    r = await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token),
+                          json={"choice": "once", "approval_id": APPROVAL_ID})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "approval_stale"
+    assert not [q for q in fake.requests if q["path"].endswith("/approval")]
     assert (await client.get(url, headers=auth(token))).json()["state"] == "expired"
     finish(fake)
 
@@ -112,7 +115,8 @@ async def test_expiry_follows_a_changed_config_without_restart(app, client, fake
 async def test_answered_approval_is_resolved(app, client, fake, store, pair_device, clock):
     token = await pair_device()
     row = await detached_approval(app, fake, store, token)
-    r = await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token), json={"choice": "deny"})
+    r = await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token),
+                          json={"choice": "deny", "approval_id": APPROVAL_ID})
     assert r.status_code == 200  # the fake now emits approval.responded, then completes the run
     run = app.state.bridge.runs.get(user_id=store.get_user("alice")["id"], profile="default",
                                     session_id="s1", run_id=RUNS_ID)
@@ -129,7 +133,8 @@ async def test_attached_reader_gets_no_approval_notification(app, client, fake, 
     t = asyncio.create_task(client.post("/sessions/s1/messages", headers=auth(token), json={"message": "x"}))
     await asyncio.wait_for(fake.streaming.wait(), 2)
     await asyncio.sleep(0.05)
-    await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token), json={"choice": "once"})
+    await client.post(f"/sessions/s1/runs/{RUNS_ID}/approval", headers=auth(token),
+                      json={"choice": "once", "approval_id": APPROVAL_ID})
     await asyncio.wait_for(t, 2)
     assert store.conn.execute("SELECT COUNT(*) FROM notifications WHERE kind='approval'").fetchone()[0] == 0
 

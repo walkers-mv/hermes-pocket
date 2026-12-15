@@ -473,6 +473,10 @@ class Notifier:
         Hermes denies it after approvals.timeout (fails closed), so the
         notification lapses to `expired` at `expires_at` unless it is answered
         first (`approval.responded` -> Store.resolve_approvals). Deduped per approval.
+
+        R4: content-free on purpose (ids and the deadline, never the command): the
+        Inbox fetches the command from GET /sessions/{id}/runs/{run_id}/approval and
+        enables Approve only after showing it, bound to `approval_id`.
         """
         data = {"session_id": session_id, "run_id": run_id, "approval_id": approval_id,
                 "expires_at": expires_at}

@@ -9,6 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
+from .. import approval_binding as binding
 from .. import notify
 from ..config import approval_timeout_s, hermes_config_path
 from ..db import Principal
@@ -141,7 +142,12 @@ def build(ctx: Ctx) -> APIRouter:
             # Hermes's approval.request has no deadline field: its timeout is
             # approvals.timeout in config.yaml (read-only, per notification).
             timeout = approval_timeout_s(hermes_config_path(settings.hermes_config_path))
-            approval_id = f"{run_id}:{int(req.get('approval_index') or 0)}"
+            # R1/R4: Hermes's approval_id, so the Inbox binds its answer to this approval
+            # (GET .../runs/{run_id}/approval). Without one (unpatched Hermes) a run-local
+            # id that the bridge will never accept an answer for: the user still learns
+            # something is waiting, and it can't be approved blind.
+            approval_id = binding.valid_approval_id(req.get("approval_id")) \
+                or f"{run_id}:{int(req.get('approval_index') or 0)}"
             event_id = state.notifier.approval(user_id=p.user_id, session_id=session_id, run_id=run_id,
                                                approval_id=approval_id, expires_at=state.clock() + timeout)
             log.info("approval detached session=%s run=%s event=%s timeout_s=%s",
@@ -150,9 +156,9 @@ def build(ctx: Ctx) -> APIRouter:
             log.warning("approval notify_failed session=%s run=%s kind=%s", session_id, run_id,
                         type(exc).__name__)
 
-    def resolve_approvals(p: Principal, run_id: str) -> None:
+    def resolve_approvals(p: Principal, run_id: str, approval_id: Optional[str] = None) -> None:
         try:
-            n = store.resolve_approvals(p.user_id, run_id, state.clock())
+            n = store.resolve_approvals(p.user_id, run_id, state.clock(), approval_id=approval_id)
             if n:
                 log.info("approval resolved run=%s notifications=%s", run_id, n)
         except Exception as exc:  # noqa: BLE001

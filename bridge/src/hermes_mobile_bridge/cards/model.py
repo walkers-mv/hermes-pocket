@@ -340,6 +340,8 @@ def _buttons(raw: Any, author: str, artifact_exists: Callable[[str], bool]) -> l
             action = {"type": kind, "session": _s(a.get("session"), 128)}
         else:  # approve (bridge-authored only)
             action = {"type": kind, "approval": _s(a.get("approval"), 128), "choice": _s(a.get("choice"), 16)}
+            if isinstance(a.get("approval_id"), str):  # R1: the one approval this button answers
+                action["approval_id"] = _s(a["approval_id"], 128)
         out.append({"id": bid, "label": label, "style": _enum(b.get("style"), BUTTON_STYLES, "secondary"),
                     "action": action})
     return out
@@ -464,12 +466,15 @@ _APPROVAL_BUTTONS = (("once", "Allow once", "primary"), ("deny", "Deny", "danger
 
 
 def approval_card(session_id: str, run_id: str, index: int, req: dict,
-                  expires_at: Optional[int] = None) -> dict:
+                  expires_at: Optional[int] = None, approval_id: Optional[str] = None) -> dict:
     """Bridge-authored card for an `approval.request` (HERMES_CHAT_PATH=runs).
 
     Author `bridge`, so no agent can forge one: agent cards may not use `approve`.
     `command` and `description` arrive already redacted by Hermes. `expires_at`
     (epoch s) is when Hermes denies it unanswered (approvals.timeout), for a countdown.
+    R1: every button carries `approval_id`, the one approval it answers. Without one
+    (Hermes lacks the approval-binding patch) the card has no buttons: the bridge would
+    refuse the answer anyway. R2: only once/deny buttons, whatever Hermes offers.
     """
     choices = req.get("choices") if isinstance(req.get("choices"), list) else ["once", "deny"]
     desc = req.get("description") if isinstance(req.get("description"), str) else ""
@@ -480,13 +485,15 @@ def approval_card(session_id: str, run_id: str, index: int, req: dict,
     if cmd:
         body.append({"type": "text", "text": cmd, "style": "mono"})
     body.append({"type": "text", "style": "caption",
-                 "text": "Hermes is waiting. If nobody answers in time, it's denied."})
+                 "text": "Hermes is waiting. If nobody answers in time, it's denied." if approval_id else
+                 "Hermes is waiting, but this box can't take phone answers for it (Hermes needs the "
+                 "approval-binding patch). Answer it on the box; unanswered means denied."})
     card = {
         "v": SCHEMA, "kind": "approval", "tone": "warn", "title": "Approval needed",
         "body": body,
         "actions": [{"id": c, "label": label, "style": style,
-                     "action": {"type": "approve", "approval": run_id, "choice": c}}
-                    for c, label, style in _APPROVAL_BUTTONS if c in choices],
+                     "action": {"type": "approve", "approval": run_id, "approval_id": approval_id, "choice": c}}
+                    for c, label, style in _APPROVAL_BUTTONS if c in choices] if approval_id else [],
         "fallback": {"text": f"Approval needed: {desc or 'a command'}"
                              + (f" — {cmd}" if cmd else "")
                              + ". Answer it in an app that supports approvals; unanswered means denied."},
