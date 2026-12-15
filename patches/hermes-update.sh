@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Guarded Hermes update (hardening A3a). One command instead of the runbook's
-# eight: record the version, `hermes update`, re-apply the five local patches in
+# eight: record the version, `hermes update`, re-apply the six local patches in
 # order, run every --check; on ANY failure, reinstall the recorded version, re-apply
 # and re-check the patches, and exit non-zero saying what failed.
 #
@@ -44,7 +44,8 @@ PATCHES=(  # order matters: each stacks on the ones before it
   apply-hermes-session-rewind-compress.sh  # S1
   apply-hermes-run-toolsets.sh           # S4
   apply-hermes-approval-rules.sh         # S5
-  apply-hermes-steer.sh                  # steer (LAST: stacks on S1+S4+S5)
+  apply-hermes-steer.sh                  # steer (stacks on S1+S4+S5)
+  apply-hermes-profile-confirm.sh        # R3 profile-confirm (LAST: stacks on steer)
 )
 
 DRY=0
@@ -94,7 +95,7 @@ if [ "$DRY" = 1 ]; then
   for p in "${PATCHES[@]}"; do say "  $n. $PATCHES_DIR/$p"; n=$((n + 1)); done
   for p in "${PATCHES[@]}"; do say "  $n. $PATCHES_DIR/$p --check   (must exit 0)"; n=$((n + 1)); done
   say "  on any failure: ${REINSTALL[*]}"
-  say "                  then re-apply and --check all five again"
+  say "                  then re-apply and --check all six again"
   say "  never run: $RESTART_CMD   (printed for you at the end)"
   exit 0
 fi
@@ -129,7 +130,7 @@ rollback() {  # $1 = what failed
   fi
   echo >&2
   echo "hermes-update: UPDATE FAILED ($why)." >&2
-  echo "hermes-update: Rolled back to $OLD; all five patches re-applied and checked." >&2
+  echo "hermes-update: Rolled back to $OLD; all six patches re-applied and checked." >&2
   echo "hermes-update: The gateway was not touched. Restarting it is safe but not needed: $RESTART_CMD" >&2
   exit 1
 }
@@ -153,8 +154,9 @@ FAILED=""
 apply_and_check || rollback "on $NEW: $FAILED"
 
 echo
-say "OK: Hermes $OLD -> $NEW, all five patches applied and checked."
+say "OK: Hermes $OLD -> $NEW, all six patches applied and checked."
 say "The gateway still runs the old code. Restart it when ready (not done here):"
 say "  $RESTART_CMD"
-say "then verify /v1/capabilities (session_rewind, session_compress, run_toolsets, approval_rules, run_steer)."
+say "then verify /v1/capabilities (session_rewind, session_compress, run_toolsets, approval_rules, run_steer)"
+say "and that /p/<profile>/health answers with X-Hermes-Profile: <profile> (profile-confirm)."
 exit 0

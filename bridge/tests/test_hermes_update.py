@@ -14,7 +14,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[2] / "patches" / "hermes-update.sh"
 NAMES = ["apply-hermes-cancel-on-disconnect.sh", "apply-hermes-session-rewind-compress.sh",
          "apply-hermes-run-toolsets.sh", "apply-hermes-approval-rules.sh",
-         "apply-hermes-steer.sh"]
+         "apply-hermes-steer.sh", "apply-hermes-profile-confirm.sh"]
 
 
 def exe(path: Path, body: str) -> None:
