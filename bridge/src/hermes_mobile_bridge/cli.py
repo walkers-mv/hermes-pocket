@@ -130,6 +130,109 @@ def cmd_kanban_migrate(args, store: Store, settings: Settings, native=None) -> i
     return 0
 
 
+# ------------------------------------------------------------ R7 monitoring tokens
+def _write_secret(path: str, token: str) -> None:
+    """Write `token` to `path` atomically, mode 0600 (never through the terminal)."""
+    path = os.path.expanduser(path)
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, mode=0o700, exist_ok=True)
+    tmp = f"{path}.new.{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(token)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _emit_monitor_token(args, token: str, what: str) -> int:
+    if args.token_file:
+        try:
+            _write_secret(args.token_file, token)
+        except OSError as exc:
+            print(f"error: could not write {args.token_file} ({type(exc).__name__}); "
+                  f"the token was {what} but not saved: rotate it again", file=sys.stderr)
+            return 1
+        print(f"{what} monitoring token {args.name!r}; written to {args.token_file} (mode 600)")
+        return 0
+    print(f"{what} monitoring token {args.name!r} (shown once; read-only: GET /health and "
+          f"GET /agent/status only):", file=sys.stderr)
+    print(token)
+    return 0
+
+
+def cmd_monitor_create(args, store: Store, settings: Settings) -> int:
+    try:
+        _, token = store.create_monitor_token(args.name)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:  # sqlite IntegrityError: the name is taken
+        print(f"error: {type(exc).__name__}: a monitoring token named {args.name!r} exists "
+              "(use rotate)", file=sys.stderr)
+        return 2
+    return _emit_monitor_token(args, token, "created")
+
+
+def cmd_monitor_rotate(args, store: Store, settings: Settings) -> int:
+    token = store.rotate_monitor_token(args.name)
+    if token is None:
+        if not args.create:
+            print(f"error: no active monitoring token {args.name!r} (add --create)", file=sys.stderr)
+            return 1
+        return cmd_monitor_create(args, store, settings)
+    return _emit_monitor_token(args, token, "rotated")
+
+
+def cmd_monitor_revoke(args, store: Store, settings: Settings) -> int:
+    if store.revoke_monitor_token(args.name):
+        print(f"revoked monitoring token {args.name!r}")
+        return 0
+    print(f"error: no active monitoring token {args.name!r}", file=sys.stderr)
+    return 1
+
+
+def cmd_monitor_list(args, store: Store, settings: Settings) -> int:
+    rows = store.list_monitor_tokens()
+    if not rows:
+        print("no monitoring tokens")
+    for r in rows:
+        status = f"revoked {_fmt_ts(r['revoked_at'])}" if r["revoked_at"] else "active"
+        print(f"{r['id']:>4}  {clean_device_name(r['name'])[:32]:<32} created {_fmt_ts(r['created_at'])}  "
+              f"last used {_fmt_ts(r['last_used_at'])}  {status}")
+    return 0
+
+
+def cmd_monitor_check(args, store: Store, settings: Settings) -> int:
+    """R7: what the token in --token-file is. Exit 0 = a monitoring token; 3 = a FULL-PRIVILEGE
+    device token (works, but should be migrated); 1 = revoked/unknown/unreadable."""
+    path = os.path.expanduser(args.token_file)
+    try:
+        with open(path) as f:
+            token = f.read().strip()
+    except OSError as exc:
+        print(f"error: can't read {args.token_file} ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    kind = store.token_kind(token) if token else "unknown"
+    if kind == "monitor":
+        print(f"{args.token_file}: monitoring token (read-only: /health, /agent/status)")
+        return 0
+    if kind == "device":
+        print(f"WARNING: {args.token_file} holds a FULL-PRIVILEGE device token (it can do anything "
+              "its user can). Migrate: `hermes-mobile monitor-token rotate ops-healthcheck --create "
+              f"--token-file {args.token_file}`, then `hermes-mobile devices revoke <id>` for the "
+              "old ops-healthcheck device (see docs/ops-runbook.md).", file=sys.stderr)
+        return 3
+    print(f"error: {args.token_file} holds a {kind} token", file=sys.stderr)
+    return 1
+
+
 # ------------------------------------------------------------ KANBAN dispatcher (P1b)
 def cmd_token_create(args, store: Store, settings: Settings) -> int:
     from .kanban_dispatch import DispatchStore
@@ -447,6 +550,25 @@ def build_parser() -> argparse.ArgumentParser:
         x = stsub.add_parser(verb)
         x.add_argument("id", type=int)
         x.set_defaults(func=fn)
+
+    mt = sub.add_parser("monitor-token", help="read-only monitoring credentials (GET /health, "
+                                              "GET /agent/status only)")
+    mtsub = mt.add_subparsers(dest="monitorcmd", required=True)
+    for verb, fn in (("create", cmd_monitor_create), ("rotate", cmd_monitor_rotate)):
+        x = mtsub.add_parser(verb)
+        x.add_argument("name", help="e.g. ops-healthcheck")
+        x.add_argument("--token-file", help="write the token here (mode 600) instead of printing it")
+        if verb == "rotate":
+            x.add_argument("--create", action="store_true", help="create it if there is no active one")
+        x.set_defaults(func=fn)
+    x = mtsub.add_parser("revoke")
+    x.add_argument("name")
+    x.set_defaults(func=cmd_monitor_revoke)
+    mtsub.add_parser("list").set_defaults(func=cmd_monitor_list)
+    x = mtsub.add_parser("check", help="say whether a token file holds a monitoring or a "
+                                       "full-privilege device token (exit 3 = device)")
+    x.add_argument("--token-file", required=True)
+    x.set_defaults(func=cmd_monitor_check)
 
     dp = sub.add_parser("dispatch", help="the kanban dispatcher's kill switch")
     dpsub = dp.add_subparsers(dest="dispatchcmd", required=True)

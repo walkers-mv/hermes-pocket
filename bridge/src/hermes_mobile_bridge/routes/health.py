@@ -41,7 +41,7 @@ def build(ctx: Ctx) -> APIRouter:
     @router.get("/health")
     async def health(p: Principal = Depends(principal)):
         await refresh_caps()
-        cmds = await command_map(p, models=True)
+        cmds = None if p.monitor else await command_map(p, models=True)
         t0 = time.monotonic()
         up: dict[str, Any] = {"reachable": False}
         try:
@@ -53,6 +53,11 @@ def build(ctx: Ctx) -> APIRouter:
         except (httpx.HTTPError, ValueError) as exc:
             up["error"] = type(exc).__name__
         up["latency_ms"] = round((time.monotonic() - t0) * 1000, 1)
+        if p.monitor:
+            # R7: what monitoring needs, nothing about any user, profile or device.
+            return {"status": "ok" if up["reachable"] else "degraded", "api_version": API_VERSION,
+                    "bridge": {"version": __version__}, "upstream": up, "credential": "monitor",
+                    "rules": rules_public(rules_status())}
         return {
             "status": "ok" if up["reachable"] else "degraded",
             "api_version": API_VERSION,
@@ -158,6 +163,19 @@ def build(ctx: Ctx) -> APIRouter:
         if started_commit is None:
             errors["bridge.commit"] = "not running from a git checkout"
         snap = status_patches(errors)
+        if p.monitor:
+            # R7: bridge/gateway/patch/rules state only: no model, jobs, devices, crashes
+            # or user (they're per user, and a monitoring credential belongs to none).
+            gateway = await status_gateway(errors)
+            await caps()
+            rules = rules_public(rules_status())
+            alerts = ([{"id": "rules_not_enforced", "level": "red", "title": "Block rules NOT enforced",
+                        "detail": rules["reason"]}] if rules["enforced"] is False else [])
+            log.info("agent status monitor errors=%s patches=%s", ",".join(sorted(errors)) or "-",
+                     snap["state"])
+            return {"bridge": bridge, "gateway": gateway, "patches": snap["patches"],
+                    "patch_check": patch_check_public(snap), "errors": errors, "rules": rules,
+                    "alerts": alerts, "credential": "monitor"}
         gateway, jobs = await asyncio.gather(status_gateway(errors), status_jobs(p, errors))
         devices = [{"id": d["id"], "name": d["name"], "last_seen": d["last_seen_at"],
                     "this_device": d["id"] == p.device_id} for d in store.user_devices(p.user_id)]

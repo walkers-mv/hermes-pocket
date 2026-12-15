@@ -156,6 +156,24 @@ artifacts. An existing user just gets a new code. Device names are cleaned at pa
 (control characters such as ESC dropped, whitespace collapsed, at most 64 characters) and
 again when `devices list` prints them.
 
+**Monitoring tokens (R7).** Health checks and `deploy.sh --status` use a read-only
+monitoring token (`hmon_…`, table `monitor_tokens`, sha256 only), not a device: it
+belongs to no user and the auth dependency lets it call exactly `GET /health` and
+`GET /agent/status` (an allowlist, so a new route is closed to it by default; every other
+route answers `403 monitor_scope`). Both answer it with `"credential": "monitor"` and no
+user, profile, device, model, jobs, crash or command details.
+
+```sh
+uv run hermes-mobile monitor-token create ops-healthcheck --token-file ~/.config/hermes-mobile/healthcheck_token
+uv run hermes-mobile monitor-token rotate ops-healthcheck [--create] [--token-file F]
+uv run hermes-mobile monitor-token revoke ops-healthcheck
+uv run hermes-mobile monitor-token list
+uv run hermes-mobile monitor-token check --token-file F   # exit 3: a full-privilege DEVICE token
+```
+
+Without `--token-file` the token is printed once on stdout. Migrating an old
+`ops-healthcheck` device: docs/ops-runbook.md, "Healthcheck token".
+
 `pair` prints a 10-character code (unambiguous alphabet, case and dashes
 ignored). It works **once**, for **10 minutes**. The phone exchanges it:
 
@@ -189,7 +207,7 @@ errors (e.g. `404 session_not_found`) pass through with their status.
 | Method | Path | Upstream |
 | --- | --- | --- |
 | POST | `/pair` | — |
-| GET | `/health` | `GET /health` → `{status: ok\|degraded, api_version, bridge, upstream: {reachable, version, latency_ms}, user, admin, profile}` (`admin`: this device's user may use the admin-only routes) |
+| GET | `/health` | `GET /health` → `{status: ok\|degraded, api_version, bridge, upstream: {reachable, version, latency_ms}, user, admin, profile}` (`admin`: this device's user may use the admin-only routes). With a monitoring token (R7): only `{status, api_version, bridge, upstream, rules, credential: "monitor"}` |
 | GET | `/sessions?limit&offset` | `GET /p/{profile}/api/sessions` |
 | POST | `/sessions` `{title?}` | `POST /p/{profile}/api/sessions` (only `title` is forwarded; Hermes mints the id) |
 | PATCH | `/sessions/{id}` `{title}` | `PATCH /p/{profile}/api/sessions/{id}` (rename; only the trimmed `title` is forwarded, empty/whitespace → `400 invalid_title`; title is never logged) |
@@ -1479,10 +1497,11 @@ systemd-analyze --user verify ~/.config/systemd/user/hermes-mobile-bridge.servic
 ```
 
 To cut over from a hand-started bridge, run
-`BRIDGE_HOST=100.x.y.z HC_USER=<existing user> bridge/deploy/swap-to-systemd.sh`
+`BRIDGE_HOST=100.x.y.z bridge/deploy/swap-to-systemd.sh`
 (`--check` first for a no-change preflight). It finds whoever owns
 `$BRIDGE_HOST:8643` and refuses unless that's a `hermes-mobile serve`. It
-mints the `ops-healthcheck` token if needed, stops the old process, then
+mints the read-only `ops-healthcheck` monitoring token if needed (R7:
+`hermes-mobile monitor-token`; `GET /health` and `GET /agent/status` only), stops the old process, then
 `daemon-reload` + `enable` + `restart`s the unit, and waits up to 20 s for an
 authed `GET /health` 200 *served by the unit's MainPID*. On failure it prints
 the reason, the unit state and the last 20 journal lines, then stops and

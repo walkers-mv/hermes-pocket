@@ -3,19 +3,23 @@
 # USER unit hermes-mobile-bridge.service, with automatic rollback.
 #
 #   bridge/deploy/swap-to-systemd.sh          # do it
-#   bridge/deploy/swap-to-systemd.sh --check  # preflight only, change nothing (no pairing either)
+#   bridge/deploy/swap-to-systemd.sh --check  # preflight only, change nothing (no token minting either)
 #
 # Safe to re-run: if the unit already owns the port and is healthy, it exits 0
-# without touching anything. Never prints the API key or the device token.
+# without touching anything. Never prints the API key or the healthcheck token.
 #
-# TEMPLATE: set BRIDGE_HOST (this node's `tailscale ip -4`; default: asks tailscale) and
-# HC_USER (an EXISTING bridge user, e.g. the admin you paired first) before running.
+# TEMPLATE: set BRIDGE_HOST (this node's `tailscale ip -4`; default: asks tailscale)
+# before running.
 #
-# Health checks need a device token. The script keeps one for a device named
-# "ops-healthcheck" (user $HC_USER) at
-# ~/.config/hermes-mobile/healthcheck_token (0600), and pairs one through the
-# running bridge if that file is missing or rejected. Revoke it any time with
-# `hermes-mobile devices revoke <id>`; the next run pairs a new one.
+# Health checks need a token. R7: it is a READ-ONLY monitoring token named
+# "ops-healthcheck" (GET /health and GET /agent/status only; no user, no device), kept at
+# ~/.config/hermes-mobile/healthcheck_token (0600). If that file is missing or rejected,
+# the script mints one with `hermes-mobile monitor-token rotate ops-healthcheck --create
+# --token-file ...` (on the DB, offline). Revoke it any time with
+# `hermes-mobile monitor-token revoke ops-healthcheck`; the next run mints a new one.
+# A file still holding an old full-privilege ops-healthcheck DEVICE token keeps working,
+# with a warning (migrate: docs/ops-runbook.md, "Healthcheck token"). HC_USER is no
+# longer needed (ignored).
 #
 # SWAP_PORT / SWAP_UNIT / SWAP_DB / SWAP_TOKEN_FILE override the production
 # values, only for rehearsing against a test unit (e.g. port 8645).
@@ -42,7 +46,6 @@ ENV_FILE=$CONF_DIR/bridge.env
 TOKEN_FILE=${SWAP_TOKEN_FILE:-$CONF_DIR/healthcheck_token}
 DB=${SWAP_DB:-$DEFAULT_DB}
 BIN=$BRIDGE_DIR/.venv/bin/hermes-mobile
-HC_USER=${HC_USER:?set HC_USER to an existing bridge user (see hermes-mobile devices list)}
 WAIT_S=20
 STATE_DIR=$HOME/.local/state/hermes-mobile
 ROLLBACK_LOG=$STATE_DIR/adhoc-bridge${SWAP_PORT:+-$SWAP_PORT}.log
@@ -81,21 +84,23 @@ check_health() {
   [[ $HEALTH_CODE == 200 ]]
 }
 
-ensure_token() {  # needs *some* bridge on $PORT serving $DB
-  check_health && return 0
+warn_if_full_privilege() {  # R7: after a 200, say if the token is an old device token
+  [[ $HEALTH_BODY == *'"credential":"monitor"'* ]] && return 0
+  log "WARN: $TOKEN_FILE is a FULL-PRIVILEGE device token. Migrate to a read-only one:"
+  log "WARN:   $BIN monitor-token rotate ops-healthcheck --create --token-file $TOKEN_FILE"
+  log "WARN:   then revoke the old ops-healthcheck device (docs/ops-runbook.md, \"Healthcheck token\")"
+}
+
+ensure_token() {  # a 200 needs *some* bridge on $PORT serving $DB
+  if check_health; then warn_if_full_privilege; return 0; fi
+  if (( CHECK_ONLY )); then log "no working healthcheck token (--check won't mint one)"; return 1; fi
+  log "no working healthcheck token; minting monitoring token 'ops-healthcheck' (read-only)"
+  (cd "$BRIDGE_DIR" && HERMES_MOBILE_DB=$DB "$BIN" monitor-token rotate ops-healthcheck --create \
+     --token-file "$TOKEN_FILE" >/dev/null) || { log "could not mint a monitoring token"; return 1; }
   [[ -n $(port_pid) ]] || return 1
-  if (( CHECK_ONLY )); then log "no working healthcheck token (--check won't pair one)"; return 1; fi
-  log "no working healthcheck token; pairing device 'ops-healthcheck' for user $HC_USER"
-  local code tok
-  code=$(cd "$BRIDGE_DIR" && HERMES_MOBILE_DB=$DB "$BIN" pair --user "$HC_USER" \
-         | sed -n 's/.*: \([A-Z0-9-]\{10,\}\)$/\1/p' | head -1)
-  [[ -n $code ]] || { log "could not mint a pair code"; return 1; }
-  tok=$(curl -s -m 5 -X POST "$BASE/pair" -H 'content-type: application/json' \
-          --data-binary @<(printf '{"code":"%s","device_name":"ops-healthcheck"}' "$code") \
-        | python3 -c 'import sys,json; print(json.load(sys.stdin).get("token",""))' 2>/dev/null)
-  [[ -n $tok ]] || { log "POST /pair did not return a token"; return 1; }
-  printf '%s' "$tok" > "$TOKEN_FILE.new" && chmod 600 "$TOKEN_FILE.new" && mv "$TOKEN_FILE.new" "$TOKEN_FILE"
-  check_health
+  check_health && return 0
+  log "the bridge on :$PORT refused the new monitoring token (HTTP $HEALTH_CODE); a bridge older than R7 does not know them"
+  return 1
 }
 
 wait_healthy() {  # up to $WAIT_S seconds for 200 from the unit's own process
@@ -165,7 +170,7 @@ if [[ -n $OLD_PID ]]; then
   if ensure_token; then
     log "pre-swap health: 200 $HEALTH_BODY"
   elif (( CHECK_ONLY )); then
-    log "WARN: pre-swap authed health is HTTP $HEALTH_CODE; a real run will pair 'ops-healthcheck' first"
+    log "WARN: pre-swap authed health is HTTP $HEALTH_CODE; a real run will mint 'ops-healthcheck' first"
   else
     die "pre-swap health check against pid $OLD_PID failed (HTTP $HEALTH_CODE); not swapping"
   fi
@@ -198,7 +203,7 @@ if [[ -z $FAIL ]]; then
   exit 0
 fi
 
-# First-ever run with no prior bridge: no token yet, so try pairing via the unit.
+# First-ever run with no prior bridge: no token yet, so mint one and check the unit.
 if [[ -z $OLD_PID && $(systemctl --user is-active "$UNIT") == active ]] && ensure_token && wait_healthy; then
   log "OK: $UNIT pid $(unit_pid) is serving $BASE (token bootstrapped)"
   exit 0
