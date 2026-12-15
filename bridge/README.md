@@ -193,7 +193,7 @@ errors (e.g. `404 session_not_found`) pass through with their status.
 | GET | `/sessions?limit&offset` | `GET /p/{profile}/api/sessions` |
 | POST | `/sessions` `{title?}` | `POST /p/{profile}/api/sessions` (only `title` is forwarded; Hermes mints the id) |
 | PATCH | `/sessions/{id}` `{title}` | `PATCH /p/{profile}/api/sessions/{id}` (rename; only the trimmed `title` is forwarded, empty/whitespace → `400 invalid_title`; title is never logged) |
-| DELETE | `/sessions/{id}` | `DELETE /p/{profile}/api/sessions/{id}` → `{object: "hermes.session.deleted", id, deleted}`; `409 stream_active` while a response is streaming for it |
+| DELETE | `/sessions/{id}` | `DELETE /p/{profile}/api/sessions/{id}` → `{object: "hermes.session.deleted", id, deleted}`; `409 stream_active` while a response is streaming for it. On success the bridge drops what it kept of the chat (uploads, cards, run buffers, its rows) |
 | GET | `/sessions/{id}/messages` | `GET /p/{profile}/api/sessions/{id}/messages`; assistant messages that reference an artifact get an added `artifacts: [...]` |
 | POST | `/sessions/{id}/messages` `{message}` | `session`: `POST /p/{profile}/api/sessions/{id}/chat/stream` (SSE), with the artifact/card instructions as `system_message`. `runs`: `POST /p/{profile}/v1/runs` + `GET .../v1/runs/{run_id}/events`, translated (see Chat path) |
 | POST | `/sessions/{id}/cancel` | `session`: closes the upstream stream. `runs`: `POST /p/{profile}/v1/runs/{run_id}/stop` (see Cancellation) |
@@ -266,7 +266,8 @@ picks a turn back up after the phone locked or lost signal.
 - Buffers are in memory (`runs.py`): up to 10 000 events or 8 MB per run
   (configurable, see Environment). A finished run's buffer is kept for 30
   minutes (`HERMES_MOBILE_RUN_RETAIN_S`), and only the newest 16 are kept.
-  The TTL applies to the buffer, never to the run.
+  The TTL applies to the buffer, never to the run. Closing, expiring or deleting
+  a chat evicts its runs' buffers at once, for every user (R6): resume is then a 404.
 - `404 run_not_available`: an unknown run, one whose buffer was pruned, or
   someone else's run (deliberately indistinguishable). This is the normal
   cold-start case after a long absence. The run finished and its reply is in
@@ -1059,10 +1060,17 @@ Read-only: nothing is ever applied without a PUT. Dismiss is phone-local.
 - Refused with `409 temporary_chat`: compress (a rotation would move the chat
   out from under its purge), fork and branch (permanent copies), remember and
   save-skill.
-- `POST /sessions/{id}/close` → cancels a live turn (Hermes `/stop`), then
-  purges: Hermes `DELETE` (404 counts as gone), the chat's uploads, and every
-  bridge row naming it. 204; 404 when it isn't (or is no longer) this user's
-  temporary chat, so a normal chat is never deleted by close. Hermes unreachable
+- "Temporary" is the session's, not its creator's (R6): sessions are shared by a
+  profile's users, so every one of them gets the flag, the narrowed toolsets and
+  the refusals above, and any of them may close it.
+- `POST /sessions/{id}/close` → cancels every live turn on it (Hermes `/stop`), then
+  purges: Hermes `DELETE` (404 counts as gone), the chat's uploads, every bridge
+  row naming it (flags, model, approval history, reactions/replies, rendered cards,
+  turn and run-log rows, notifications pointing at it), and its runs' replay
+  buffers (resume → 404 at once, not after `RUN_RETAIN_S`). 204; 404 when it isn't
+  (or is no longer) a temporary chat in this profile, so a normal chat is never
+  deleted by close. Rendered cards stored by a bridge from before R6 carry no chat
+  id and are left as they are; re-reading their chat's history tags them. Hermes unreachable
   → 502, the row stays for the sweep.
 - Sweep: once at startup (catches TTLs that passed while the bridge was down),
   then every 60 s; skips a chat with a live turn until it ends.
