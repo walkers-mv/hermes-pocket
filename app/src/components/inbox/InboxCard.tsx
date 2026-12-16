@@ -288,10 +288,19 @@ export function SwipeToDismiss({ onDismiss, children, label }: { onDismiss: () =
   });
   return (
     <View style={styles.swipeWrap}>
-      <View style={[StyleSheet.absoluteFill, styles.swipeBg, { backgroundColor: theme.surfaceAlt }]}>
+      {/* Glass cards are see-through: the "Dismiss" backing shows only while the card is moving. */}
+      <Animated.View
+        pointerEvents="none"
+        testID="swipe-dismiss-bg"
+        style={[
+          StyleSheet.absoluteFill,
+          styles.swipeBg,
+          { backgroundColor: theme.surfaceAlt, opacity: dx.interpolate({ inputRange: [-48, -8, 8, 48], outputRange: [1, 0, 0, 1], extrapolate: 'clamp' }) },
+        ]}
+      >
         <Text style={[styles.swipeText, { color: theme.textDim }]}>Dismiss</Text>
         <Text style={[styles.swipeText, { color: theme.textDim }]}>Dismiss</Text>
-      </View>
+      </Animated.View>
       <Animated.View
         {...responder.panHandlers}
         accessible={false}
