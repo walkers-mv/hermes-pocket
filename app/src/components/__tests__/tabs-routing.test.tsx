@@ -5,9 +5,9 @@
 import { Stack } from 'expo-router';
 import { renderRouter, screen, fireEvent, act } from 'expo-router/testing-library';
 import { Text } from 'react-native';
-import TabsLayout from '../(tabs)/_layout';
-import WorkScreen from '../(tabs)/work';
-import LibraryScreen from '../(tabs)/library';
+import TabsLayout from '../../app/(tabs)/_layout';
+import WorkScreen from '../../app/(tabs)/work';
+import LibraryScreen from '../../app/(tabs)/library';
 
 const mockRequest = jest.fn(async (path: string): Promise<unknown> => {
   if (path.startsWith('/pulse')) return { counts: { unread: 0, approvals: 1, running: 0, blocked: 0 }, needs_you: {}, running: {}, today: {}, up_next: [] };
