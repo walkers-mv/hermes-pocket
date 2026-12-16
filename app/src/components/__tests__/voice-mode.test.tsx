@@ -27,7 +27,7 @@ jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 
-const card = parseCard({
+const cardRaw = {
   v: 1,
   id: 'c_ap_0123456789abcd',
   kind: 'approval',
@@ -39,7 +39,8 @@ const card = parseCard({
   text: 'Approval needed: Delete a folder — rm -rf x. Answer it in an app that supports approvals; unanswered means denied.',
   // F1/F2: the bridge's structured command is what makes Approve possible; the text is display-only.
   approval: { command: 'rm -rf x', description: 'Delete a folder', command_complete: true },
-})!;
+};
+const card = parseCard(cardRaw)!;
 
 const user = (status: ChatItem['status'] = 'sent'): ChatItem => ({ id: 'u1', role: 'user', content: 'clean up', status, tools: [] });
 const reply = (status: ChatItem['status'], content = '', cards?: ChatItem['cards']): ChatItem => ({
@@ -179,6 +180,32 @@ describe('approvals (D13): read aloud, mic closed, tap only', () => {
     await fireEvent.press(screen.getByTestId('approval-once'));
     expect(approvals.onAnswer).toHaveBeenCalledWith(card, 'once');
     expect(sttFake.listenOnce).not.toHaveBeenCalled();
+  });
+
+  it('R1: a 1201-char bridge card (fallback clipped at 1200) shows the whole command on screen and never reads a clipped one', async () => {
+    const long = parseCard(require('./fixtures/bridge-approval-cards.json')['1201'])!;
+    const approvals = ctx({ runId: 'run_1', allCards: [long] });
+    await render(<VoiceMode {...base({ items: [user(), reply('streaming', '', [long])], busy: true, approvals })} />);
+    await waitFor(() => expect(spoken()).toMatch(/^Approval needed\./));
+    expect(spoken()).toContain('Print a long line — the command is on the screen');
+    expect(spoken()).not.toContain('aaaa');
+    const shown = screen.getByTestId('approval-command');
+    expect(shown.props.children).toBe(long.approval!.command);
+    expect(String(shown.props.children).endsWith('#END1201')).toBe(true);
+    expect(screen.getByTestId('voice-approval-scroll')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('approval-once'));
+    expect(approvals.onAnswer).toHaveBeenCalledWith(long, 'once');
+  });
+
+  it('R1: description only → read aloud, Approve off, Deny on', async () => {
+    const desc = parseCard({ ...JSON.parse(JSON.stringify(cardRaw)), approval: { command: '', description: 'Update the application' } })!;
+    const approvals = ctx({ allCards: [desc] });
+    await render(<VoiceMode {...base({ items: [user(), reply('streaming', '', [desc])], busy: true, approvals })} />);
+    await waitFor(() => expect(spoken()).toContain('Update the application'));
+    await fireEvent.press(screen.getByTestId('approval-once'));
+    expect(approvals.onAnswer).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('approval-deny'));
+    expect(approvals.onAnswer).toHaveBeenCalledWith(desc, 'deny');
   });
 
   it('a transcript of "approve" in flight when the approval arrives is dropped, not sent or answered', async () => {
