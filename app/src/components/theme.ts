@@ -58,6 +58,9 @@ export type Theme = {
   glow: { color: string; radius: number };
   /** Active-tab metallic ring (ChromeRing). */
   chrome: { colors: readonly string[]; locations: readonly number[]; inner: string; shadow: string; shadowOpacity: number };
+  /** Translucent amber callout fill and its hairline (warnings on glass; the docked approval's attention edge). */
+  warnTint: string;
+  warnEdge: string;
   /** Card lift shadow, legacy iOS shadow* form (cardStyle now uses `cardShadow`). */
   lift: { color: string; opacity: number; radius: number; offsetY: number };
   /**
@@ -195,6 +198,8 @@ const light: Theme = {
     glow: 'rgba(63,224,160,0.28)',
   },
   glow: { color: 'rgba(60,220,150,0.45)', radius: 20 },
+  warnTint: 'rgba(255,241,220,0.55)',
+  warnEdge: 'rgba(232,89,12,0.28)',
   chrome: { colors: CHROME_COLORS, locations: CHROME_LOCATIONS, inner: '#FFFFFF', shadow: '#000000', shadowOpacity: 0.12 },
   lift: { color: '#283250', opacity: 0.08, radius: 16, offsetY: 12 },
   cardShadow: 'inset 0 1px 0 #FFFFFF, 0 0 0 1px rgba(20,24,40,0.07), 0 10px 28px rgba(40,50,80,0.10)',
@@ -281,6 +286,8 @@ const dark: Theme = {
     glow: 'rgba(56,214,166,0.28)',
   },
   glow: { color: 'rgba(182,240,138,0.45)', radius: 22 },
+  warnTint: 'rgba(242,166,90,0.10)',
+  warnEdge: 'rgba(242,166,90,0.35)',
   chrome: { colors: CHROME_COLORS, locations: CHROME_LOCATIONS, inner: '#121413', shadow: '#000000', shadowOpacity: 0.5 },
   lift: { color: '#000000', opacity: 0.35, radius: 15, offsetY: 10 },
   cardShadow: 'inset 0 1px 0 rgba(255,255,255,0.06), 0 10px 30px rgba(0,0,0,0.35)',

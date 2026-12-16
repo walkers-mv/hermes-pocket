@@ -25,7 +25,7 @@ export const youText = StyleSheet.create({
 /** Warn / info note inside a card (warnBg pill). */
 export const noteStyle = (theme: Theme): StyleProp<TextStyle> => [
   youText.meta,
-  { color: theme.warnText, backgroundColor: theme.warnBg, padding: 10, borderRadius: 12, overflow: 'hidden' },
+  { color: theme.warnText, backgroundColor: theme.warnTint, borderColor: theme.warnEdge, borderWidth: StyleSheet.hairlineWidth, padding: 10, borderRadius: 12, overflow: 'hidden' },
 ];
 
 /** "BOX", "PUSH NOTIFICATIONS": 12px 600 uppercase, textDim. The text is passed as is. */
@@ -39,17 +39,17 @@ export function SectionLabel({ children, style }: { children: ReactNode; style?:
 }
 
 /**
- * A 7px status dot with a soft glow in its own colour (board G4: Reachable / Up / Registered).
- * iOS: a coloured shadow. Android: plain views only (it repeats per list row, so no SVG):
- * a small translucent ring around the dot.
+ * A crisp 7px status dot (board G4). `glow` (online / accent dots only) adds a tight glow in
+ * its own colour: iOS a small coloured shadow, Android plain views (it repeats per list row,
+ * so no SVG): a 2px translucent ring. Muted / offline dots have no glow.
  */
-export function StatusDot({ color, testID }: { color: string; testID?: string }) {
-  const glow: ViewStyle | null =
-    Platform.OS === 'ios' ? { shadowColor: color, shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } } : null;
+export function StatusDot({ color, glow = false, testID }: { color: string; glow?: boolean; testID?: string }) {
+  const iosGlow: ViewStyle | null =
+    glow && Platform.OS === 'ios' ? { shadowColor: color, shadowOpacity: 0.75, shadowRadius: 3, shadowOffset: { width: 0, height: 0 } } : null;
   return (
     <View style={styles.dotBox} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {Platform.OS !== 'ios' && <View testID="status-dot-ring" style={[styles.dotRing, { backgroundColor: color }]} />}
-      <View style={[styles.dot, { backgroundColor: color }, glow]} />
+      {glow && Platform.OS !== 'ios' && <View testID="status-dot-ring" style={[styles.dotRing, { backgroundColor: color }]} />}
+      <View style={[styles.dot, { backgroundColor: color }, iosGlow]} />
     </View>
   );
 }
@@ -127,7 +127,7 @@ export function ChipButton({ label, onPress, disabled, busy, testID, accessibili
 const styles = StyleSheet.create({
   dotBox: { width: 7, height: 7, marginRight: 8 },
   dot: { width: 7, height: 7, borderRadius: 3.5 },
-  dotRing: { position: 'absolute', left: -3, top: -3, width: 13, height: 13, borderRadius: 6.5, opacity: 0.28 },
+  dotRing: { position: 'absolute', left: -2, top: -2, width: 11, height: 11, borderRadius: 5.5, opacity: 0.25 },
   fill: { width: '100%' },
   btnText: { fontSize: 15, lineHeight: 20, textAlign: 'center' },
   chip: { borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },

@@ -10,16 +10,23 @@ const setOS = (os: 'ios' | 'android') => Object.defineProperty(Platform, 'OS', {
 const flat = (s: unknown) => StyleSheet.flatten(s as never) as Record<string, unknown>;
 afterEach(() => setOS(realOS as 'ios' | 'android'));
 
-it('StatusDot on Android: a translucent ring view, no SVG halo', async () => {
+it('StatusDot muted (no glow): a crisp dot, no ring, no halo', async () => {
   setOS('android');
-  await render(<StatusDot color="#4BE3A0" testID="dot" />);
+  await render(<StatusDot color="#98A29C" />);
+  expect(screen.queryByTestId('status-dot-ring', { includeHiddenElements: true })).toBeNull();
+  expect(screen.queryByTestId('accent-halo', { includeHiddenElements: true })).toBeNull();
+});
+
+it('StatusDot glowing on Android: a tight translucent ring view, no SVG halo', async () => {
+  setOS('android');
+  await render(<StatusDot color="#4BE3A0" glow testID="dot" />);
   expect(screen.queryByTestId('accent-halo', { includeHiddenElements: true })).toBeNull();
   expect(flat(screen.getByTestId('status-dot-ring', { includeHiddenElements: true }).props.style)).toMatchObject({ backgroundColor: '#4BE3A0' });
 });
 
 it('StatusDot on iOS: a coloured shadow, no ring', async () => {
   setOS('ios');
-  await render(<StatusDot color="#4BE3A0" />);
+  await render(<StatusDot color="#4BE3A0" glow />);
   expect(screen.queryByTestId('status-dot-ring', { includeHiddenElements: true })).toBeNull();
 });
 

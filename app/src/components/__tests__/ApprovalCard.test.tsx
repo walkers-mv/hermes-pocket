@@ -187,10 +187,10 @@ describe('answers', () => {
     expect(StyleSheet.flatten(screen.getByTestId(`${T}-status`).props.style).color).toBe(theme.successText);
   });
 
-  it('docked owns the attention look: rounded badge border with margin', async () => {
+  it('docked owns the attention look: rounded translucent amber (warnEdge) border with margin', async () => {
     await render(<ApprovalCard model={model()} variant="docked" />);
     const st = StyleSheet.flatten(screen.getByTestId(T).props.style);
-    expect(st).toMatchObject({ borderWidth: 1.5, borderRadius: 16, marginHorizontal: 12, padding: 12, borderColor: theme.badge });
+    expect(st).toMatchObject({ borderWidth: 1.5, borderRadius: 16, marginHorizontal: 12, padding: 12, borderColor: theme.warnEdge });
   });
 
   it('docked maxHeight: the card is bounded and only the command scrolls (whole command inside)', async () => {
