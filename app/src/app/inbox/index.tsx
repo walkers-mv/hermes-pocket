@@ -136,6 +136,7 @@ export default function InboxScreen() {
               onPress={() => open(item)}
               onOpenChat={item.sessionId ? () => router.push(`/session/${encodeURIComponent(item.sessionId!)}` as Href) : undefined}
               onAnswered={() => markAnswered(item)}
+              onDismiss={() => dismiss(item)}
             />
           </SwipeToDismiss>
         )}

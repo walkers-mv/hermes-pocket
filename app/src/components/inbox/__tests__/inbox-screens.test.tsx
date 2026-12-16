@@ -182,6 +182,17 @@ describe('Inbox list', () => {
     expect(seen).toContain(`POST /notifications/${id(2)}/dismiss`);
   });
 
+  it('every card has a visible Dismiss button (briefs and approvals too)', async () => {
+    await render(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText('Backup failed')).toBeTruthy());
+    expect(screen.getByTestId(`inbox-card-${id(1)}-dismiss`)).toBeTruthy(); // the approval
+    await act(async () => {
+      await fireEvent.press(screen.getByTestId(`inbox-card-${id(2)}-dismiss`));
+    });
+    await waitFor(() => expect(screen.queryByText('Backup failed')).toBeNull());
+    expect(seen).toContain(`POST /notifications/${id(2)}/dismiss`);
+  });
+
   it('approval: pending → Approve once → resolved; never offers always', async () => {
     await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByText('rm -rf build')).toBeTruthy());

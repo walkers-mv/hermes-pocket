@@ -63,9 +63,11 @@ type CardProps = {
    * <Markdown>, so list surfaces don't load the markdown stack).
    */
   renderBody?: (body: string) => ReactNode;
+  /** The list: a visible Dismiss button (swipe still works too). */
+  onDismiss?: () => void;
 };
 
-export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody }: CardProps) {
+export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, onDismiss }: CardProps) {
   const expanded = !!renderBody;
   const theme = useTheme();
   const unread = item.readAt === null;
@@ -91,6 +93,20 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody }:
             {speakableText(body)}
           </Text>
         )
+      ) : null}
+      {onDismiss ? (
+        <View style={styles.footRow}>
+          <Pressable
+            onPress={onDismiss}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={`Dismiss ${item.title}`}
+            testID={`inbox-card-${item.eventId}-dismiss`}
+            style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text style={[styles.dismissText, { color: theme.textDim }]}>Dismiss</Text>
+          </Pressable>
+        </View>
       ) : null}
     </>
   );
@@ -126,6 +142,20 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody }:
           <View style={styles.approvalHead}>{head}</View>
         )}
         <ApprovalBlock item={item} onAnswered={onAnswered} onOpenChat={onOpenChat} />
+        {onDismiss ? (
+          <View style={styles.footRow}>
+            <Pressable
+              onPress={onDismiss}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Dismiss ${item.title}`}
+              testID={`inbox-card-${item.eventId}-dismiss`}
+              style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.dismissText, { color: theme.textDim }]}>Dismiss</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -143,6 +173,10 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody }:
       testID={`inbox-card-${item.eventId}`}
       accessibilityRole="button"
       accessibilityLabel={`${KIND_LABEL[item.kind]}${unread ? ', unread' : ''}: ${item.title}`}
+      accessibilityActions={onDismiss ? [{ name: 'dismiss', label: 'Dismiss' }] : undefined}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'dismiss') onDismiss?.();
+      }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
@@ -284,6 +318,9 @@ const styles = StyleSheet.create({
   approvalItem: { gap: 6 },
   approvalHead: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   approvalTitle: { fontSize: 14 },
+  footRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
+  dismissBtn: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 },
+  dismissText: { fontSize: 13, fontWeight: '600' },
   swipeWrap: { marginHorizontal: 16, marginVertical: 5 },
   swipeBg: { borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
 });
