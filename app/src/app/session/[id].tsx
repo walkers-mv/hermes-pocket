@@ -3,7 +3,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Composer, TOOLS_LOADING_NOTICE } from '@/components/Composer';
+import { Composer, TOOLS_CONFLICT_NOTICE, TOOLS_LOADING_NOTICE } from '@/components/Composer';
 import { ModelSheet, PromptsSheet, SkillsSheet, UsageSheet } from '@/components/CommandSheets';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { ApprovalCard } from '@/components/ApprovalCard';
@@ -225,23 +225,37 @@ export default function ChatScreen() {
    * now, the text lands in the composer with a notice).
    */
   const keepInComposer = useCallback((text: string) => setDraft((cur) => (cur.trim() ? `${text}\n${cur}` : text)), []);
+  const pendingNotice = tools.conflict ? TOOLS_CONFLICT_NOTICE : TOOLS_LOADING_NOTICE;
+  /** Returns whether the text was taken (sent, steered or queued); false = kept in the composer with a notice. */
   const sendScoped = useCallback(
-    (text: string) => {
+    (text: string): boolean => {
+      if (!text.trim()) return false;
       if (toolStatus === 'unresolved') {
         keepInComposer(text);
-        setNotice(TOOLS_LOADING_NOTICE);
-        return;
+        setNotice(pendingNotice);
+        return false;
       }
-      if (!narrowTo) {
-        send(text);
-        return;
-      }
+      if (!narrowTo) return send(text) !== 'refused';
       if (!sendWith(text, { toolsets: narrowTo })) {
         keepInComposer(text);
         setNotice(NARROWED_NOT_QUEUED_NOTICE);
+        return false;
       }
+      return true;
     },
-    [toolStatus, narrowTo, send, sendWith, keepInComposer],
+    [toolStatus, pendingNotice, narrowTo, send, sendWith, keepInComposer],
+  );
+  /**
+   * R2: voice mode's sender. Same scope rules as every other send (sendScoped). VoiceMode's
+   * `send` returns nothing, so a refused turn can't be reported in-loop: the dictated text
+   * goes to the composer with the notice, and voice mode closes rather than wait for a
+   * reply that will never come.
+   */
+  const voiceSend = useCallback(
+    (text: string) => {
+      if (!sendScoped(text)) setVoiceOpen(false);
+    },
+    [sendScoped],
   );
   const sendWithScoped = useCallback(
     (text: string, extra: SendExtras): string | null =>
@@ -608,7 +622,7 @@ export default function ChatScreen() {
     // A narrowed chat's text is never queued (the outbox can't keep the narrowing).
     // F4: a stored tool restriction that isn't resolved yet: nothing may start a new turn.
     if (tools.status === 'unresolved' && !state.busy) {
-      setNotice(TOOLS_LOADING_NOTICE);
+      setNotice(pendingNotice);
       return;
     }
     // A restricted chat's text is never queued (the outbox can't keep the restriction).
@@ -743,6 +757,7 @@ export default function ChatScreen() {
           stopping={!!state.stopping}
           toolsets={narrowTo}
           toolsPending={tools.status === 'unresolved'}
+          toolsPendingNotice={pendingNotice}
           onSubmit={submit}
           sendWith={sendWith}
           initialFiles={shared?.files}
@@ -836,13 +851,14 @@ export default function ChatScreen() {
         toggles={tools.toggles}
         onFlip={tools.flip}
         pending={tools.status === 'unresolved'}
+        conflict={tools.conflict}
         onReset={tools.reset}
       />
       {voiceOpen && (
         <VoiceMode
           items={state.items}
           busy={state.busy}
-          send={send}
+          send={voiceSend}
           approvals={approvals}
           online={conn === 'ok' || conn === 'degraded'}
           onClose={() => setVoiceOpen(false)}

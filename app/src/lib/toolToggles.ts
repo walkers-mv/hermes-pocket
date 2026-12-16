@@ -91,7 +91,7 @@ export function toggleSummary(s: ToggleState, all: Toolset[]): string | null {
  * - 'narrowed': a restriction resolved against the box's list; sent with every new turn.
  * - 'unresolved': a restriction is stored (or C4 asked for one) but the list or the
  *   capability isn't known yet (still loading, offline, failed, or the box lost
- *   tool_toggles). No new turn may go out in this state: it would run unrestricted.
+ *   tool_toggles), or (R3) it can't be represented against the box's current list. No new turn may go out in this state: it would run unrestricted.
  *   The user can wait, or reset to all tools explicitly.
  */
 export type ToolScopeStatus = 'all' | 'narrowed' | 'unresolved';
@@ -100,6 +100,7 @@ export function toolScopeStatus(stored: ToggleState, enabled: Toolset[], visible
   if (awaitingInitial) return 'unresolved';
   if (stored.off.length === 0) return 'all';
   if (!visible || enabled.length === 0) return 'unresolved';
+  if (toolScopeConflict(stored, enabled)) return 'unresolved';
   return narrowed(liveOff(stored, enabled), enabled) ? 'narrowed' : 'all';
 }
 
@@ -111,18 +112,32 @@ export function toolsChipLabel(s: ToggleState, all: Toolset[], visible: boolean)
   return `${on} tool${on === 1 ? '' : 's'}`;
 }
 
-/** Only the names that still exist; drops a stale name the box no longer offers. */
+/**
+ * Only the names that still exist; drops a stale name the box no longer offers.
+ * R3: it never turns a restriction into "all on". If what's left would switch every
+ * known toolset off, that is a conflict (toolScopeConflict) the user resolves.
+ */
 export function liveOff(s: ToggleState, all: Toolset[]): ToggleState {
   const names = new Set(all.map((t) => t.name));
   const off = s.off.filter((n) => names.has(n));
-  if (all.length && off.length >= all.length) return allOn; // never all off
   return off.length === s.off.length ? s : { off };
 }
 
 /**
+ * R3: a stored restriction that can't be represented against this inventory: it would
+ * switch off every toolset the box offers now (say the only tool left on was removed).
+ * Kept as stored, and the chat stays unresolved until the user picks tools or resets.
+ */
+export function toolScopeConflict(stored: ToggleState, all: Toolset[]): boolean {
+  if (stored.off.length === 0 || all.length === 0) return false;
+  const off = new Set(liveOff(stored, all).off);
+  return all.every((t) => off.has(t.name));
+}
+
+/**
  * C4: the home composer's `toolsets` param names the toolsets that are ON. Turned
- * into this chat's sticky state once the list is known; null when it would leave
- * nothing on or names nothing known (then all stay on).
+ * into this chat's sticky state once the list is known; null when it names nothing
+ * known (R3: the hook then stores "all off", a conflict the user resolves, never all on).
  */
 export function stateFromOn(on: string[], all: Toolset[]): ToggleState | null {
   const keep = new Set(on);
@@ -244,18 +259,18 @@ export function useToolToggles(
   const [awaitingOn, setAwaitingOn] = useState<string[] | null>(() => (initialOn && initialOn.length ? initialOn : null));
   useEffect(() => {
     if (!awaitingOn || enabled.length === 0) return;
-    const next = stateFromOn(awaitingOn, enabled);
+    // R3: an allowlist naming nothing known is kept as a restriction (all off = conflict).
+    const next = stateFromOn(awaitingOn, enabled) ?? { off: enabled.map((t) => t.name) };
     // Resolving C4's request against the list just fetched, and storing it: a one-time sync.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAwaitingOn(null);
-    if (next) {
-      store.save(sessionId, next.off);
-      setRaw(next);
-    }
+    store.save(sessionId, next.off);
+    setRaw(next);
   }, [awaitingOn, enabled, sessionId]);
 
   const toggles = useMemo(() => (enabled.length ? liveOff(raw, enabled) : raw), [raw, enabled]);
   const status = toolScopeStatus(raw, enabled, visible, awaitingOn !== null);
+  const conflict = status === 'unresolved' && awaitingOn === null && visible && toolScopeConflict(raw, enabled);
   // Stable identity: screens pass send callbacks built on it to memoized cells.
   const narrowTo = useMemo(
     () => (status === 'narrowed' ? toolsetsForSend(toggles, enabled, visible) : undefined),
@@ -280,6 +295,8 @@ export function useToolToggles(
     status,
     /** The per-turn `toolsets` send field (undefined = omit). Only meaningful when status is not 'unresolved'. */
     narrowTo,
-    chipLabel: status === 'unresolved' ? 'tools …' : toolsChipLabel(toggles, enabled, visible),
+    /** R3: unresolved because the stored choice leaves no current tool on (not loading). */
+    conflict,
+    chipLabel: conflict ? 'pick tools' : status === 'unresolved' ? 'tools …' : toolsChipLabel(toggles, enabled, visible),
   };
 }

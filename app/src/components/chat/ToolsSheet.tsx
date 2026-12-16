@@ -25,16 +25,21 @@ type Props = {
   onReset: () => void;
   /** F4: a restriction is stored but the list/capability isn't known yet. */
   pending?: boolean;
+  /** R3: the stored choice leaves none of the box's current tools on: pick some, or use all. */
+  conflict?: boolean;
 };
 
-export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggles, onFlip, onReset, pending = false }: Props) {
+const CONFLICT_HINT = 'The tools this chat was limited to aren’t on the box any more, so messages wait. Switch on the tools Hermes may use, or use all tools.';
+
+export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggles, onFlip, onReset, pending = false, conflict = false }: Props) {
   const theme = useTheme();
-  if (pending) {
+  if (pending && !(conflict && togglable && toolsets.length >= 2)) {
     return (
       <Sheet visible={visible} title="Tools for this chat" onClose={onClose}>
         <Text testID="tools-pending" style={[styles.hint, { color: theme.textDim }]}>
-          This chat uses fewer tools, and the box’s tool list isn’t loaded yet, so messages wait. Use all tools to send now
-          without the restriction.
+          {conflict
+            ? CONFLICT_HINT
+            : 'This chat uses fewer tools, and the box’s tool list isn’t loaded yet, so messages wait. Use all tools to send now without the restriction.'}
         </Text>
         <Pressable
           onPress={onReset}
@@ -53,6 +58,11 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
   const onCount = toolsets.filter((t) => isOn(toggles, t.name)).length;
   return (
     <Sheet visible={visible} title="Tools for this chat" onClose={onClose}>
+      {conflict && (
+        <Text testID="tools-conflict" style={[styles.hint, { color: theme.danger }]}>
+          {CONFLICT_HINT}
+        </Text>
+      )}
       <Text style={[styles.hint, { color: theme.textDim }]}>
         Switch off tools Hermes shouldn’t use in this chat. It sticks to this chat on this phone and goes with every message. At least one tool stays on.
       </Text>
@@ -79,7 +89,7 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
           </View>
         ))}
       </ScrollView>
-      {isNarrowed && (
+      {(isNarrowed || conflict) && (
         <Pressable
           onPress={onReset}
           accessibilityRole="button"

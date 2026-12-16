@@ -250,7 +250,8 @@ describe('sticky per-chat tool narrowing', () => {
     expect(toolsChipLabel({ off: ['terminal'] }, on, false)).toBe('all tools');
     expect(toolsChipLabel(allOn, [], true)).toBeNull();
     expect(liveOff({ off: ['gone', 'web'] }, on)).toEqual({ off: ['web'] });
-    expect(liveOff({ off: ['web', 'terminal'] }, on)).toEqual(allOn);
+    // R3: never turned back into "all on"; all-off is a conflict the user resolves.
+    expect(liveOff({ off: ['web', 'terminal'] }, on)).toEqual({ off: ['web', 'terminal'] });
     expect(stateFromOn(['web'], on)).toEqual({ off: ['terminal'] });
     expect(stateFromOn(['nope'], on)).toBeNull();
     expect(parseToolsetsParam(' web, terminal ,web,bad name')).toEqual(['web', 'terminal']);
@@ -278,6 +279,47 @@ describe('sticky per-chat tool narrowing', () => {
     expect(saved.s1).toEqual([]);
     expect(again.result.current.narrowTo).toBeUndefined();
     await again.unmount();
+  });
+
+  it('R3: the only tool left on disappears from the box: unresolved conflict, stored choice kept, never all on', async () => {
+    saved.s1 = ['web']; // terminal on
+    const onlyWeb = [{ name: 'web', label: 'Web', description: null, enabled: true }, SETS[2]];
+    const h = await renderHook(({ all }: { all: typeof SETS }) => useToolToggles('s1', all, true), { initialProps: { all: SETS } });
+    expect(h.result.current.status).toBe('narrowed');
+    await h.rerender({ all: onlyWeb });
+    expect(h.result.current.status).toBe('unresolved');
+    expect(h.result.current.conflict).toBe(true);
+    expect(h.result.current.narrowTo).toBeUndefined();
+    expect(h.result.current.chipLabel).toBe('pick tools');
+    expect(saved.s1).toEqual(['web']); // untouched
+    // Terminal comes back: the restriction applies again as it was.
+    await h.rerender({ all: SETS });
+    expect(h.result.current.status).toBe('narrowed');
+    expect(h.result.current.narrowTo).toEqual(['terminal']);
+    // Conflict again; the user switches web back on → an explicit choice, stored.
+    await h.rerender({ all: onlyWeb });
+    expect(h.result.current.status).toBe('unresolved');
+    await act(async () => h.result.current.flip('web'));
+    expect(h.result.current.status).toBe('all');
+    expect(saved.s1).toEqual([]);
+    // (Deny-list semantics: a toolset the box adds later is allowed, as before; not a conflict.)
+    await h.unmount();
+  });
+
+  it('R3: a C4 allowlist naming no known toolset is stored as a restriction (conflict), not all on; reset is explicit', async () => {
+    const h = await renderHook(({ all }: { all: typeof SETS | null }) => useToolToggles('s5', all, true, ['nope']), {
+      initialProps: { all: null as typeof SETS | null },
+    });
+    expect(h.result.current.status).toBe('unresolved');
+    expect(h.result.current.conflict).toBe(false); // still loading
+    await h.rerender({ all: SETS });
+    await waitFor(() => expect(saved.s5).toEqual(['web', 'terminal']));
+    expect(h.result.current.status).toBe('unresolved');
+    expect(h.result.current.conflict).toBe(true);
+    await act(async () => h.result.current.reset());
+    expect(h.result.current.status).toBe('all');
+    expect(saved.s5).toEqual([]);
+    await h.unmount();
   });
 
   it('never switches off the last tool; hidden toggles never narrow the send', async () => {
@@ -434,7 +476,9 @@ describe('F4 tool scope status', () => {
     expect(toolScopeStatus({ off: ['terminal'] }, on, true)).toBe('narrowed');
     expect(toolScopeStatus({ off: ['terminal'] }, [], true)).toBe('unresolved'); // list not loaded
     expect(toolScopeStatus({ off: ['terminal'] }, on, false)).toBe('unresolved'); // capability unknown/off
-    expect(toolScopeStatus({ off: ['gone'] }, on, true)).toBe('all'); // only a stale name
+    expect(toolScopeStatus({ off: ['gone'] }, on, true)).toBe('all'); // only a stale name: everything known stays allowed
+    expect(toolScopeStatus({ off: ['web', 'terminal'] }, on, true)).toBe('unresolved'); // R3: excludes all known
+    expect(toolScopeStatus({ off: ['web', 'gone'] }, [on[0]], true)).toBe('unresolved'); // R3: the one left is off
     expect(toolScopeStatus({ off: [] }, [], true, true)).toBe('unresolved'); // C4 request pending
   });
 });
