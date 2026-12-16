@@ -48,7 +48,13 @@ export function toolTogglesVisible(health: Health | 'error' | null): boolean {
 }
 
 /** `off`: names the user switched off for the next message. Empty = all on (not narrowed). */
-export type ToggleState = { off: string[] };
+/**
+ * `off`: the deny-list (ordinary narrowing; a toolset the box adds later is allowed).
+ * `unmatchedOn` (N1): an allowlist (C4) that named no toolset the box offered. While set,
+ * the chat is an unresolved conflict whatever the inventory does; only the user's
+ * explicit pick (flip) or "Use all tools" (reset) clears it.
+ */
+export type ToggleState = { off: string[]; unmatchedOn?: string[] };
 export const allOn: ToggleState = { off: [] };
 
 export function isOn(s: ToggleState, name: string): boolean {
@@ -98,6 +104,7 @@ export type ToolScopeStatus = 'all' | 'narrowed' | 'unresolved';
 
 export function toolScopeStatus(stored: ToggleState, enabled: Toolset[], visible: boolean, awaitingInitial = false): ToolScopeStatus {
   if (awaitingInitial) return 'unresolved';
+  if (stored.unmatchedOn?.length) return 'unresolved'; // N1: survives any inventory
   if (stored.off.length === 0) return 'all';
   if (!visible || enabled.length === 0) return 'unresolved';
   if (toolScopeConflict(stored, enabled)) return 'unresolved';
@@ -129,7 +136,9 @@ export function liveOff(s: ToggleState, all: Toolset[]): ToggleState {
  * Kept as stored, and the chat stays unresolved until the user picks tools or resets.
  */
 export function toolScopeConflict(stored: ToggleState, all: Toolset[]): boolean {
-  if (stored.off.length === 0 || all.length === 0) return false;
+  if (all.length === 0) return false;
+  if (stored.unmatchedOn?.length) return true;
+  if (stored.off.length === 0) return false;
   const off = new Set(liveOff(stored, all).off);
   return all.every((t) => off.has(t.name));
 }
@@ -157,10 +166,36 @@ export function parseToolsetsParam(raw: unknown): string[] | null {
 
 // ------------------------------------------------------------ per-chat store
 
-/** Where a chat's narrowing lives. Tests inject a fake with setToggleStore. */
-export type ToggleStore = { load(sessionId: string): string[] | null; save(sessionId: string, off: string[]): void };
+/**
+ * The stored value under `tools-off:v1:<id>`. A plain deny-list stays a JSON array (as
+ * before); N1's unmatched allowlist is the versioned object. Toolset names only.
+ */
+export type StoredToggles = string[] | { v: 2; off: string[]; unmatchedOn: string[] };
 
-const memory = new Map<string, string[]>();
+/** Where a chat's narrowing lives. Tests inject a fake with setToggleStore. */
+export type ToggleStore = { load(sessionId: string): StoredToggles | null; save(sessionId: string, value: StoredToggles): void };
+
+const names = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : null);
+
+/** Stored value → state; anything unreadable → null (no restriction stored). */
+export function decodeToggles(v: unknown): ToggleState | null {
+  const list = names(v);
+  if (list) return { off: list };
+  if (v && typeof v === 'object' && (v as { v?: unknown }).v === 2) {
+    const o = v as { off?: unknown; unmatchedOn?: unknown };
+    const unmatchedOn = names(o.unmatchedOn) ?? [];
+    return unmatchedOn.length ? { off: names(o.off) ?? [], unmatchedOn } : { off: names(o.off) ?? [] };
+  }
+  return null;
+}
+
+export function encodeToggles(s: ToggleState): StoredToggles {
+  return s.unmatchedOn?.length ? { v: 2, off: s.off, unmatchedOn: s.unmatchedOn } : s.off;
+}
+
+const isEmpty = (v: StoredToggles) => (Array.isArray(v) ? v.length === 0 : v.off.length === 0 && v.unmatchedOn.length === 0);
+
+const memory = new Map<string, StoredToggles>();
 const KEY = (id: string) => `tools-off:v1:${id}`;
 let db: SQLite.SQLiteDatabase | null = null;
 
@@ -189,20 +224,21 @@ const sqliteStore: ToggleStore = {
     try {
       const row = kv()?.getFirstSync<{ v: string }>('SELECT v FROM kv WHERE k = ?', [KEY(sessionId)]);
       const v: unknown = row ? JSON.parse(row.v) : null;
-      const off = Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : null;
-      if (off) memory.set(sessionId, off);
-      return off;
+      const state = decodeToggles(v);
+      const value = state ? encodeToggles(state) : null;
+      if (value) memory.set(sessionId, value);
+      return value;
     } catch {
       return null;
     }
   },
-  save(sessionId, off) {
-    memory.set(sessionId, off);
+  save(sessionId, value) {
+    memory.set(sessionId, value);
     try {
       const d = kv();
       if (!d) return;
-      if (off.length === 0) d.runSync('DELETE FROM kv WHERE k = ?', [KEY(sessionId)]);
-      else d.runSync('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', [KEY(sessionId), JSON.stringify(off)]);
+      if (isEmpty(value)) d.runSync('DELETE FROM kv WHERE k = ?', [KEY(sessionId)]);
+      else d.runSync('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', [KEY(sessionId), JSON.stringify(value)]);
     } catch {
       // best-effort, like the rest of the cache
     }
@@ -247,28 +283,33 @@ export function useToolToggles(
     () => (all ?? []).filter((t) => t.enabled !== false).map((t) => ({ name: t.name, label: t.label, description: t.description })),
     [all],
   );
-  const [raw, setRaw] = useState<ToggleState>(() => ({ off: store.load(sessionId) ?? [] }));
+  const [raw, setRaw] = useState<ToggleState>(() => decodeToggles(store.load(sessionId)) ?? allOn);
   const loadedFor = useRef(sessionId);
   useEffect(() => {
     if (loadedFor.current === sessionId) return;
     loadedFor.current = sessionId;
-    setRaw({ off: store.load(sessionId) ?? [] });
+    setRaw(decodeToggles(store.load(sessionId)) ?? allOn);
   }, [sessionId]);
 
   // C4's `toolsets` (names that are ON) waits for the list; until then the chat is unresolved.
   const [awaitingOn, setAwaitingOn] = useState<string[] | null>(() => (initialOn && initialOn.length ? initialOn : null));
   useEffect(() => {
     if (!awaitingOn || enabled.length === 0) return;
-    // R3: an allowlist naming nothing known is kept as a restriction (all off = conflict).
-    const next = stateFromOn(awaitingOn, enabled) ?? { off: enabled.map((t) => t.name) };
+    // N1: an allowlist naming nothing known is stored AS an allowlist (a conflict that
+    // outlives inventory changes and remounts), not as today's names switched off.
+    const next: ToggleState = stateFromOn(awaitingOn, enabled) ?? { off: [], unmatchedOn: awaitingOn };
     // Resolving C4's request against the list just fetched, and storing it: a one-time sync.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAwaitingOn(null);
-    store.save(sessionId, next.off);
+    store.save(sessionId, encodeToggles(next));
     setRaw(next);
   }, [awaitingOn, enabled, sessionId]);
 
-  const toggles = useMemo(() => (enabled.length ? liveOff(raw, enabled) : raw), [raw, enabled]);
+  // What the switches show. N1 conflict: every current toolset off, so the user picks.
+  const toggles = useMemo(
+    () => (raw.unmatchedOn?.length ? { off: enabled.map((t) => t.name) } : enabled.length ? liveOff(raw, enabled) : raw),
+    [raw, enabled],
+  );
   const status = toolScopeStatus(raw, enabled, visible, awaitingOn !== null);
   const conflict = status === 'unresolved' && awaitingOn === null && visible && toolScopeConflict(raw, enabled);
   // Stable identity: screens pass send callbacks built on it to memoized cells.
@@ -278,7 +319,7 @@ export function useToolToggles(
   );
   const set = useCallback(
     (next: ToggleState) => {
-      store.save(sessionId, next.off);
+      store.save(sessionId, encodeToggles(next));
       setAwaitingOn(null);
       setRaw(next);
     },

@@ -1,3 +1,4 @@
+import type { StoredToggles } from '@/lib/toolToggles';
 /**
  * RD-A2 chat screen: header chips (model / tools / ctx) open their sheets and the
  * tools narrowing sticks per chat; the run summary replaces the tool strip; artifact
@@ -185,7 +186,7 @@ const withApproval = (): ChatState => ({
   lastSeq: 3,
 });
 
-let saved: Record<string, string[]>;
+let saved: Record<string, StoredToggles>;
 beforeEach(() => {
   jest.clearAllMocks();
   mockRequest.mockImplementation(defaultRequest);
