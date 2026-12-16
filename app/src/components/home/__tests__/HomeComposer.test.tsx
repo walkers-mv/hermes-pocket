@@ -121,7 +121,7 @@ it('Send: creates a chat, opens it with {draft, send:"1"} (C4), clears the box',
   expect(mockPush).toHaveBeenCalledTimes(1);
   expect(mockPush).toHaveBeenCalledWith({
     pathname: '/session/[id]',
-    params: { id: 'n1', title: '', draft: 'what is the weather', send: '1' },
+    params: { id: 'n1', title: '', draft: 'what is the weather', send: '1', handoff: expect.stringMatching(/^h_/) },
   });
   expect(screen.getByTestId('home-input').props.value).toBe('');
   expect(screen.getByTestId('row-n1')).toBeTruthy(); // the new chat is in the list already
@@ -164,7 +164,7 @@ it('saved-prompt chip: tap sends that prompt', async () => {
   });
   expect(mockPush).toHaveBeenCalledWith({
     pathname: '/session/[id]',
-    params: { id: 'n1', title: '', draft: 'Turn off all the lights', send: '1' },
+    params: { id: 'n1', title: '', draft: 'Turn off all the lights', send: '1', handoff: expect.stringMatching(/^h_/) },
   });
 });
 

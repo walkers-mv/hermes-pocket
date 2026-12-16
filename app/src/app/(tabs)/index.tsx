@@ -24,6 +24,7 @@ import { MenuSheet, type MenuItem } from '@/components/Sheet';
 import { SwipeRow } from '@/components/SwipeRow';
 import { TemporaryBadge } from '@/components/TemporaryBanner';
 import { useTheme } from '@/components/theme';
+import { newHandoffId } from '@/lib/handoff';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import { cache } from '@/lib/cache';
@@ -74,7 +75,7 @@ const openChat = (
       title: s.title || s.displayTitle || '',
       ...(runId ? { runId, after: '0' } : {}),
       // C4: the chat sends `draft` exactly once when send === '1'; draft alone only prefills.
-      ...(draft?.text ? { draft: draft.text, ...(draft.send ? { send: '1' } : {}) } : {}),
+      ...(draft?.text ? { draft: draft.text, ...(draft.send ? { send: '1', handoff: newHandoffId() } : {}) } : {}),
       // W3 temporary chat: the chat screen shows its banner and confirms on close.
       ...(s.temporary ? { temporary: '1', ...(s.expiresAt != null ? { expiresAt: String(s.expiresAt) } : {}) } : {}),
     },

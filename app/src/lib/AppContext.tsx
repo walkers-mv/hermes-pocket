@@ -2,6 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import Constants from 'expo-constants';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
+import { clearHandoffs } from './handoff';
 import { ApiError, BridgeClient } from './api';
 import { createAuthFailureHandler } from './authConfirm';
 import {
@@ -194,6 +195,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setHealth(null);
       outbox.clear();
       cache.clear();
+      clearHandoffs(); // F6: forget send-on-open handoff ids with the account
       // Drop the endpoint at ntfy and the bridge and delete the native token copy.
       await push.unpair().catch(() => undefined);
       // APP-06: revoke the token on the bridge it was paired with (never a new

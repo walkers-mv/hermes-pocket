@@ -99,7 +99,8 @@ describe('B3 approval.trigger on cards', () => {
     expect(parseCard(approvalWire({ command: 'ls', command_complete: true }))!.approval?.commandComplete).toBe(true);
     expect(parseCard(approvalWire({ command: 'ls', command_complete: false }))!.approval?.commandComplete).toBe(false);
     expect(parseCard(approvalWire({ command: 'ls' }))!.approval?.commandComplete).toBeUndefined();
-    expect(parseCard(approvalWire({ command: 'ls', command_complete: 'true' }))!.approval?.commandComplete).toBeUndefined();
+    // Present but not a real `true` → false (stricter than absent).
+    expect(parseCard(approvalWire({ command: 'ls', command_complete: 'true' }))!.approval?.commandComplete).toBe(false);
     // Another approval's fields are dropped with it.
     expect(parseCard(approvalWire({ approval_id: 'ffffffffffffffffffffffff', command_complete: true }))!.approval?.commandComplete).toBeUndefined();
     // approvalFromCard reads it: false → not complete even with a command.
