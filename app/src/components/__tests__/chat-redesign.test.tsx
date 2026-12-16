@@ -308,9 +308,20 @@ describe('approval dock', () => {
     expect(StyleSheet.flatten(screen.getByTestId('approval-dock-c_ap_dock').props.style)?.maxHeight).toBeUndefined();
     expect(screen.queryByTestId('approval-dock-c_ap_dock-command-scroll')).toBeNull();
     const scroll = screen.getByTestId('approval-dock-scroll');
+    expect(scroll.props.scrollEnabled).toBe(true);
     expect(within(scroll).getByTestId('approval-dock-c_ap_dock-command')).toHaveTextContent('systemctl restart frigate');
     expect(within(scroll).getByTestId('approval-dock-c_ap_dock-deny')).toBeTruthy();
     expect(within(scroll).getByTestId('approval-dock-c_ap_dock-approve')).toBeTruthy();
+  });
+
+  it('re-check: resizing across the threshold keeps the same card instance (no remount)', async () => {
+    mockChat.state = withApproval();
+    await render(<ChatScreen />);
+    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } } });
+    const before = screen.getByTestId('approval-dock-c_ap_dock');
+    expect(screen.getByTestId('approval-dock-scroll').props.scrollEnabled).toBe(false);
+    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 240 } } });
+    expect(screen.getByTestId('approval-dock-c_ap_dock')).toBe(before);
   });
 
   it('dockFit: free before measuring, card cap with room, whole-card scroll when the cap would squeeze it', () => {
@@ -319,6 +330,7 @@ describe('approval dock', () => {
     expect(dockFit(578)).toEqual({ mode: 'card', max: 260 });
     expect(dockFit(577)).toEqual({ mode: 'scroll', max: 490 });
     expect(dockFit(240)).toEqual({ mode: 'scroll', max: 204 });
+    expect(dockFit(1)).toEqual({ mode: 'scroll', max: 140 });
   });
 
   it('dockMaxHeight: 45% of a measured column, no cap before measuring', () => {

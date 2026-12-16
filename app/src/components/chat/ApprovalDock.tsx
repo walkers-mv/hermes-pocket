@@ -30,13 +30,16 @@ export function dockMaxHeight(columnHeight: number): number | undefined {
 export const DOCK_CARD_MIN = 260;
 /** Share of the column the whole-card scroller may use when the column is too short for the cap. */
 export const DOCK_SCROLL_SHARE = 0.85;
+/** Smallest whole-card scroller (a tiny column scrolls the list away rather than the card). */
+export const DOCK_SCROLL_MIN = 140;
 export type DockFit = { mode: 'free' } | { mode: 'card'; max: number } | { mode: 'scroll'; max: number };
 /** How the dock fits a measured chat column (glass fix #5 + re-check: never collapse the command). */
 export function dockFit(columnHeight: number): DockFit {
   const cap = dockMaxHeight(columnHeight);
   if (cap === undefined) return { mode: 'free' };
   if (cap >= DOCK_CARD_MIN) return { mode: 'card', max: cap };
-  return { mode: 'scroll', max: Math.floor(columnHeight * DOCK_SCROLL_SHARE) };
+  // Never a sliver: at least DOCK_SCROLL_MIN, so the command and Deny can always be scrolled to.
+  return { mode: 'scroll', max: Math.max(DOCK_SCROLL_MIN, Math.floor(columnHeight * DOCK_SCROLL_SHARE)) };
 }
 
 /**
@@ -78,32 +81,31 @@ export function ApprovalDock({
   const model = useMemo(() => (docked ? approvalFromCard(docked.card, sessionId, sessionTitle) : null), [docked, sessionId, sessionTitle]);
   if (!docked || !model) return null;
   const fit = dockFit(columnHeight ?? 0);
-  const card = (max: number | undefined) => (
-    <ApprovalCard
-      key={model.approvalId}
-      model={model}
-      variant="docked"
-      maxHeight={max}
-      testID={`approval-dock-${docked.card.id}`}
-      onAnswered={(choice) => onAnswered(docked.card, choice)}
-    />
-  );
   return (
     // Position only: the shared card's `docked` variant draws the wireframe's border, margin and radius.
     // A long command can't take over the chat: with room, the card caps itself and scrolls only its
     // command (header, Deny, Approve fixed). In a short column (keyboard up, landscape, large text)
     // the card is never squeezed: the whole card scrolls, so the command stays readable in full.
-    fit.mode === 'scroll' ? (
-      <View testID="approval-dock" style={{ maxHeight: fit.max }}>
-        <ScrollView testID="approval-dock-scroll" style={styles.scroll} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
-          {card(undefined)}
-        </ScrollView>
-      </View>
-    ) : (
-      <View testID="approval-dock" style={fit.mode === 'card' ? { maxHeight: fit.max } : null}>
-        {card(fit.mode === 'card' ? fit.max : undefined)}
-      </View>
-    )
+    // One tree for every mode: the card is never remounted by a resize (its sending/confirm state survives).
+    <View testID="approval-dock" style={fit.mode === 'free' ? null : { maxHeight: fit.max }}>
+      <ScrollView
+        testID="approval-dock-scroll"
+        style={styles.scroll}
+        scrollEnabled={fit.mode === 'scroll'}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={fit.mode === 'scroll'}
+      >
+        <ApprovalCard
+          key={model.approvalId}
+          model={model}
+          variant="docked"
+          maxHeight={fit.mode === 'card' ? fit.max : undefined}
+          testID={`approval-dock-${docked.card.id}`}
+          onAnswered={(choice) => onAnswered(docked.card, choice)}
+        />
+      </ScrollView>
+    </View>
   );
 }
 
