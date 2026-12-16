@@ -385,14 +385,24 @@ describe('RD-A2 busy composer: Stop / Steer', () => {
     expect(onStop).not.toHaveBeenCalled();
   });
 
-  it('stopping: "Stopping…", the Stop button is disabled and a second tap does nothing', async () => {
+  it('stopping: Stop says "Stopping…" (no extra line), is disabled, and Steer is off too', async () => {
     const onStop = jest.fn();
-    await setup({ draft: '', busy: true, onStop, stopping: true });
-    expect(screen.getByTestId('composer-stopping')).toHaveTextContent('Stopping…');
+    const { props } = await setup({ draft: 'more', busy: true, onStop, stopping: true });
+    expect(screen.queryByText('Stopping…')).toBeNull();
+    await fireEvent.press(screen.getByTestId('composer-send'));
+    expect(props.onSubmit).not.toHaveBeenCalled();
     const stop = screen.getByTestId('composer-stop');
     expect(stop.props.accessibilityLabel).toBe('Stopping…');
     await fireEvent.press(stop);
     expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('offline with only the chat’s narrowing: the notice is about tools, not attachments', async () => {
+    const { props } = await setup({ draft: 'hi', toolsets: ['web'], sendWith: jest.fn(() => null) });
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(props.sendWith).toHaveBeenCalledWith('hi', { toolsets: ['web'] });
+    expect(screen.getByText(/this chat uses fewer tools/)).toBeTruthy();
+    expect(screen.queryByText(/attachments/)).toBeNull();
   });
 
   it('RX-FWD: a quoted send while busy goes through sendWith with reply_to (useChat queues it, never steers)', async () => {

@@ -167,7 +167,9 @@ describe('/cancel', () => {
   it('while the bridge confirms: "Stopping…" is shown', async () => {
     mockChat.state = busyState({ stopping: true });
     await render(<ChatScreen />);
-    expect(screen.getAllByText('Stopping…').length).toBeGreaterThan(0);
+    // One indicator: the Stop button (spinner, "Stopping…"); the reply's own line says it too (MessageBubble, mocked here).
+    expect(screen.getByTestId('composer-stop').props.accessibilityLabel).toBe('Stopping…');
+    expect(screen.queryByText('Stopping…')).toBeNull();
   });
 
   it('while idle: "Nothing is running", no request', async () => {

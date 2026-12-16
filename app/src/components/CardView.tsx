@@ -166,7 +166,13 @@ function ArtifactRow({ card, artifactId, onAction }: { card: Card; artifactId: s
       accessibilityLabel={`${title}. Artifact, opens full screen`}
       style={({ pressed }) => [styles.artifact, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}
     >
-      <View style={[styles.artifactThumb, { backgroundColor: theme.surfaceAlt }]} />
+      <View style={[styles.artifactThumb, { backgroundColor: theme.surfaceAlt }]}>
+        {/* A page glyph, not an empty box that reads as a failed image (thumbnails deferred, D2). */}
+        <View style={[styles.artifactPage, { borderColor: theme.textDim }]}>
+          <View style={[styles.artifactLine, { backgroundColor: theme.textDim }]} />
+          <View style={[styles.artifactLine, styles.artifactLineShort, { backgroundColor: theme.textDim }]} />
+        </View>
+      </View>
       <View style={styles.artifactBody}>
         <Text style={[styles.artifactTitle, { color: theme.text }]} numberOfLines={2}>
           {title}
@@ -300,7 +306,10 @@ const styles = StyleSheet.create({
   approvalTitle: { fontSize: 13, fontWeight: '700', marginBottom: 4 },
   approvalStatus: { fontSize: 12, marginTop: 8 },
   artifact: { marginTop: 8, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  artifactThumb: { width: 44, height: 44, borderRadius: 8 },
+  artifactThumb: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  artifactPage: { width: 18, height: 22, borderWidth: 1.5, borderRadius: 3, paddingHorizontal: 3, paddingTop: 5, gap: 3 },
+  artifactLine: { height: 1.5, borderRadius: 1 },
+  artifactLineShort: { width: '60%' },
   artifactBody: { flex: 1, minWidth: 0, gap: 2 },
   artifactTitle: { fontSize: 13, fontWeight: '600' },
   artifactSub: { fontSize: 12 },

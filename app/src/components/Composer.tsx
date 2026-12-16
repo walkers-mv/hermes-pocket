@@ -335,9 +335,12 @@ export function Composer({
     const localId = sendWith(text, extra);
     if (!localId) {
       setNotice(
-        quote
-          ? 'Can’t send a reply while offline or while Hermes is replying. It’s kept here.'
-          : 'Can’t send attachments while offline or while Hermes is replying. They’re kept here.',
+        extra.attachments?.length
+          ? 'Can’t send attachments while offline or while Hermes is replying. They’re kept here.'
+          : quote
+            ? 'Can’t send a reply while offline or while Hermes is replying. It’s kept here.'
+            : // Only the chat's tool narrowing made this an extras send.
+              'Can’t send while offline: this chat uses fewer tools, and a queued message can’t keep that. It’s kept here.',
       );
       return;
     }
@@ -411,7 +414,8 @@ export function Composer({
           style={[styles.input, { backgroundColor: theme.surface, color: theme.text }]}
           accessibilityLabel="Message"
         />
-        {Platform.OS === 'android' && (
+        {/* Busy with text, the row holds + · input · Steer · Stop: the mic steps aside unless it's listening. */}
+        {Platform.OS === 'android' && (!(busy && hasInput) || listening) && (
           <Pressable
             onPress={ptt.toggle}
             testID="composer-mic"
@@ -429,15 +433,15 @@ export function Composer({
         {(!busy || hasInput) && (
           <Pressable
             onPress={submit}
-            disabled={!canSend}
+            disabled={!canSend || (busy && stopping)}
             testID="composer-send"
             accessibilityRole="button"
             accessibilityLabel={busy ? 'Steer (sends into the running turn)' : 'Send'}
-            accessibilityState={{ disabled: !canSend }}
+            accessibilityState={{ disabled: !canSend || (busy && stopping) }}
             style={({ pressed }) => [
               styles.button,
               busy ? { backgroundColor: theme.surface, borderWidth: 1.5, borderColor: theme.accent } : { backgroundColor: theme.accent },
-              { opacity: !canSend ? 0.35 : pressed ? 0.7 : 1 },
+              { opacity: !canSend || (busy && stopping) ? 0.35 : pressed ? 0.7 : 1 },
             ]}
           >
             <Text style={[styles.sendArrow, { color: busy ? theme.accent : theme.accentText }]}>↑</Text>
@@ -459,11 +463,6 @@ export function Composer({
           </Pressable>
         )}
       </View>
-      {busy && stopping && (
-        <Text testID="composer-stopping" style={[styles.stoppingText, { color: theme.textDim }]} accessibilityLiveRegion="polite">
-          Stopping…
-        </Text>
-      )}
       <MenuSheet visible={menu} title="Add" onClose={() => setMenu(false)} items={menuItems} />
     </View>
   );
@@ -528,9 +527,8 @@ const styles = StyleSheet.create({
   quoteText: { fontSize: 13, lineHeight: 18 },
   quoteCancel: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   quoteX: { fontSize: 22 },
-  input: { flex: 1, maxHeight: 140, borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 16 },
+  input: { flex: 1, minHeight: 44, maxHeight: 140, borderRadius: 22, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 16 },
   button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  stoppingText: { fontSize: 12, paddingHorizontal: 4 },
   plus: { fontSize: 24, fontWeight: '400', marginTop: -2 },
   sendArrow: { fontSize: 20, fontWeight: '700', marginTop: -2 },
   stopSquare: { width: 14, height: 14, borderRadius: 2 },

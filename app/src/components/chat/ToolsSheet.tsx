@@ -29,10 +29,11 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
   const theme = useTheme();
   if (!togglable || toolsets.length < 2) return <ToolScopeSheet visible={visible} onClose={onClose} toolsets={scope} />;
   const isNarrowed = narrowed(toggles, toolsets);
+  const onCount = toolsets.filter((t) => isOn(toggles, t.name)).length;
   return (
     <Sheet visible={visible} title="Tools for this chat" onClose={onClose}>
       <Text style={[styles.hint, { color: theme.textDim }]}>
-        Switch off tools Hermes shouldn’t use in this chat. It sticks to this chat on this phone and goes with every message.
+        Switch off tools Hermes shouldn’t use in this chat. It sticks to this chat on this phone and goes with every message. At least one tool stays on.
       </Text>
       <ScrollView style={styles.list} testID="tools-sheet">
         {toolsets.map((t) => (
@@ -45,7 +46,15 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
                 </Text>
               )}
             </View>
-            <Switch value={isOn(toggles, t.name)} onValueChange={() => onFlip(t.name)} accessibilityLabel={t.label} testID={`tool-switch-${t.name}`} />
+            <Switch
+              value={isOn(toggles, t.name)}
+              onValueChange={() => onFlip(t.name)}
+              // The last one on can't go off (an empty set is refused by the box).
+              disabled={isOn(toggles, t.name) && onCount <= 1}
+              accessibilityLabel={t.label}
+              accessibilityHint={isOn(toggles, t.name) && onCount <= 1 ? 'At least one tool stays on' : undefined}
+              testID={`tool-switch-${t.name}`}
+            />
           </View>
         ))}
       </ScrollView>

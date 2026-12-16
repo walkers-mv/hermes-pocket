@@ -190,6 +190,27 @@ describe('header chips', () => {
     expect(mockChat.sendWith).toHaveBeenCalledWith('check it', { toolsets: ['web'] });
   });
 
+  it('the last tool on can’t be switched off (disabled, explained)', async () => {
+    saved.s1 = ['terminal'];
+    await render(<ChatScreen />);
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾'));
+    await fireEvent.press(screen.getByTestId('chip-tools'));
+    expect(screen.getByTestId('tool-switch-web').props.disabled).toBe(true);
+    expect(screen.getByText(/At least one tool stays on/)).toBeTruthy();
+  });
+
+  it('header buttons and chips are 44dp touch targets', async () => {
+    await render(<ChatScreen />);
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toBeTruthy());
+    const { StyleSheet } = jest.requireActual('react-native');
+    for (const id of ['chip-model', 'chip-tools', 'chip-context']) {
+      const st = StyleSheet.flatten(screen.getByTestId(id).props.style);
+      expect(st.minHeight).toBe(44);
+    }
+    expect(StyleSheet.flatten(screen.getByTestId('chip-model').props.style).flexShrink).toBe(1);
+    expect(StyleSheet.flatten(screen.getByTestId('chip-context').props.style).flexShrink).toBe(0);
+  });
+
   it('the narrowing is back when the chat opens again', async () => {
     saved.s1 = ['web'];
     await render(<ChatScreen />);
@@ -237,6 +258,38 @@ describe('approval dock', () => {
     expect(screen.getAllByTestId('approval-dock')).toHaveLength(1);
     expect(screen.getByTestId('approval-dock-c_ap_dock')).toBeTruthy();
     expect(screen.getByTestId('approval-inline-c_ap_old')).toBeTruthy();
+  });
+});
+
+describe('approval dock: expiry and repaint', () => {
+  it('an expired docked approval leaves the dock and its cell repaints as a record (not a live card)', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(T0 * 1000);
+    try {
+      const st = withApproval();
+      const expiring = { ...approvalCard, approval: { ...approvalCard.approval!, expiresAt: T0 + 3 } };
+      st.items[1] = { ...st.items[1], cards: [expiring] };
+      mockChat.state = st;
+      await render(<ChatScreen />);
+      expect(screen.getByTestId('approval-dock')).toBeTruthy();
+      await act(async () => jest.advanceTimersByTime(5000));
+      expect(screen.queryByTestId('approval-dock')).toBeNull();
+      expect(screen.queryByTestId('approval-inline-c_ap_dock')).toBeNull();
+      expect(screen.getByTestId('approval-record-c_ap_dock')).toHaveTextContent(/Expired/);
+      expect(screen.queryByTestId('run-paused-approval')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('while docked: the summary stops its clock ("Paused"), and the marker closes the turn', async () => {
+    const st = withApproval();
+    st.items[1] = { ...st.items[1], tools: [tool('completed', T0, T0 + 1), tool('running', T0 + 2, null)] };
+    mockChat.state = st;
+    await render(<ChatScreen />);
+    expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Paused · 2 tools');
+    expect(screen.getAllByTestId('run-dot-live')).toHaveLength(1);
+    expect(screen.getByTestId('run-paused-approval')).toBeTruthy();
   });
 });
 
@@ -312,6 +365,17 @@ describe('run summary in the bubble', () => {
     expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Used 2 tools');
     await r.rerender(<MessageBubble item={reply([tool('completed', null, null), tool('completed', null, null)])} runDurationMs={42_000} />);
     expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Worked 42s · 2 tools');
+  });
+
+  it('Full trace only for a settled reply with a server id', async () => {
+    const onTrace = jest.fn();
+    const r = await render(<MessageBubble item={reply([tool('completed', T0, T0 + 1)], { id: 'live_0', status: 'stopped' })} onTrace={onTrace} />);
+    await fireEvent.press(screen.getByTestId('run-summary-live_0'));
+    expect(screen.queryByTestId('run-timeline-trace')).toBeNull();
+    await r.rerender(<MessageBubble item={reply([tool('completed', T0, T0 + 1)], { id: '42' })} onTrace={onTrace} />);
+    await fireEvent.press(screen.getByTestId('run-summary-42'));
+    await fireEvent.press(screen.getByTestId('run-timeline-trace'));
+    expect(onTrace).toHaveBeenCalledTimes(1);
   });
 
   it('no tools: no summary', async () => {

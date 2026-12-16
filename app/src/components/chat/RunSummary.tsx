@@ -10,7 +10,7 @@
 import { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ChatItem } from '@/lib/chat';
-import { formatElapsed, runSummaryText, runSummaryView, type RunDot } from '@/lib/tools';
+import { formatDuration, runSummaryText, runSummaryView, type RunDot } from '@/lib/tools';
 import { Sheet } from '../Sheet';
 import { Elapsed, ToolRow } from '../ToolActivity';
 import { useTheme, type Theme } from '../theme';
@@ -26,17 +26,16 @@ type Props = {
 };
 
 const dotColor = (d: RunDot, theme: Theme) =>
-  d === 'live' ? theme.accent : d === 'failed' ? theme.danger : d === 'held' ? theme.border : theme.textDim;
+  d === 'live' ? theme.accent : d === 'failed' ? theme.danger : d === 'held' ? theme.warnText : theme.textDim;
 
 function RunSummaryImpl({ item, durationMs = null, awaitingApproval = false, onTrace }: Props) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
-  if (item.tools.length === 0) {
-    return awaitingApproval ? <PausedMarker /> : null;
-  }
-  const view = runSummaryView(item);
-  const running = view.state === 'running';
-  const text = runSummaryText(view, { durationMs });
+  if (item.tools.length === 0) return null;
+  const view = runSummaryView(item, 8);
+  // Waiting on the docked approval: the clock stops ("Paused · 4 tools"); the live dot stays.
+  const running = view.state === 'running' && !awaitingApproval;
+  const text = runSummaryText(running || !awaitingApproval ? view : { ...view, state: 'paused' }, { durationMs });
   return (
     <View style={styles.wrap}>
       <Pressable
@@ -66,12 +65,11 @@ function RunSummaryImpl({ item, durationMs = null, awaitingApproval = false, onT
         </Text>
         <Text style={[styles.details, { color: theme.textDim }]}>Details ▸</Text>
       </Pressable>
-      {awaitingApproval && <PausedMarker />}
       {open && (
       <RunTimelineSheet
         visible
         item={item}
-        title={running ? 'Working' : text}
+        title={text}
         onClose={() => setOpen(false)}
         onTrace={
           onTrace
@@ -126,7 +124,7 @@ export function RunTimelineSheet({
           <Text style={[styles.note, { color: theme.textDim }]}>Step timings aren’t kept in history; names only.</Text>
         )}
         {view.durationMs !== null && (
-          <Text style={[styles.note, { color: theme.textDim }]}>Tools ran over {formatElapsed(view.durationMs)}.</Text>
+          <Text style={[styles.note, { color: theme.textDim }]}>Tools ran over {formatDuration(view.durationMs)}.</Text>
         )}
       </ScrollView>
       {onTrace && (

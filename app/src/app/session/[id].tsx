@@ -178,6 +178,7 @@ export default function ChatScreen() {
   // W2-A1 header data: context meter (refreshed after each reply) and tool scope.
   const [context, setContext] = useState<ContextInfo | null>(null);
   const [toolsets, setToolsets] = useState<Toolset[] | null>(null);
+  const online = conn === 'ok' || conn === 'degraded';
   /** Bumped when the model sheet closes, so the model chip shows the new model. */
   const [ctxNonce, setCtxNonce] = useState(0);
   useEffect(() => {
@@ -193,9 +194,11 @@ export default function ChatScreen() {
     return () => {
       cancelled = true;
     };
-  }, [client, id, state.busy, reportError, ctxNonce]);
+  }, [client, id, state.busy, reportError, ctxNonce, online]);
+  const haveToolsets = toolsets !== null;
   useEffect(() => {
-    if (!client) return;
+    // Again after a reconnect when the first try failed (opened offline).
+    if (!client || haveToolsets || !online) return;
     let cancelled = false;
     fetchToolsets(client).then(
       (t) => !cancelled && setToolsets(t),
@@ -206,7 +209,7 @@ export default function ChatScreen() {
     return () => {
       cancelled = true;
     };
-  }, [client, reportError]);
+  }, [client, reportError, haveToolsets, online]);
   const { prompts, add: addPrompt, remove: removePrompt } = useSavedPrompts();
 
   // RD-A2 tools chip: this chat's sticky narrowing (D4), sent with every new turn.
@@ -498,6 +501,8 @@ export default function ChatScreen() {
     }),
     [approvals, id, title, docked, alwaysIds, onDockAnswered],
   );
+  // FlatList cells repaint on `data` or this: reactions/replies, the dock (answered → record), B6 durations.
+  const cellExtra = useMemo(() => ({ rxExtra, listApprovals, durations }), [rxExtra, listApprovals, durations]);
 
   // Card buttons: a closed set of data-only actions (no code from the card runs).
   const onCardAction = useCallback(
@@ -540,7 +545,8 @@ export default function ChatScreen() {
   // Inverted list keeps the newest message pinned to the bottom while streaming.
   const data = useMemo(() => state.items.slice().reverse(), [state.items]);
   /** A command in progress, or a /cancel waiting for the bridge to confirm. */
-  const status = working ?? (state.stopping ? 'Stopping…' : null);
+  // One "Stopping…" while a Stop waits: the reply's own line (MessageBubble) and the Stop button's spinner.
+  const status = working;
 
   const submit = () => {
     if (!draft.trim()) return;
@@ -579,18 +585,6 @@ export default function ChatScreen() {
       <Stack.Screen
         options={{
           title: title || 'Chat',
-          headerTitle: () => (
-            <HeaderChips
-              title={title || 'Chat'}
-              model={context?.model ?? null}
-              onModel={client && commandStatus(health, 'model').available ? () => setSheet('model') : undefined}
-              toolsLabel={tools.chipLabel}
-              toolsNarrowed={!!narrowTo}
-              onTools={() => setSheet('tools')}
-              context={context}
-              onContext={() => setSheet('context')}
-            />
-          ),
           headerRight: () => (
             <View style={styles.headerRight}>
               <Pressable
@@ -598,26 +592,35 @@ export default function ChatScreen() {
                   speech.stop();
                   setVoiceOpen(true);
                 }}
-                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Voice mode"
                 testID="voice-mode-open"
+                style={styles.headerButton}
               >
                 <VoiceModeIcon color={theme.text} />
               </Pressable>
               {temp.temporary && (
-                <Pressable onPress={requestClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close temporary chat" testID="temporary-close">
+                <Pressable onPress={requestClose} accessibilityRole="button" accessibilityLabel="Close temporary chat" testID="temporary-close" style={styles.headerButton}>
                   <Text style={[styles.closeText, { color: theme.danger }]}>Close</Text>
                 </Pressable>
               )}
               {canFork && (
-                <Pressable onPress={() => setSheet('menu')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Chat menu">
+                <Pressable onPress={() => setSheet('menu')} accessibilityRole="button" accessibilityLabel="Chat menu" testID="chat-menu" style={styles.headerButton}>
                   <Text style={[styles.menuDots, { color: theme.text }]}>⋯</Text>
                 </Pressable>
               )}
             </View>
           ),
         }}
+      />
+      <HeaderChips
+        model={context?.model ?? null}
+        onModel={client && commandStatus(health, 'model').available ? () => setSheet('model') : undefined}
+        toolsLabel={tools.chipLabel}
+        toolsNarrowed={!!narrowTo}
+        onTools={() => setSheet('tools')}
+        context={context}
+        onContext={() => setSheet('context')}
       />
       <ConnectionBanner />
       {temp.temporary && <TemporaryBanner expiresAt={temp.expiresAt} />}
@@ -626,7 +629,7 @@ export default function ChatScreen() {
         <FlatList
           inverted
           data={data}
-          extraData={rxExtra}
+          extraData={cellExtra}
           keyExtractor={(it) => it.id}
           renderItem={({ item }) => (
             <MessageBubble
@@ -796,7 +799,8 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', marginTop: 48, fontSize: 15 },
   closeText: { fontSize: 15, fontWeight: '600' },
   menuDots: { fontSize: 24, fontWeight: '700', paddingHorizontal: 4 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerRight: { flexDirection: 'row', alignItems: 'center' },
+  headerButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   noticeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 6 },
   notice: { flex: 1, fontSize: 13, lineHeight: 18 },
 });
