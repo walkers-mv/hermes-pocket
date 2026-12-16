@@ -231,7 +231,22 @@ export type Health = {
    * reply-to-message. Capability, never version: absent = hide the affordances.
    */
   messageCaps?: MessageCaps;
+  /**
+   * R1 (`/health` → `approvals`): {bound, reason}. `bound` false = Hermes lacks the
+   * approval-binding patch, so the bridge refuses answers from the phone (the
+   * ApprovalCard shows no buttons). Undefined when this bridge doesn't say.
+   */
+  approvals?: ApprovalBinding;
 };
+
+export type ApprovalBinding = { bound: boolean | null; reason: string | null };
+
+export function parseApprovalBinding(raw: unknown): ApprovalBinding | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Json;
+  if (!('bound' in o)) return undefined;
+  return { bound: typeof o.bound === 'boolean' ? o.bound : null, reason: str(o.reason) };
+}
 
 export type MessageCaps = { reactions: boolean; reply: boolean };
 
@@ -322,6 +337,7 @@ export function parseHealth(raw: unknown): Health {
     rules: parseRulesStatus(o.rules),
     uploads: parseUploadLimits(o.uploads),
     messageCaps: parseMessageCaps(o.commands),
+    approvals: parseApprovalBinding(o.approvals),
   };
 }
 

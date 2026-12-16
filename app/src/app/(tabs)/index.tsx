@@ -15,8 +15,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { MenuIcon } from '@/components/DrawerIcons';
-import { MainDrawer } from '@/components/MainDrawer';
 import { MenuSheet, type MenuItem } from '@/components/Sheet';
 import { SwipeRow } from '@/components/SwipeRow';
 import { TemporaryBadge } from '@/components/TemporaryBanner';
@@ -26,7 +24,6 @@ import { useApp } from '@/lib/AppContext';
 import { cache } from '@/lib/cache';
 import {
   asChatSession,
-  badgeText,
   CHAT_FILTERS,
   ChatListApi,
   chatTitle,
@@ -34,7 +31,6 @@ import {
   FlagMutator,
   isUnsupported,
   useActiveRuns,
-  useUnreadCount,
   visibleChats,
   type ActiveRun,
   type ChatFilter,
@@ -107,18 +103,17 @@ export default function SessionsScreen() {
   );
 
   const { runs, refresh: refreshRuns } = useActiveRuns(api, live);
-  const { unread, refresh: refreshUnread } = useUnreadCount(api, live);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([load(filter), refreshRuns(), refreshUnread()]);
+      await Promise.all([load(filter), refreshRuns()]);
     } catch (e) {
       reportError(e);
     } finally {
       setRefreshing(false);
     }
-  }, [load, filter, refreshRuns, refreshUnread, reportError]);
+  }, [load, filter, refreshRuns, reportError]);
 
   // (Re)load on connect, on focus and on chip change; the last list shows meanwhile.
   useEffect(() => {
@@ -279,25 +274,11 @@ export default function SessionsScreen() {
     { label: 'Delete', destructive: true, onPress: () => confirmDelete(s) },
   ];
 
-  const badge = badgeText(unread);
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
       <Stack.Screen
         options={{
-          headerLeft: () => (
-            <Pressable
-              onPress={() => setDrawerOpen(true)}
-              style={styles.menuButton}
-              accessibilityRole="button"
-              accessibilityLabel={badge ? `Open menu, ${badge} unread` : 'Open menu'}
-              testID="header-menu"
-            >
-              <MenuIcon color={theme.text} />
-              {badge && <View style={[styles.menuDot, { backgroundColor: theme.danger }]} testID="menu-unread-dot" />}
-            </Pressable>
-          ),
           headerTitle: () => (
             <Text style={[styles.wordmark, { color: theme.text }]} accessibilityRole="header">
               Hermes
@@ -437,7 +418,6 @@ export default function SessionsScreen() {
         items={menuFor ? menuItems(menuFor) : []}
         onClose={() => setMenuFor(null)}
       />
-      <MainDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} badge={badge} />
       <RenameModal key={renaming?.id ?? 'none'} session={renaming} onCancel={() => setRenaming(null)} onSave={rename} />
     </SafeAreaView>
   );
@@ -513,10 +493,7 @@ function RenameModal({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  menuButton: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   wordmark: { fontSize: 24, fontWeight: '700' },
-  // Unread dot at the icon's top-right (icon is 24px, centred in the 48px button).
-  menuDot: { position: 'absolute', top: 11, right: 10, width: 9, height: 9, borderRadius: 4.5 },
   searchWrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
   search: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15 },
   // Fixed height + no shrink: the RunStrip mounted beneath used to crush this row (6 + 32 + 6).

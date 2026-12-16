@@ -36,7 +36,8 @@ function RootStack() {
         }}
       >
         <Stack.Protected guard={paired}>
-          <Stack.Screen name="index" options={{ title: 'Hermes' }} />
+          {/* RD shell: the four tabs (Chats · Work · Library · You); `/` is Chats. Everything below pushes over them. */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Hermes' }} />
           <Stack.Screen name="session/[id]" options={{ title: '' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="settings/approval-rules" options={{ title: 'Approval rules' }} />

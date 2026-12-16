@@ -8,7 +8,6 @@ import * as RN from 'react-native';
 import { StyleSheet } from 'react-native';
 import { useState } from 'react';
 import { MainDrawer } from '../MainDrawer';
-import SessionsScreen from '../../app/index';
 
 const log: string[] = [];
 jest.mock('expo-router', () => {
@@ -192,53 +191,4 @@ it('narrow screens cap the panel at 85% of the width', async () => {
   jest.spyOn(RN.Dimensions, 'get').mockReturnValue({ width: 320, height: 640, scale: 2, fontScale: 1 });
   await render(<Harness />);
   expect(StyleSheet.flatten(screen.getByTestId('drawer-panel').props.style).width).toBe(272);
-});
-
-describe('on the chat list', () => {
-  it('hamburger carries an unread dot and says so in its label', async () => {
-    await render(<SessionsScreen />);
-    await screen.findByText('Garden plan');
-    await waitFor(() => expect(screen.getByTestId('menu-unread-dot')).toBeTruthy());
-    const menu = screen.getByTestId('header-menu');
-    expect(menu.props.accessibilityLabel).toBe('Open menu, 3 unread');
-    expect(menu).toContainElement(screen.getByTestId('menu-unread-dot'));
-    const dot = StyleSheet.flatten(screen.getByTestId('menu-unread-dot').props.style);
-    expect(dot).toMatchObject({ position: 'absolute', width: 9, height: 9 });
-  });
-
-  it('no dot and a plain label when nothing is unread', async () => {
-    unreadCount = 0;
-    await render(<SessionsScreen />);
-    await screen.findByText('Garden plan');
-    await waitFor(() => expect(mockRequest.mock.calls.some(([p]) => p.startsWith('/notifications?'))).toBe(true));
-    await act(async () => {});
-    expect(screen.queryByTestId('menu-unread-dot')).toBeNull();
-    expect(screen.getByTestId('header-menu').props.accessibilityLabel).toBe('Open menu');
-  });
-
-  it('hamburger opens the drawer over the still-mounted list; picking a row closes then routes', async () => {
-    await render(<SessionsScreen />);
-    expect(await screen.findByText('Garden plan')).toBeTruthy();
-    const menu = screen.getByTestId('header-menu');
-    expect(screen.queryByTestId('drawer-panel')).toBeNull();
-
-    await fireEvent.press(menu);
-    expect(screen.getByTestId('drawer-panel')).toBeTruthy();
-    expect(screen.getByText('Garden plan')).toBeTruthy(); // list not unmounted
-    await waitFor(() => expect(screen.getByTestId('inbox-badge')).toHaveTextContent('3'));
-
-    await fireEvent.press(screen.getByTestId('drawer-agents'));
-    expect(log).toEqual(['push /agent']);
-    expect(screen.queryByTestId('drawer-panel')).toBeNull();
-    expect(screen.getByText('Garden plan')).toBeTruthy();
-  });
-
-  it('back closes it without navigating', async () => {
-    await render(<SessionsScreen />);
-    await screen.findByText('Garden plan');
-    await fireEvent.press(screen.getByTestId('header-menu'));
-    await fireEvent(screen.getByTestId('drawer-modal'), 'requestClose');
-    await waitFor(() => expect(screen.queryByTestId('drawer-panel')).toBeNull());
-    expect(log).toEqual([]);
-  });
 });

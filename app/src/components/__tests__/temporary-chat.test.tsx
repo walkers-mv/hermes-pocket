@@ -6,7 +6,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { Alert } from 'react-native';
 import { ApiError } from '@/lib/api';
 import { TEMP_COPY, useTemporaryLeave } from '@/lib/temporary';
-import SessionsScreen from '../../app/index';
+import SessionsScreen from '../../app/(tabs)/index';
 import { TemporaryBanner } from '../TemporaryBanner';
 
 const mockPush = jest.fn();
