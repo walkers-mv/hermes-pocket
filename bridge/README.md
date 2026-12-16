@@ -1193,9 +1193,11 @@ snippets.
   chars; a longer one is kept cut and flagged false, never silently). `POST
   .../approval` with `once` answers `409 approval_incomplete` for an incomplete or empty
   command (description-only approvals included); `deny` always works for a bound
-  approval. The approval card's text fits the card schema (command shown up to 1800
-  chars); it has an Allow button only when it shows the whole, complete command, else
-  Deny only plus a line saying why. A card that can't be built is logged (kind only) and
+  approval. The approval card's text fits the card schema. One presentation limit (1800
+  chars) applies to the command in the body and in the fallback text (the app's
+  `card.text`): a complete command within it is shown whole in both and the card has an
+  Allow button; otherwise neither shows a clipped command (the fallback says the command
+  can't be shown here) and the card is Deny only, with a line saying why. A card that can't be built is logged (kind only) and
   skipped: the run keeps going and the approval stays answerable from the other surfaces.
 - **RD-B2 `GET /approvals`** → `{object: list, bound, data: [{approval_id, session_id,
   run_id, session_title, command, command_complete, description, expires_at, trigger}]}`: every live

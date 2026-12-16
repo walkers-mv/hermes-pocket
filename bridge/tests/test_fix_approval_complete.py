@@ -197,3 +197,60 @@ async def test_a_card_that_cannot_be_built_does_not_end_the_relay(client, fake, 
     evs = sse_events((await asyncio.wait_for(t, 2)).text)
     assert not [e for e in evs if e["event"] in ("card", "error")]
     assert any(e["event"] == "run.completed" for e in evs)
+
+
+# ------------------------------------------------------------------ fix round 2: R1
+# The command a renderer shows must be the command approved: body AND fallback text
+# (the app's card.text) hold the whole command whenever Allow once is offered, and the
+# fallback never shows a clipped command (it says the command can't be shown instead).
+R1_LENGTHS = [1199, 1200, 1201, 1799, 1800, 1801, 3999, 4000, 4001]
+FIXTURE = __import__("pathlib").Path(__file__).parent / "fixtures" / "approval_cards.json"
+
+
+def tailed_cmd(n: int) -> str:
+    """n chars ending in a marker unique to n, so a cut anywhere loses the tail."""
+    tail = f";echo END{n}"
+    return ("rm -rf /tmp/x " + "a" * n)[: n - len(tail)] + tail
+
+
+def shaped(n: int, desc: str = "pipe remote content — to a shell") -> dict:
+    """What the app receives: approval_card() then the pipeline's text (render.fallback_text)."""
+    from hermes_mobile_bridge.cards.render import fallback_text
+    card = approval_card("s1", RUNS_ID, 1, {"command": tailed_cmd(n), "description": desc,
+                                            "choices": ["once", "session", "always", "deny"]},
+                         expires_at=1_800_000_000, approval_id=APPROVAL_ID)
+    return {**card, "text": fallback_text(card)}
+
+
+@pytest.mark.parametrize("n", R1_LENGTHS)
+@pytest.mark.parametrize("desc_len", [0, 30, 5000])
+def test_r1_allow_once_only_when_every_text_shows_the_whole_command(n, desc_len):
+    cmd = tailed_cmd(n)
+    assert len(cmd) == n
+    card = shaped(n, desc="d" * desc_len)
+    once = "once" in choices(card)
+    body_cmd = [x["text"] for x in card["body"] if x.get("style") == "mono"]
+    assert once is (n <= card_model.APPROVAL_CMD_SHOWN)
+    if once:
+        assert body_cmd == [cmd] and cmd in card["text"] and card["text"].count(f"END{n}") == 1
+        assert card["approval"]["command"] == cmd and card["approval"]["command_complete"] is True
+    else:
+        # No clipped command in the fallback text at all, and no claim to show it.
+        assert f"END{n}" not in card["text"] and "a" * 50 not in card["text"]
+        assert "can't be shown here" in card["text"]
+        assert choices(card) == ["deny"]
+    assert card["approval"]["command_complete"] is (n <= MAX)
+    assert len(card["text"]) <= MAX_STR
+
+
+def r1_fixture() -> dict:
+    return {str(n): shaped(n) for n in R1_LENGTHS}
+
+
+def test_r1_fixture_for_the_app_is_current():
+    """tests/fixtures/approval_cards.json is real approval_card() output (+ text as the
+    pipeline sets it) at the R1 lengths, for the app's parseCard -> CardView tests.
+    Regenerate: uv run python -c "import json,sys; sys.path.insert(0,'tests'); import
+    test_fix_approval_complete as t; json.dump(t.r1_fixture(), open(t.FIXTURE,'w'), indent=1, ensure_ascii=False)"
+    """
+    assert json.loads(FIXTURE.read_text()) == r1_fixture()
