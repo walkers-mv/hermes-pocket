@@ -466,7 +466,8 @@ _APPROVAL_BUTTONS = (("once", "Allow once", "primary"), ("deny", "Deny", "danger
 
 
 def approval_card(session_id: str, run_id: str, index: int, req: dict,
-                  expires_at: Optional[int] = None, approval_id: Optional[str] = None) -> dict:
+                  expires_at: Optional[int] = None, approval_id: Optional[str] = None,
+                  trigger: Optional[dict] = None) -> dict:
     """Bridge-authored card for an `approval.request` (HERMES_CHAT_PATH=runs).
 
     Author `bridge`, so no agent can forge one: agent cards may not use `approve`.
@@ -475,6 +476,10 @@ def approval_card(session_id: str, run_id: str, index: int, req: dict,
     R1: every button carries `approval_id`, the one approval it answers. Without one
     (Hermes lacks the approval-binding patch) the card has no buttons: the bridge would
     refuse the answer anyway. R2: only once/deny buttons, whatever Hermes offers.
+    RD-B3: `approval` carries the same structured fields GET .../approval returns
+    (run_id, approval_id, command, description, expires_at, trigger), so a client can
+    show the rule line without parsing the fallback text. Bridge-authored, added after
+    validation like `expires_at` (agent cards never get it).
     """
     choices = req.get("choices") if isinstance(req.get("choices"), list) else ["once", "deny"]
     desc = req.get("description") if isinstance(req.get("description"), str) else ""
@@ -503,6 +508,10 @@ def approval_card(session_id: str, run_id: str, index: int, req: dict,
     out["author"] = "bridge"
     if isinstance(expires_at, int):
         out["expires_at"] = expires_at
+    out["approval"] = {"run_id": run_id, "approval_id": approval_id, "command": cmd[:4000],
+                       "description": desc[:4000],
+                       "expires_at": expires_at if isinstance(expires_at, int) else None,
+                       "trigger": trigger}
     return out
 
 

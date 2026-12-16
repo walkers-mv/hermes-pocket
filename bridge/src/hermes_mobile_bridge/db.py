@@ -1214,19 +1214,34 @@ class Store:
                                  (event_id, user_id)).fetchone()
 
     def list_notifications(self, user_id: int, *, kind: Optional[str] = None,
-                           since: Optional[float] = None, limit: int = 50) -> list[sqlite3.Row]:
-        """Newest first; dismissed ones are left out. Fetches limit+1 so callers can set has_more."""
+                           since: Optional[float] = None, limit: int = 50,
+                           kinds: Optional[tuple] = None, since_ge: Optional[float] = None) -> list[sqlite3.Row]:
+        """Newest first; dismissed ones are left out. Fetches limit+1 so callers can set has_more.
+        RD-B1: `kinds` (any of) and `since_ge` (created_at >= since_ge) for Pulse's Today."""
         sql = "SELECT * FROM notifications WHERE user_id=? AND dismissed_at IS NULL"
         args: list = [user_id]
         if kind is not None:
             sql += " AND kind=?"
             args.append(kind)
+        if kinds is not None:
+            sql += f" AND kind IN ({','.join('?' * len(kinds))})"
+            args.extend(kinds)
         if since is not None:
             sql += " AND created_at>?"
             args.append(since)
+        if since_ge is not None:
+            sql += " AND created_at>=?"
+            args.append(since_ge)
         sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
         args.append(limit + 1)
         return self.conn.execute(sql, args).fetchall()
+
+    def count_unread_notifications(self, user_id: int, cap: int = 999) -> int:
+        """RD-B5: this user's notifications neither read nor dismissed, at most `cap`
+        (the inner LIMIT keeps the count cheap however many there are)."""
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM notifications WHERE user_id=? AND read_at IS NULL "
+            "AND dismissed_at IS NULL LIMIT ?)", (user_id, cap)).fetchone()[0]
 
     def mark_notification(self, user_id: int, event_id: str, field: str) -> Optional[sqlite3.Row]:
         """Set read_at / dismissed_at once (idempotent: the first timestamp is kept)."""

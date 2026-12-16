@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from .. import approval_binding as binding
 from .. import reactions as rx
+from .. import rules as rules_mod
 from .. import uploads as uploads_mod
 from ..artifacts import log_id
 from ..artifacts import prompt as artifact_prompt
@@ -39,13 +40,18 @@ from ..runs_path import RunsTranslator, new_message_id
 from ..sse import SSEParser, synthetic
 from ..upstream import Upstream
 from .common import _CANCELLED, _EOF, _UPSTREAM_ERROR, Ctx, Pending, _err, log
+from .sessions import display_title
 
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 # SEND (P1-A): the app's id for one user message, the same on every attempt to send it.
 TURN_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 RECONCILE_TRIES = 3     # lost acceptance reply: look for the turn in history this many times...
 RECONCILE_WAIT_S = 1.0  # ...this far apart
-TURN_WAIT_S = 30.0      # a repeat of a turn that is still starting waits this long for it
+TURN_WAIT_S = 30.0
+TITLE_RETRY_S = 60.0    # RD-B2/B4: an untitled run's session title is re-asked at most this often
+TITLE_WAIT_S = 2.0      # ...and never holds a list route longer than this
+APPROVALS_MAX = 50      # RD-B2: cap on GET /approvals items
+_TOOL_EVENTS = frozenset({"tool.started", "tool.completed", "tool.failed"})      # a repeat of a turn that is still starting waits this long for it
 # httpx errors raised before the request left this process: Hermes cannot have it.
 NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 # Idle keepalive: if the phone has been sent nothing for this long (agent mid-tool,
@@ -239,21 +245,59 @@ def build(ctx: Ctx) -> APIRouter:
             log.warning("reply bind_failed session=%s kind=%s", session_id, rx.failure_kind(exc))
         log.info("reply session=%s bound=%s", session_id, "yes" if bound else "no")
 
+    def my_live_runs(p: Principal) -> list[Run]:
+        """The caller's live runs (user AND profile), from bridge memory only."""
+        return [r for r in list(state.streams.values())
+                if r.user_id == p.user_id and r.profile == p.profile and not r.done]
+
+    async def fill_titles(p: Principal, runs: list[Run]) -> None:
+        """RD-B2/B4: each run's session title, asked of Hermes once per run (then at most
+        every TITLE_RETRY_S while untitled), never longer than TITLE_WAIT_S per call."""
+        now = time.monotonic()
+        todo = {r.session_id: r for r in runs if r.session_title is None
+                and (r.title_tried_at is None or now - r.title_tried_at >= TITLE_RETRY_S)}
+        if not todo:
+            return
+
+        async def one(sid: str) -> Optional[str]:
+            try:
+                sess = await asyncio.wait_for(fetch_session(p, sid), TITLE_WAIT_S)
+            except (asyncio.TimeoutError, Exception):  # noqa: BLE001 - a title is a nicety
+                return None
+            t = sess.get("title") if isinstance(sess, dict) else None
+            return display_title(sess) if isinstance(t, str) and t.strip() else None
+
+        titles = await asyncio.gather(*(one(sid) for sid in todo))
+        for sid, title in zip(todo, titles):
+            for r in runs:
+                if r.session_id == sid:
+                    r.title_tried_at = now
+                    if title:
+                        r.session_title = title
+
+    async def running_items(p: Principal) -> list[dict]:
+        """RD-B4: the caller's live runs with progress, newest first (/runs?active=1, Pulse)."""
+        runs = my_live_runs(p)
+        await fill_titles(p, runs)
+        out = []
+        for run in runs:
+            row = store.get_run(run.row)
+            out.append({"session_id": run.session_id, "run_id": run.run_id,
+                        "started_at": row["started_at"] if row is not None else None,
+                        "detached": run.detached, "last_seq": run.last_seq,
+                        "step": run.step, "current_tool": run.current_tool,
+                        "current_preview": run.current_preview, "tool_count": run.tool_count,
+                        "awaiting_approval": bool(live_approvals(run)) if run.chat_path == "runs" else False,
+                        "session_title": run.session_title})
+        out.sort(key=lambda r: r["started_at"] or 0, reverse=True)
+        return out
+
     @router.get("/runs")
     async def active_runs(active: Optional[str] = None, p: Principal = Depends(principal)):
         """The caller's live runs (attached or detached), newest first."""
         if active not in (None, "1", "true"):
             return _err(400, "invalid_request", "only active=1 is supported")
-        out = []
-        for run in list(state.streams.values()):
-            if run.user_id != p.user_id or run.profile != p.profile or run.done:
-                continue
-            row = store.get_run(run.row)
-            out.append({"session_id": run.session_id, "run_id": run.run_id,
-                        "started_at": row["started_at"] if row is not None else None,
-                        "detached": run.detached, "last_seq": run.last_seq})
-        out.sort(key=lambda r: r["started_at"] or 0, reverse=True)
-        return {"object": "list", "data": out}
+        return {"object": "list", "data": await running_items(p)}
 
     @router.get("/sessions/{session_id}/runs/{run_id}/events")
     async def resume_run(session_id: str, run_id: str, request: Request,
@@ -534,9 +578,49 @@ def build(ctx: Ctx) -> APIRouter:
         if isinstance(run, JSONResponse):
             return run
         bound = await binding_ok()
-        items = [binding.public(e) for e in live_approvals(run)] if bound and not run.done else []
+        rules = rules_now(p)
+        items = [binding.public(e, binding.trigger(e, rules)) for e in live_approvals(run)] \
+            if bound and not run.done else []
         log.info("approval pending session=%s run=%s count=%s bound=%s", session_id, run_id, len(items), bound)
         return {"object": "list", "run_id": run_id, "bound": bound, "data": items}
+
+    def rules_now(p: Principal) -> Optional[rules_mod.Current]:
+        """RD-B3: the rules in force, from the config GET /approval-rules reads. That route
+        serves the default profile only, so other profiles get None (rule null)."""
+        if p.profile != "default":
+            return None
+        return rules_mod.snapshot(hermes_config_path(settings.hermes_config_path))
+
+    async def approval_items(p: Principal) -> tuple[bool, list[dict]]:
+        """RD-B2: (bound, every live pending approval of the caller across runs), oldest
+        first. Bridge memory only; empty when Hermes can't bind answers (R1: nothing
+        answerable to show)."""
+        runs = [r for r in my_live_runs(p) if r.chat_path == "runs" and r.run_id]
+        pending = [(r, e) for r in runs for e in live_approvals(r)]
+        if not pending:
+            return bool(binding.binding_live(state.caps)), []
+        bound = await binding_ok()
+        if not bound:
+            return False, []
+        await fill_titles(p, list({id(r): r for r, _ in pending}.values()))
+        rules = rules_now(p)
+        out = []
+        for r, e in sorted(pending, key=lambda x: (x[1]["expires_at"], x[1]["index"])):
+            item = binding.public(e, binding.trigger(e, rules))
+            out.append({"approval_id": item["approval_id"], "session_id": r.session_id, "run_id": r.run_id,
+                        "session_title": r.session_title, "command": item["command"],
+                        "description": item["description"], "expires_at": item["expires_at"],
+                        "trigger": item["trigger"]})
+        return True, out
+
+    @router.get("/approvals")
+    async def pending_approvals(p: Principal = Depends(principal)):
+        """RD-B2: {object, bound, data:[{approval_id, session_id, run_id, session_title,
+        command, description, expires_at, trigger}]}, at most APPROVALS_MAX, soonest
+        deadline first. Counts only in the log."""
+        bound, items = await approval_items(p)
+        log.info("approvals list count=%s bound=%s", len(items), bound)
+        return {"object": "list", "bound": bound, "data": items[:APPROVALS_MAX]}
 
     @router.post("/sessions/{session_id}/runs/{run_id}/approval")
     async def run_approval(session_id: str, run_id: str, request: Request, p: Principal = Depends(principal)):
@@ -1109,8 +1193,10 @@ def build(ctx: Ctx) -> APIRouter:
                             # Never raises into the relay: a failure only loses the notification.
                             approval_detached(p, session_id, run.run_id, req)
                         if pipeline.caps:
+                            entry = run.approvals.get(aid) if aid else binding.pending_entry(
+                                req, approval_id="", index=index, expires_at=expires)
                             card = approval_card(session_id, run.run_id or "", index, req, expires_at=expires,
-                                                 approval_id=aid)
+                                                 approval_id=aid, trigger=binding.trigger(entry, rules_now(p)))
                             run.append(_card_event(session_id, run.run_id, req.get("message_id"), seq,
                                                    pipeline.deliver(card)))
                         continue
@@ -1120,6 +1206,8 @@ def build(ctx: Ctx) -> APIRouter:
                         if done_id:
                             run.approvals.pop(done_id, None)
                         resolve_approvals(p, run.run_id, done_id)  # RELAY HOOK (W1-B), never raises
+                    if ev.event in _TOOL_EVENTS:
+                        run.tool_event(ev.event, event_payload(ev.data))  # RD-B4, memory only
                     payload = event_payload(ev.data) if ev.event in _REWRITTEN else None
                     if payload is None:
                         run.append(ev.encode(event_id=seq))
@@ -1222,5 +1310,5 @@ def build(ctx: Ctx) -> APIRouter:
         )
 
 
-    ctx.export(start_turn)
+    ctx.export(start_turn, approval_items, running_items)
     return router

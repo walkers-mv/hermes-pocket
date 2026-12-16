@@ -31,7 +31,8 @@ from .notify import Notifier, PushSender, make_sender
 from .runs import RunLimits
 from .upstream import Upstream
 from .uploads import UploadStore
-from .routes import cards, chat, core, devices, health, jobs, kanban, kanban_dispatch, library, notifications, rules, sessions, wiki
+from .routes import (cards, chat, core, devices, health, jobs, kanban, kanban_dispatch, library, notifications, pulse,
+                     rules, sessions, wiki)
 from .routes import commands as commands_routes
 from .routes.common import (_CANCELLED, _UPSTREAM_ERROR, AccessLogMiddleware, BodyCapMiddleware, BridgeState,
                             Ctx, InternalAuthMiddleware, _err, log, _loggable_path)
@@ -45,12 +46,13 @@ __all__ = ["create_app", "ROUTE_AREAS", "API_VERSION", "AccessLogMiddleware", "B
 # One router per area. The order matters twice: build(ctx) may only read helpers an
 # earlier area exported (sessions -> fetch_session, temporary_*; jobs -> job_call;
 # cards -> upload_view; notifications -> approval hooks; rules -> record_approval;
-# chat -> start_turn; commands -> skills; wiki -> wiki_health), and Starlette tries
+# chat -> start_turn, approval_items, running_items; commands -> skills; wiki -> wiki_health;
+# kanban -> kanban_needs_you; pulse reads jobs, chat and kanban), and Starlette tries
 # routes in this order where paths overlap (sessions' GET /sessions/{id}/messages
 # before chat's POST; notifications' /devices/push-token before devices'
 # /devices/{device_id}). tests/test_route_table.py pins both the table and the overlaps.
 ROUTE_AREAS = (sessions, jobs, cards, notifications, rules, chat, commands_routes, devices, library, wiki,
-               health, kanban, kanban_dispatch)
+               health, kanban, kanban_dispatch, pulse)
 
 # F1: routes under this prefix live on a separate ASGI app (app.state.internal_app) that
 # `hermes-mobile serve` mounts only on the loopback --internal-port listener. The main

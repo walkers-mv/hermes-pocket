@@ -336,6 +336,39 @@
   },
   {
    "type": "APIRoute",
+   "path": "/approvals",
+   "name": "pending_approvals",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "pending_approvals_approvals_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "pending_approvals"
+  },
+  {
+   "type": "APIRoute",
    "path": "/artifacts/{artifact_id}",
    "name": "artifact_info",
    "methods": [
@@ -2188,6 +2221,44 @@
    "max_body_size": null,
    "dependency_overrides_provider": "FastAPI",
    "endpoint": "pair"
+  },
+  {
+   "type": "APIRoute",
+   "path": "/pulse",
+   "name": "pulse",
+   "methods": [
+    "GET"
+   ],
+   "status_code": null,
+   "response_class": "JSONResponse",
+   "response_model": "None",
+   "dependencies": 0,
+   "dependant_dependencies": 1,
+   "dependency_calls": [
+    "principal"
+   ],
+   "query_params": [
+    "cap",
+    "since"
+   ],
+   "path_params": [],
+   "header_params": [],
+   "body_params": [],
+   "params": [
+    "since",
+    "cap",
+    "p"
+   ],
+   "include_in_schema": true,
+   "unique_id": "pulse_pulse_get",
+   "tags": [],
+   "responses": "{}",
+   "callbacks": "[]",
+   "deprecated": null,
+   "strict_content_type": "True",
+   "max_body_size": null,
+   "dependency_overrides_provider": "FastAPI",
+   "endpoint": "pulse"
   },
   {
    "type": "APIRoute",

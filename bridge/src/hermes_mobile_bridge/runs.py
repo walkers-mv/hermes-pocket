@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import Iterable, Optional
 
 TERMINAL = frozenset({"completed", "failed", "cancelled"})
+PREVIEW_MAX = 120  # RD-B4: current_tool / current_preview cap
 
 _ID_RE = re.compile(rb"^id: (\d+)$", re.M)
 
@@ -85,6 +86,17 @@ class Run:
         self.last_seq = 0
         self.purged = False  # R6: its session was purged; nothing is buffered from now on
         self._changed = asyncio.Event()
+        # RD-B4: progress for /runs?active=1 and Pulse. Memory only: the preview is tool
+        # arguments, never persisted or logged.
+        self.step = 0            # tool.started events seen
+        self.tool_count = 0      # tools finished (tool.completed + tool.failed)
+        self.tool_ms = 0         # summed tool durations Hermes reported (RD-B6)
+        self.current_tool: Optional[str] = None
+        self.current_preview: Optional[str] = None
+        self._in_flight = 0
+        # Session title for the run lists, fetched once per run (lazily, by the routes).
+        self.session_title: Optional[str] = None
+        self.title_tried_at: Optional[float] = None
 
     # ------------------------------------------------------------- lifecycle
     @property
@@ -101,6 +113,7 @@ class Run:
             self.status = status
             self.finished_at = time.monotonic()
             self.approvals.clear()  # R1: Hermes drops a finished run's queue; so do we
+            self.current_tool = self.current_preview = None  # RD-B4: nothing is running now
             self._wake()
 
     def stop(self, sentinel: object) -> None:
@@ -111,6 +124,27 @@ class Run:
                 # Closing the upstream HTTP response is the only cancel signal Hermes
                 # offers for session streams (README: Cancellation).
                 self.pump.cancel()
+
+    # -------------------------------------------------------------- progress
+    def tool_event(self, event: str, payload: Optional[dict]) -> None:
+        """RD-B4: count a tool.started / tool.completed / tool.failed the relay forwarded."""
+        payload = payload if isinstance(payload, dict) else {}
+        name = payload.get("tool_name", payload.get("tool"))
+        name = name[:PREVIEW_MAX] if isinstance(name, str) and name else None
+        if event == "tool.started":
+            self.step += 1
+            self._in_flight += 1
+            self.current_tool = name
+            pv = payload.get("preview")
+            self.current_preview = " ".join(pv.split())[:PREVIEW_MAX] or None if isinstance(pv, str) else None
+            return
+        self.tool_count += 1
+        d = payload.get("duration")
+        if isinstance(d, (int, float)) and not isinstance(d, bool) and 0 <= d < 86400:
+            self.tool_ms += int(d * 1000)
+        self._in_flight = max(0, self._in_flight - 1)
+        if self._in_flight == 0:
+            self.current_tool = self.current_preview = None
 
     # ------------------------------------------------------------ attachment
     def attach(self) -> Optional[float]:
