@@ -29,8 +29,8 @@ APP_HDR = APPROVE_APP
 TITLE = "Frigate keeps dropping"
 CMD = "rm -rf /srv/PRIVATE-CMD-7f3a"
 J1, J2, J3 = "aaaaaaaaaaa1", "bbbbbbbbbbb2", "ccccccccccc3"
-APPROVAL_KEYS = {"approval_id", "session_id", "run_id", "session_title", "command", "description",
-                 "expires_at", "trigger"}
+APPROVAL_KEYS = {"approval_id", "session_id", "run_id", "session_title", "command", "command_complete",
+                 "description", "expires_at", "trigger"}
 RUN_KEYS = {"session_id", "run_id", "started_at", "detached", "last_seq", "step", "current_tool",
             "current_preview", "tool_count", "awaiting_approval", "session_title"}
 
@@ -154,7 +154,7 @@ async def test_b3_trigger_on_run_route_and_card(client, w1, pair_device, caplog)
            if line.startswith("data: ")]
     [card] = [e["card"] for e in evs if "card" in e]
     assert card["approval"] == {"run_id": RUNS_ID, "approval_id": APPROVAL_ID, "command": CMD,
-                                "description": "pipe remote content", "expires_at": card["expires_at"],
+                                "command_complete": True, "description": "pipe remote content", "expires_at": card["expires_at"],
                                 "trigger": a["trigger"]}
     assert CMD not in logs(caplog) and "curl_pipe_sh" not in logs(caplog)
 

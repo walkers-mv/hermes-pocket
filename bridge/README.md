@@ -221,7 +221,7 @@ errors (e.g. `404 session_not_found`) pass through with their status.
 | POST | `/sessions/{id}/steer` `{text}` | `runs` only: `POST /p/{profile}/v1/runs/{run_id}/steer` `{text}` (host patch `hermes-0.19.0-steer`) → `{steered: true, session_id, run_id}`. See Steering |
 | GET | `/sessions/{id}/runs/{run_id}/events?after=<seq>` | — resume: replay from the bridge's buffer, then tail live (see Resuming a stream) |
 | POST | `/sessions/{id}/runs/{run_id}/approval` `{choice: once\|deny, approval_id}` | `runs` only. R2: `once`/`deny` only, for every user (`session`/`always` → `400 invalid_approval_choice`; permanent rules go through `PUT /approval-rules`). R1: `approval_id` (from the card's button or the GET below; missing/malformed → `400 invalid_approval_id`) must be one this run's `approval.request` carried and still pending, else `409 approval_stale` (answered, expired, unknown, other run), and Hermes must advertise `features.run_approval_binding` (host patch `hermes-0.19.0-approval-binding`), else `409 approval_binding_unavailable`. Forwarded as `POST /p/{profile}/v1/runs/{run_id}/approval {choice, approval_id}`; Hermes resolves exactly that approval or answers 409, which the bridge returns as `409 approval_stale`. `404 run_not_available` for another user's or session's run; `409 approval_not_supported` for a `session`-path run |
-| GET | `/sessions/{id}/runs/{run_id}/approval` | R4: `{object: list, run_id, bound, data: [{approval_id, command, description, expires_at, trigger}]}` (`trigger`: RD-B3, see Redesign routes), the run's pending approvals oldest first, from bridge state (Hermes-redacted text; never logged). Empty once answered, expired, the run ended, or after a bridge restart; empty with `bound: false` without the binding patch. Same 404 scoping as POST. The Inbox shows this command and enables Approve only for its notification's `approval_id` |
+| GET | `/sessions/{id}/runs/{run_id}/approval` | R4: `{object: list, run_id, bound, data: [{approval_id, command, command_complete, description, expires_at, trigger}]}` (`trigger`: RD-B3, see Redesign routes), the run's pending approvals oldest first, from bridge state (Hermes-redacted text; never logged). Empty once answered, expired, the run ended, or after a bridge restart; empty with `bound: false` without the binding patch. Same 404 scoping as POST. The Inbox shows this command and enables Approve only for its notification's `approval_id` |
 | GET | `/skills` | `GET /p/{profile}/v1/skills` → `{object: list, data: [{name, description, category}]}` (nothing else passes through) |
 | GET | `/models` | `GET /p/{profile}/v1/models` → `{data: [{id, root, default, provider, price, price_status, price_note}], selectable: {available, reason}, pricing: {...}}` — same order as Hermes (its cost order); see Model prices |
 | GET / POST | `/sessions/{id}/model` `{model: str\|null}` | bridge DB only (per user + profile + session). `400 unknown_model` if not in `/models`; `null` clears. Sent as `model` on `/v1/runs` |
@@ -1178,8 +1178,8 @@ snippets.
 - **RD-B3 approval trigger.** Every pending approval carries `trigger: {label, rule:
   auto|ask|block|null, pattern_keys: [str], smart: bool}`: on `GET
   /sessions/{id}/runs/{run_id}/approval` items, on `GET /approvals` items, and on the
-  bridge approval card as `card.approval = {run_id, approval_id, command, description,
-  expires_at, trigger}`. `pattern_keys` are Hermes's dangerous-pattern keys from the
+  bridge approval card as `card.approval = {run_id, approval_id, command, command_complete,
+  description, expires_at, trigger}`. `pattern_keys` are Hermes's dangerous-pattern keys from the
   `approval.request` (malformed ones dropped); `smart` = Hermes's smart mode escalated it
   (`smart_denied`). `rule` is the configured rule of the first key, read from the same
   `config.yaml` as `GET /approval-rules` (cached by mtime): denylist → `block`, allowlist
@@ -1187,8 +1187,18 @@ snippets.
   profile isn't `default` (the rules route serves only that one). `label`: `"Smart mode
   escalated"`, `"<Rule> · <description>"`, `"Manual mode"` (no key, mode manual) or
   `"Approval needed"`. Pushes and notifications stay content-free.
+- **Command completeness (fix round F1-F3).** Every approval item (`GET .../approval`,
+  `GET /approvals`, `card.approval`) carries `command_complete`: true only when the
+  command is non-empty after trim and no limit cut it (the bridge keeps at most 4000
+  chars; a longer one is kept cut and flagged false, never silently). `POST
+  .../approval` with `once` answers `409 approval_incomplete` for an incomplete or empty
+  command (description-only approvals included); `deny` always works for a bound
+  approval. The approval card's text fits the card schema (command shown up to 1800
+  chars); it has an Allow button only when it shows the whole, complete command, else
+  Deny only plus a line saying why. A card that can't be built is logged (kind only) and
+  skipped: the run keeps going and the approval stays answerable from the other surfaces.
 - **RD-B2 `GET /approvals`** → `{object: list, bound, data: [{approval_id, session_id,
-  run_id, session_title, command, description, expires_at, trigger}]}`: every live
+  run_id, session_title, command, command_complete, description, expires_at, trigger}]}`: every live
   pending approval of the caller across their runs (bridge memory), soonest deadline
   first, at most 50. Empty with `bound: false` when Hermes lacks the approval-binding
   patch (nothing would be answerable). Answers still go to the per-run POST
