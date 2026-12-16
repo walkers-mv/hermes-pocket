@@ -194,7 +194,27 @@ def build(ctx: Ctx) -> APIRouter:
         kinds = store.kanban_comment_kinds([c["id"] for c in d["comments"]])
         return kanban_mod.detail(d, ov, store.kanban_overlay_runs(profile, tid), kinds, RUN_ID_OFFSET)
 
-    ctx.export(kanban_detail_profile)
+    async def kanban_needs_you(p: Principal, limit: int) -> tuple[list[dict], int]:
+        """RD-B1: (blocked tasks with a question for the user, newest first, at most
+        `limit`; how many there are). Same native calls and card mapping as the board and
+        lane routes; raises NativeError like them."""
+        counts = await call("board_counts", tenant=p.profile)
+        total = int(counts.get("needs_you") or 0)
+        if total == 0 or limit <= 0:
+            return [], total
+        res = await call("list_lane", tenant=p.profile, lane="blocked", limit=200, before=None)
+        facts = res["items"]
+        ovs = store.kanban_overlay([f["id"] for f in facts])
+        out = []
+        for f in facts:
+            c = kanban_mod.card(f, ovs.get(f["id"]))
+            if c["needs_you"]:
+                q = f.get("question")  # the lane card carries no question text; the facts do
+                c["question"] = {"text": q["text"], "asked_at": q["asked_at"]} if isinstance(q, dict) else None
+                out.append(c)
+        return out[:limit], total
+
+    ctx.export(kanban_detail_profile, kanban_needs_you)
     ctx.kanban_call = call
     ctx.KanbanNativeError = NativeError
 

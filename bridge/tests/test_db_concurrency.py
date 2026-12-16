@@ -100,6 +100,8 @@ def _calls(store, ctx, i, j):
         "get_user_by_id": lambda: store.get_user_by_id(p.user_id),
         "list_devices": lambda: store.list_devices(),
         "list_notifications": lambda: store.list_notifications(p.user_id),
+        "count_unread_notifications": lambda: store.count_unread_notifications(p.user_id),  # RD-B5
+        "list_runs": lambda: store.list_runs(p, "s1", 20),  # RD-B6
         "mark_notification": lambda: store.mark_notification(p.user_id, ev, "read_at"),
         "push_tokens_for_user": lambda: store.push_tokens_for_user(p.user_id),
         "put_card": lambda: store.put_card("default", f"c{i}", "{}"),

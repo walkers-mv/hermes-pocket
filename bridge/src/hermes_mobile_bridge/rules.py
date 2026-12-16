@@ -133,6 +133,32 @@ def current(doc: dict) -> Current:
                    cron_mode=normalize_cron_mode(appr.get("cron_mode", "deny")))
 
 
+_SNAPSHOT: dict[str, tuple[tuple[int, int], Optional[Current]]] = {}
+
+
+def snapshot(path: str) -> Optional[Current]:
+    """RD-B3: the rules in force per config.yaml (the file GET /approval-rules reads),
+    cached by (mtime, size) so the approval routes and Pulse polls don't re-parse it.
+    None when it can't be read or parsed (callers show rule null)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _SNAPSHOT.get(path)
+    if hit is not None and hit[0] == key:
+        return hit[1]
+    try:
+        data, _ = read_config(path)
+        cur: Optional[Current] = current(parse(data))
+    except Exception:  # noqa: BLE001 - OSError, yaml error, not a mapping: unknown
+        cur = None
+    if len(_SNAPSHOT) > 8:
+        _SNAPSHOT.clear()
+    _SNAPSHOT[path] = (key, cur)
+    return cur
+
+
 # ------------------------------------------------------------------ views
 def view(cur: Current, patterns: list[dict]) -> dict:
     """{mode, cron_mode, patterns, custom}. Deny wins over allow (S5 order:

@@ -16,6 +16,9 @@ from ..db import Principal
 from .common import Ctx, _err, log
 
 
+UNREAD_CAP = 999  # RD-B5
+
+
 def build(ctx: Ctx) -> APIRouter:
     state, settings, store, push_origins = ctx.state, ctx.settings, ctx.store, ctx.push_origins
     principal, json_body = ctx.principal, ctx.json_body
@@ -80,7 +83,8 @@ def build(ctx: Ctx) -> APIRouter:
             return _err(400, "invalid_request", "since must be epoch seconds")
         n = max(1, min(n, 200))
         rows = store.list_notifications(p.user_id, kind=kind, since=since_f, limit=n)
-        return {"object": "list", "data": [notify.public(r, state.clock()) for r in rows[:n]], "has_more": len(rows) > n}
+        return {"object": "list", "data": [notify.public(r, state.clock()) for r in rows[:n]], "has_more": len(rows) > n,
+                "unread": store.count_unread_notifications(p.user_id, UNREAD_CAP)}  # RD-B5
 
     @router.get("/notifications/{event_id}")
     async def get_notification(event_id: str, p: Principal = Depends(principal)):

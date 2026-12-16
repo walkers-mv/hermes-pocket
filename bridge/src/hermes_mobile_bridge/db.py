@@ -724,6 +724,14 @@ class Store:
             " last_used_at REAL,"
             " revoked_at REAL)")
         # ---- end R7
+        # ---- RD-B6 (redesign): per-run tool summary for GET /sessions/{id}/runs. Counts and
+        # milliseconds only (never tool names or arguments). Additive; older code ignores them.
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(runs)")}
+        for col in ("tool_count", "tool_ms"):
+            if col not in cols:
+                self.conn.execute(f"ALTER TABLE runs ADD COLUMN {col} INTEGER")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS runs_session ON runs(user_id, profile, session_id)")
+        # ---- end RD-B6
 
     def close(self) -> None:
         self.conn.close()
@@ -949,7 +957,8 @@ class Store:
         return cur.lastrowid
 
     def update_run(self, run_row: int, **fields) -> None:
-        allowed = {"run_id", "first_delta_ms", "ended_at", "last_seq", "event_count", "status", "input_tokens", "api_calls"}
+        allowed = {"run_id", "first_delta_ms", "ended_at", "last_seq", "event_count", "status", "input_tokens", "api_calls",
+                   "tool_count", "tool_ms"}
         assert set(fields) <= allowed, fields
         cols = ", ".join(f"{k}=?" for k in fields)
         self.conn.execute(f"UPDATE runs SET {cols} WHERE id=?", (*fields.values(), run_row))
@@ -971,6 +980,13 @@ class Store:
             f"UPDATE runs SET status='orphaned', ended_at=? WHERE ended_at IS NULL AND status IN ({marks})",
             (time.time() if now is None else now, *self.ORPHANABLE_RUN_STATUSES))
         return cur.rowcount
+
+    def list_runs(self, p: Principal, session_id: str, limit: int) -> list[sqlite3.Row]:
+        """RD-B6: this user's runs of one session (profile-scoped), newest first."""
+        return self.conn.execute(
+            "SELECT id, run_id, started_at, ended_at, status, tool_count FROM runs "
+            "WHERE user_id=? AND profile=? AND session_id=? ORDER BY started_at DESC, id DESC LIMIT ?",
+            (p.user_id, p.profile, session_id, limit)).fetchall()
 
     def get_run(self, run_row: int) -> sqlite3.Row:
         return self.conn.execute("SELECT * FROM runs WHERE id=?", (run_row,)).fetchone()
@@ -1214,19 +1230,34 @@ class Store:
                                  (event_id, user_id)).fetchone()
 
     def list_notifications(self, user_id: int, *, kind: Optional[str] = None,
-                           since: Optional[float] = None, limit: int = 50) -> list[sqlite3.Row]:
-        """Newest first; dismissed ones are left out. Fetches limit+1 so callers can set has_more."""
+                           since: Optional[float] = None, limit: int = 50,
+                           kinds: Optional[tuple] = None, since_ge: Optional[float] = None) -> list[sqlite3.Row]:
+        """Newest first; dismissed ones are left out. Fetches limit+1 so callers can set has_more.
+        RD-B1: `kinds` (any of) and `since_ge` (created_at >= since_ge) for Pulse's Today."""
         sql = "SELECT * FROM notifications WHERE user_id=? AND dismissed_at IS NULL"
         args: list = [user_id]
         if kind is not None:
             sql += " AND kind=?"
             args.append(kind)
+        if kinds is not None:
+            sql += f" AND kind IN ({','.join('?' * len(kinds))})"
+            args.extend(kinds)
         if since is not None:
             sql += " AND created_at>?"
             args.append(since)
+        if since_ge is not None:
+            sql += " AND created_at>=?"
+            args.append(since_ge)
         sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
         args.append(limit + 1)
         return self.conn.execute(sql, args).fetchall()
+
+    def count_unread_notifications(self, user_id: int, cap: int = 999) -> int:
+        """RD-B5: this user's notifications neither read nor dismissed, at most `cap`
+        (the inner LIMIT keeps the count cheap however many there are)."""
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM notifications WHERE user_id=? AND read_at IS NULL "
+            "AND dismissed_at IS NULL LIMIT ?)", (user_id, cap)).fetchone()[0]
 
     def mark_notification(self, user_id: int, event_id: str, field: str) -> Optional[sqlite3.Row]:
         """Set read_at / dismissed_at once (idempotent: the first timestamp is kept)."""

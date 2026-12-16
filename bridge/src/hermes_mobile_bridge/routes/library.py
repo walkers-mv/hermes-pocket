@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 
 from .. import uploads as uploads_mod
+from .. import wiki as wiki_mod
 from ..artifacts import log_id
 from ..db import Principal
 from .common import Ctx, _err, log
@@ -53,7 +56,8 @@ def build(ctx: Ctx) -> APIRouter:
         art, row = it.pop("_art", None), it.pop("_row", None)
         if art is not None:
             token, exp = artifacts.sign(p.device_id, art.id)
-            it.update(url=f"/a/{token}/", url_expires_at=exp, thumb_url=None)
+            it.update(url=f"/a/{token}/", url_expires_at=exp, thumb_url=None,
+                      preview_text=artifacts.preview_text(art))  # RD-B9, page items only
         else:
             v = upload_view(p, row)
             it.update(url=v["url"], url_expires_at=v["url_expires_at"],
@@ -81,6 +85,45 @@ def build(ctx: Ctx) -> APIRouter:
         log.info("library tab=%s n=%s", tab, len(page))
         return {"items": page, "next_cursor": nxt}
 
+    RECENT_LIMIT_MAX = 40
+
+    @router.get("/library/recent")
+    async def library_recent(request: Request, p: Principal = Depends(principal)):
+        """RD-B8: ?limit (1..40, default 20) -> {items: [{type: artifact|note, id, title,
+        preview, updated_at, session_id?, root?, path?, url?, url_expires_at?}]}, newest
+        first. Artifacts as /library pages lists them (mtime), wiki pages from the tree
+        scan (updated_at). Skills have no modification time the bridge can get: omitted."""
+        raw = request.query_params.get("limit", "20")
+        try:
+            limit = int(raw)
+        except ValueError:
+            return _err(400, "invalid_request", "limit must be an integer")
+        if not 1 <= limit <= RECENT_LIMIT_MAX:
+            return _err(400, "invalid_request", f"limit must be 1..{RECENT_LIMIT_MAX}")
+        arts = library_items(p, "pages")[:limit]
+        notes: list[dict] = []
+        wiki = getattr(state, "wiki", None)
+        if wiki is not None and wiki.enabled:
+            try:
+                notes = await asyncio.to_thread(wiki.recent, wiki_mod.Audience(p.profile), limit)
+            except (wiki_mod.WikiError, OSError) as exc:
+                log.warning("library recent wiki_failed kind=%s", type(exc).__name__)
+        merged = [("artifact", it["created_at"] or 0, it) for it in arts] + \
+                 [("note", n["updated_at"] or 0, n) for n in notes]
+        merged.sort(key=lambda x: (-x[1], x[0], x[2]["id"]))
+        out = []
+        for kind, _, it in merged[:limit]:
+            if kind == "artifact":
+                v = library_view(p, it)
+                out.append({"type": "artifact", "id": v["id"], "title": v["title"], "preview": v["preview_text"],
+                            "updated_at": v["created_at"], "session_id": v["session_id"], "url": v["url"],
+                            "url_expires_at": v["url_expires_at"]})
+            else:
+                out.append({"type": "note", **it})
+        log.info("library recent n=%s artifacts=%s notes=%s", len(out),
+                 sum(1 for x in out if x["type"] == "artifact"), sum(1 for x in out if x["type"] == "note"))
+        return {"items": out}
+
     def library_item_exists(p: Principal, kind: str, item_id: str) -> bool:
         if kind == "artifact":
             return artifacts.enabled and artifacts.get(p.profile, item_id) is not None
@@ -107,4 +150,5 @@ def build(ctx: Ctx) -> APIRouter:
     async def unpin_library(kind: str, item_id: str, p: Principal = Depends(principal)):
         return await library_pin(p, kind, item_id, False)
 
+    ctx.export(library_items, library_view)
     return router

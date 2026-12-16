@@ -52,13 +52,64 @@ def health(caps: Optional[dict]) -> dict:
 
 def pending_entry(req: dict, *, approval_id: str, index: int, expires_at: int) -> dict:
     """What the bridge keeps per pending approval (Run.approvals): the text Hermes showed
-    (already redacted by Hermes), the deadline, and the history index. Never logged."""
+    (already redacted by Hermes), the deadline, the history index, and (RD-B3) what
+    triggered it: Hermes's pattern keys and whether smart mode escalated. Never logged."""
     def text(k: str) -> str:
         v = req.get(k)
         return v[:4000] if isinstance(v, str) else ""
     return {"approval_id": approval_id, "command": text("command"), "description": text("description"),
-            "expires_at": expires_at, "index": index}
+            "expires_at": expires_at, "index": index, "pattern_keys": pattern_keys(req),
+            "smart_denied": req.get("smart_denied") is True}
 
 
-def public(entry: dict) -> dict:
-    return {k: entry[k] for k in ("approval_id", "command", "description", "expires_at")}
+def public(entry: dict, trigger_: Optional[dict] = None) -> dict:
+    out = {k: entry[k] for k in ("approval_id", "command", "description", "expires_at")}
+    out["trigger"] = trigger_
+    return out
+
+
+# ------------------------------------------------------------ RD-B3 trigger
+# Pattern keys are config identifiers (Hermes DANGEROUS_PATTERNS keys, the same strings
+# command_allowlist/command_denylist hold), fine to return; never logged with a command.
+_KEY_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,200}$")
+MAX_KEYS = 10
+LABEL_MAX = 80
+_RULE_WORD = {"auto": "Auto", "ask": "Ask", "block": "Block"}
+
+
+def pattern_keys(req: dict) -> list[str]:
+    """`pattern_keys` (list) then `pattern_key`, deduped, well-formed ones only."""
+    raw = req.get("pattern_keys") if isinstance(req.get("pattern_keys"), list) else []
+    raw = [*raw, req.get("pattern_key")]
+    out: list[str] = []
+    for k in raw:
+        if isinstance(k, str) and _KEY_RE.match(k) and k not in out:
+            out.append(k)
+    return out[:MAX_KEYS]
+
+
+def trigger(entry: dict, rules: Optional[Any]) -> dict:
+    """{label, rule, pattern_keys, smart} for one pending approval.
+
+    `rules` is rules.Current for the config the rules route reads (GET /approval-rules),
+    or None when that can't be read or doesn't apply (non-default profile): rule null.
+    `rule` is the configured rule of the FIRST pattern key, as the rules view shows it:
+    denylist -> block, allowlist -> auto, otherwise ask."""
+    keys = list(entry.get("pattern_keys") or [])
+    smart = entry.get("smart_denied") is True
+    rule: Optional[str] = None
+    if keys and rules is not None:
+        k = keys[0]
+        rule = "block" if k in rules.deny else "auto" if k in rules.allow else "ask"
+    what = " ".join((entry.get("description") or "").split()) or (keys[0].replace("_", " ") if keys else "")
+    if smart:
+        label = "Smart mode escalated"
+    elif keys:
+        label = f"{_RULE_WORD[rule]} · {what}" if rule else what
+    elif rules is not None and rules.mode == "manual":
+        label = "Manual mode"
+    else:
+        label = "Approval needed"
+    if len(label) > LABEL_MAX:
+        label = label[:LABEL_MAX - 1].rstrip() + "…"
+    return {"label": label, "rule": rule, "pattern_keys": keys, "smart": smart}

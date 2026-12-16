@@ -468,7 +468,7 @@ async def test_library_tabs(client, lib):
     assert b["next_cursor"] is None
     it = b["items"][0]
     assert set(it) == {"id", "kind", "title", "mime", "size", "created_at", "session_id", "thumb_url", "url",
-                       "url_expires_at", "pinned"}
+                       "url_expires_at", "pinned", "preview_text"}  # preview_text: RD-B9
     assert it["mime"] == "text/html" and it["created_at"] == 3000 and it["url"].startswith("/a/")
     assert it["thumb_url"] is None and it["pinned"] is False and it["session_id"] is None
 
