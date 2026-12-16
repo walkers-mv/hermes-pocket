@@ -16,9 +16,10 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
+import type { Card } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
 import { VoiceLoopController } from '@/voice/controller';
 import { pendingApproval } from '@/voice/approval';
@@ -42,7 +43,12 @@ export function VoiceModeIcon({ color, size = 22 }: { color: string; size?: numb
 type Props = {
   items: ChatItem[];
   busy: boolean;
-  send: (text: string) => void;
+  /**
+   * The chat's send path. Return false when the dictated text was NOT taken (e.g. the
+   * chat's tool scope blocks it and kept the text in its message box); voice mode then
+   * says so in place. Anything else (void from the launcher, an older host's result) = taken.
+   */
+  send: (text: string) => unknown;
   approvals: ApprovalContext;
   online: boolean;
   onClose: () => void;
@@ -84,6 +90,22 @@ const explainMic = () =>
     ], { cancelable: true, onDismiss: () => resolve(false) }),
   );
 
+const NOT_SENT = 'Not sent: kept in the chat’s message box.';
+
+/** Longest command read aloud; longer ones are pointed at, never read clipped. */
+const SPOKEN_COMMAND_MAX = 200;
+
+/**
+ * R1: what voice mode says about an approval, from the STRUCTURED fields (never card.text,
+ * whose command is clipped). A long command isn't read out part-way: the screen shows it whole.
+ */
+export function approvalSpeechText(card: Card): string {
+  const desc = (card.approval?.description ?? '').trim();
+  const cmd = (card.approval?.command ?? '').trim();
+  const said = !cmd ? '' : cmd.length <= SPOKEN_COMMAND_MAX ? cmd : 'the command is on the screen';
+  return [desc, said].filter(Boolean).join(' — ');
+}
+
 export function VoiceMode({ items, busy, send, approvals, online, onClose }: Props) {
   useKeepAwake('hermes-voice', { suppressDeactivateWarnings: true });
   const theme = useTheme();
@@ -107,7 +129,11 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
     wire.current = {
       send: (text) => {
         turn.current = { sawBusy: false, base: items.length };
-        send(text);
+        if (send(text) === false) {
+          turn.current = null;
+          // After this dispatch finishes (we're inside the controller's `send` effect).
+          queueMicrotask(() => fire({ type: 'replyFailed', message: NOT_SENT }));
+        }
       },
       onClose,
     };
@@ -197,7 +223,7 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
   }, [inApproval]);
   const pending = pendingApproval(items, approvals, now);
   const pendingId = pending?.card.id ?? null;
-  const pendingText = pending?.card.text ?? '';
+  const pendingText = pending ? approvalSpeechText(pending.card) : '';
   const started = loop.phase !== 'checking' && loop.phase !== 'refused';
   useEffect(() => {
     if (!started) return;
@@ -235,9 +261,10 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
             </Text>
           )}
           {phase === 'approval' && pending && (
-            <View style={styles.card}>
+            // R1: the whole structured command must be reachable on screen (CardView gates Approve on it).
+            <ScrollView testID="voice-approval-scroll" style={styles.card} contentContainerStyle={styles.cardContent}>
               <CardView card={pending.card} baseUrl={null} online={online} onAction={() => {}} approval={pending.props} />
-            </View>
+            </ScrollView>
           )}
         </Pressable>
         <View style={styles.bottom}>
@@ -276,7 +303,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 26, fontWeight: '700', textAlign: 'center' },
   hint: { fontSize: 15, lineHeight: 21, textAlign: 'center' },
   heard: { fontSize: 18, lineHeight: 25, textAlign: 'center', marginTop: 8 },
-  card: { alignSelf: 'stretch' },
+  card: { alignSelf: 'stretch', flexGrow: 0, maxHeight: '60%' },
+  cardContent: { paddingBottom: 4 },
   bottom: { paddingHorizontal: 24, paddingBottom: 24, gap: 12 },
   secondary: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
   secondaryText: { fontSize: 17, fontWeight: '600' },

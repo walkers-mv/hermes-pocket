@@ -34,7 +34,7 @@ import {
   type CardAction,
   type TouchPoint,
 } from '@/lib/cards';
-import { approvalActions, approvalFromCard } from '@/lib/approvals';
+import { APPROVAL_ACTION_COPY, approvalActions, approvalFromCard } from '@/lib/approvals';
 import { approvalButtons, chatApprovalView } from '@/lib/chatSurface';
 import { canAnswer, formatCountdown, type ApprovalLocal, type ApprovalView } from '@/lib/inbox';
 import { useTheme } from './theme';
@@ -228,7 +228,13 @@ export function approvalStatusLine(view: ApprovalView): string {
   }
 }
 
-/** The bridge's approval card, native: Approve once / Deny, then a status line. */
+/**
+ * The bridge's approval card, native: Approve once / Deny, then a status line.
+ * R1 (fix round 2): shows the STRUCTURED card.approval.description and .command (whole,
+ * selectable, mono), never card.text: the fallback is clipped shorter than the command and
+ * must not stand in for it. Approve only when approvalActions allows it AND the command
+ * rendered here is exactly the command the model approves.
+ */
 function ApprovalCard({ card, online, approval }: { card: Card; online: boolean; approval?: ApprovalProps }) {
   const theme = useTheme();
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -250,8 +256,13 @@ function ApprovalCard({ card, online, approval }: { card: Card; online: boolean;
   // F1/F2: the shared rule. Approve needs the whole structured command; the fallback text
   // (shown above) is display-only, so a card without one offers Deny alone.
   const model = approvalFromCard(card, '', null);
+  const shownCommand = card.approval?.command ?? '';
+  const shownDescription = (card.approval?.description ?? '').trim();
   const actions = model ? approvalActions(model, { canAnswer: live }) : { once: false, deny: false, always: false, reason: null };
-  const enabledFor = (choice: 'once' | 'deny') => (choice === 'once' ? actions.once : actions.deny);
+  const onceOk = actions.once && !!shownCommand.trim() && shownCommand === model?.command;
+  const enabledFor = (choice: 'once' | 'deny') => (choice === 'once' ? onceOk : actions.deny);
+  // Why Approve is off, when it isn't just "not answerable right now" (sending, offline, answered).
+  const reason = actions.reason ?? (model && shownCommand !== model.command ? APPROVAL_ACTION_COPY.incomplete : null);
   return (
     <View
       testID={`approval-${card.id}`}
@@ -259,9 +270,18 @@ function ApprovalCard({ card, online, approval }: { card: Card; online: boolean;
       accessibilityLiveRegion="polite"
     >
       <Text style={[styles.approvalTitle, { color: theme.warnText }]}>Approval needed</Text>
-      <Text selectable style={[styles.text, { color: theme.text }]}>
-        {card.text.replace(/\. Answer it in an app that supports approvals; unanswered means denied\.$/, '') || 'Hermes wants to run a command.'}
-      </Text>
+      {!!shownDescription && (
+        <Text selectable testID="approval-description" style={[styles.text, { color: theme.text }]}>
+          {shownDescription}
+        </Text>
+      )}
+      {shownCommand.trim() ? (
+        <Text selectable testID="approval-command" style={[styles.approvalCommand, { color: theme.text, backgroundColor: theme.surface }]}>
+          {shownCommand}
+        </Text>
+      ) : (
+        !shownDescription && <Text style={[styles.text, { color: theme.text }]}>Hermes wants to run a command.</Text>
+      )}
       {!done && buttons.length > 0 && (
         <View style={styles.buttons}>
           {buttons.map((b) => {
@@ -294,9 +314,9 @@ function ApprovalCard({ card, online, approval }: { card: Card; online: boolean;
           })}
         </View>
       )}
-      {!done && model && !model.commandComplete && actions.reason && (
+      {!done && !!reason && (
         <Text testID="approval-incomplete" style={[styles.approvalStatus, { color: theme.warnText }]}>
-          {actions.reason}
+          {reason}
         </Text>
       )}
       <Text testID="approval-status" style={[styles.approvalStatus, { color: view.status === 'pending' && view.error ? theme.danger : theme.textDim }]}>
@@ -315,6 +335,7 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   button: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   buttonText: { fontSize: 14, fontWeight: '600' },
+  approvalCommand: { fontFamily: 'monospace', fontSize: 12, lineHeight: 17, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginTop: 6 },
   approvalTitle: { fontSize: 13, fontWeight: '700', marginBottom: 4 },
   approvalStatus: { fontSize: 12, marginTop: 8 },
   artifact: { marginTop: 8, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },

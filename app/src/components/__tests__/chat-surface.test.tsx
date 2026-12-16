@@ -58,7 +58,10 @@ describe('approval card in chat', () => {
     expect(screen.getByText('Approve once')).toBeTruthy();
     expect(screen.getByText('Deny')).toBeTruthy();
     expect(screen.queryByText(/for this chat|always/i)).toBeNull();
-    expect(screen.getByText('Approval needed: Delete a folder — rm -rf x')).toBeTruthy();
+    // R1: the structured fields, never the (clipped) fallback text.
+    expect(screen.getByTestId('approval-description')).toHaveTextContent('Delete a folder');
+    expect(screen.getByTestId('approval-command')).toHaveTextContent('rm -rf x');
+    expect(screen.queryByText(/Answer it in an app/)).toBeNull();
     await fireEvent.press(screen.getByTestId('approval-once'));
     expect(p.onAnswer).toHaveBeenCalledWith('once');
   });
