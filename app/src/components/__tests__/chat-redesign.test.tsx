@@ -13,7 +13,7 @@ import { parseHealth } from '@/lib/protocol';
 import { resetToggleMemory, setToggleStore } from '@/lib/toolToggles';
 import ChatScreen, { __resetSentOnOpen } from '../../app/session/[id]';
 import { CardView } from '../CardView';
-import { dockMaxHeight } from '../chat/ApprovalDock';
+import { dockMaxHeight, dockFit } from '../chat/ApprovalDock';
 import { MessageBubble } from '../MessageBubble';
 
 // Glass fix #2: a pass-through KeyboardAvoidingView that leaves its offset on the host view
@@ -283,24 +283,42 @@ describe('header chips', () => {
 });
 
 describe('approval dock', () => {
-  it('glass fix #5: the dock is bounded to 45% of the chat column above the keyboard; only the command scrolls, Deny/Approve stay', async () => {
+  it('glass fix #5: with room, the card caps at 45% of the column and only its command scrolls; Deny/Approve stay fixed', async () => {
     const { StyleSheet } = jest.requireActual('react-native');
     mockChat.state = withApproval();
     await render(<ChatScreen />);
     // Before the column is measured there's no cap.
     expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style)?.maxHeight).toBeUndefined();
-    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } } });
-    expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style).maxHeight).toBe(270);
-    // Keyboard up: the column shrinks, and so does the cap.
-    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } } });
-    expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style).maxHeight).toBe(135);
-    // The card gets the same cap; only its command scrolls, Deny/Approve stay outside the scroller.
-    expect(StyleSheet.flatten(screen.getByTestId('approval-dock-c_ap_dock').props.style).maxHeight).toBe(135);
+    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 700 } } });
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style).maxHeight).toBe(315);
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock-c_ap_dock').props.style).maxHeight).toBe(315);
     const scroll = screen.getByTestId('approval-dock-c_ap_dock-command-scroll');
     expect(within(scroll).getByTestId('approval-dock-c_ap_dock-command')).toHaveTextContent('systemctl restart frigate');
     expect(within(scroll).queryByTestId('approval-dock-c_ap_dock-deny')).toBeNull();
     expect(screen.getByTestId('approval-dock-c_ap_dock-deny')).toBeTruthy();
     expect(screen.getByTestId('approval-dock-c_ap_dock-approve')).toBeTruthy();
+  });
+
+  it('re-check: a short column (keyboard up) never squeezes the card; the whole card scrolls instead', async () => {
+    const { StyleSheet } = jest.requireActual('react-native');
+    mockChat.state = withApproval();
+    await render(<ChatScreen />);
+    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 240 } } });
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style).maxHeight).toBe(204);
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock-c_ap_dock').props.style)?.maxHeight).toBeUndefined();
+    expect(screen.queryByTestId('approval-dock-c_ap_dock-command-scroll')).toBeNull();
+    const scroll = screen.getByTestId('approval-dock-scroll');
+    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-command')).toHaveTextContent('systemctl restart frigate');
+    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-deny')).toBeTruthy();
+    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-approve')).toBeTruthy();
+  });
+
+  it('dockFit: free before measuring, card cap with room, whole-card scroll when the cap would squeeze it', () => {
+    expect(dockFit(0)).toEqual({ mode: 'free' });
+    expect(dockFit(1000)).toEqual({ mode: 'card', max: 450 });
+    expect(dockFit(578)).toEqual({ mode: 'card', max: 260 });
+    expect(dockFit(577)).toEqual({ mode: 'scroll', max: 490 });
+    expect(dockFit(240)).toEqual({ mode: 'scroll', max: 204 });
   });
 
   it('dockMaxHeight: 45% of a measured column, no cap before measuring', () => {

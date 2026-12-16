@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
   // Sheet already pads 16 on each side.
   sheetBody: { gap: 12, paddingTop: 4, flexShrink: 1 },
   sheetScroll: { gap: 10 },
-  shrink: { flexShrink: 1 },
+  shrink: { flexShrink: 1, minHeight: 56 },
   sheetLabel: { ...youText.label, marginBottom: 0, marginLeft: 0 },
   sheetText: { fontSize: 14, lineHeight: 20, ...font('400') },
   notice: { fontSize: 13, borderRadius: 12, overflow: 'hidden', padding: 10, ...font('400') },

@@ -7,7 +7,7 @@
  * one-line record (MessageBubble).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { approvalFromCard } from '@/lib/approvals';
 import type { Card } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
@@ -22,6 +22,21 @@ export const DOCK_SHARE = 0.45;
 /** The dock's height cap for a measured chat column (undefined until measured: no cap). */
 export function dockMaxHeight(columnHeight: number): number | undefined {
   return columnHeight > 0 ? Math.floor(columnHeight * DOCK_SHARE) : undefined;
+}
+/**
+ * Below this cap the card's header, title and buttons would leave the command no room, so the
+ * card is NOT squeezed: the whole card scrolls instead (command whole, Deny reachable by scrolling).
+ */
+export const DOCK_CARD_MIN = 260;
+/** Share of the column the whole-card scroller may use when the column is too short for the cap. */
+export const DOCK_SCROLL_SHARE = 0.85;
+export type DockFit = { mode: 'free' } | { mode: 'card'; max: number } | { mode: 'scroll'; max: number };
+/** How the dock fits a measured chat column (glass fix #5 + re-check: never collapse the command). */
+export function dockFit(columnHeight: number): DockFit {
+  const cap = dockMaxHeight(columnHeight);
+  if (cap === undefined) return { mode: 'free' };
+  if (cap >= DOCK_CARD_MIN) return { mode: 'card', max: cap };
+  return { mode: 'scroll', max: Math.floor(columnHeight * DOCK_SCROLL_SHARE) };
 }
 
 /**
@@ -51,31 +66,46 @@ export function ApprovalDock({
   sessionId,
   sessionTitle,
   onAnswered,
-  maxHeight,
+  columnHeight,
 }: {
   docked: Docked | null;
   sessionId: string;
   sessionTitle: string | null;
   onAnswered: (card: Card, choice: 'once' | 'deny' | 'always') => void;
-  /** Cap from dockMaxHeight(); a longer card scrolls inside the dock. */
-  maxHeight?: number;
+  /** The measured chat column above the keyboard (0 = not measured yet); see dockFit(). */
+  columnHeight?: number;
 }) {
   const model = useMemo(() => (docked ? approvalFromCard(docked.card, sessionId, sessionTitle) : null), [docked, sessionId, sessionTitle]);
   if (!docked || !model) return null;
+  const fit = dockFit(columnHeight ?? 0);
+  const card = (max: number | undefined) => (
+    <ApprovalCard
+      key={model.approvalId}
+      model={model}
+      variant="docked"
+      maxHeight={max}
+      testID={`approval-dock-${docked.card.id}`}
+      onAnswered={(choice) => onAnswered(docked.card, choice)}
+    />
+  );
   return (
     // Position only: the shared card's `docked` variant draws the wireframe's border, margin and radius.
-    // Bounded (glass fix #5): a long command can't take over the chat. The card caps itself at
-    // maxHeight and scrolls only its command; header, Deny and Approve stay in view.
-    <View testID="approval-dock" style={maxHeight !== undefined ? { maxHeight } : null}>
-      <ApprovalCard
-        key={model.approvalId}
-        model={model}
-        variant="docked"
-        maxHeight={maxHeight}
-        testID={`approval-dock-${docked.card.id}`}
-        onAnswered={(choice) => onAnswered(docked.card, choice)}
-      />
-    </View>
+    // A long command can't take over the chat: with room, the card caps itself and scrolls only its
+    // command (header, Deny, Approve fixed). In a short column (keyboard up, landscape, large text)
+    // the card is never squeezed: the whole card scrolls, so the command stays readable in full.
+    fit.mode === 'scroll' ? (
+      <View testID="approval-dock" style={{ maxHeight: fit.max }}>
+        <ScrollView testID="approval-dock-scroll" style={styles.scroll} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+          {card(undefined)}
+        </ScrollView>
+      </View>
+    ) : (
+      <View testID="approval-dock" style={fit.mode === 'card' ? { maxHeight: fit.max } : null}>
+        {card(fit.mode === 'card' ? fit.max : undefined)}
+      </View>
+    )
   );
 }
 
+
+const styles = StyleSheet.create({ scroll: { flexGrow: 0, flexShrink: 1 } });

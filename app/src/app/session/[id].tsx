@@ -8,7 +8,7 @@ import { ModelSheet, PromptsSheet, SkillsSheet, UsageSheet } from '@/components/
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { ApprovalCard } from '@/components/ApprovalCard';
 import { APPROVAL_ACTION_COPY, approvalActions, approvalFromCard } from '@/lib/approvals';
-import { ApprovalDock, dockMaxHeight, useDockedApproval } from '@/components/chat/ApprovalDock';
+import { ApprovalDock, useDockedApproval } from '@/components/chat/ApprovalDock';
 import { HeaderChips } from '@/components/chat/HeaderChips';
 import { ToolsSheet } from '@/components/chat/ToolsSheet';
 import { ContextSheet } from '@/components/ContextMeter';
@@ -756,7 +756,7 @@ export default function ChatScreen() {
             sessionId={id}
             sessionTitle={title || null}
             onAnswered={onDockAnswered}
-            maxHeight={dockMaxHeight(columnHeight)}
+            columnHeight={columnHeight}
           />
           {query !== null && <SlashPalette entries={entries} onPick={pick} />}
           <Composer
