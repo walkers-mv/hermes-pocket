@@ -18,11 +18,6 @@ export type Theme = {
   code: string;
   /** Text/icon on a `danger` fill (unread badge). */
   onDanger: string;
-  /** Side drawer (chat list menu). */
-  drawer: string;
-  drawerBorder: string;
-  drawerActive: string;
-  drawerActiveText: string;
   scrim: string;
   /** RD-C6 bottom tab bar (redesign wireframes C1-Work `:root`). */
   tabBar: string;
@@ -88,10 +83,6 @@ const light: Theme = {
   warnText: '#7A4A00',
   code: '#F1F0EE',
   onDanger: '#FFFFFF',
-  drawer: '#FAFAF9',
-  drawerBorder: '#E2E0DC',
-  drawerActive: '#E9EDFB',
-  drawerActiveText: '#2B44B0',
   scrim: 'rgba(0,0,0,0.6)',
   tabBar: '#FFFFFF',
   tabBarBorder: '#D6D4D0',
@@ -154,11 +145,6 @@ const dark: Theme = {
   warnText: '#FFD8A8',
   code: '#1A1A19',
   onDanger: '#FFFFFF',
-  // Drawer values are the design handoff's dark rendering (docs/design/drawer-nav-spec.md).
-  drawer: '#1A1A1A',
-  drawerBorder: '#2A2A2A',
-  drawerActive: '#263056',
-  drawerActiveText: '#C9D4FF',
   scrim: 'rgba(0,0,0,0.6)',
   tabBar: '#141413',
   tabBarBorder: '#3A3936',

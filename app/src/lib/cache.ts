@@ -72,6 +72,7 @@ export const cache = {
   forgetWiki: (k: string) => del(`wiki:${k}`),
   forgetSession: (id: string) => {
     del(`messages:${id}`);
+    del(`tools-off:v1:${id}`); // lib/toolToggles.ts: this chat's narrowed toolsets
     put(
       'sessions',
       (get<Session[]>('sessions') ?? []).filter((s) => s.id !== id),

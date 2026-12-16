@@ -185,7 +185,9 @@ describe('Inbox list', () => {
   it('approval: pending → Approve once → resolved; never offers always', async () => {
     await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByText('rm -rf build')).toBeTruthy());
-    expect(screen.getByTestId(`inbox-approval-${id(1)}-status`).props.children).toMatch(/^Expires in \d+s$/);
+    // The full card shows the countdown once, in its header (no pending status line).
+    expect(screen.getByTestId(`inbox-approval-${id(1)}-countdown`).props.children).toMatch(/^(\d+s|\d+:\d\d)$/);
+    expect(screen.queryByTestId(`inbox-approval-${id(1)}-status`)).toBeNull();
     expect(screen.queryByText(/always/i)).toBeNull();
     expect(screen.queryByText(/session/i)).toBeNull();
 
