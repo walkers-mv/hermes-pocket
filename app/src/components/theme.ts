@@ -206,7 +206,7 @@ const dark: Theme = {
   warnBg: 'rgba(242,166,90,0.16)',
   warnText: '#FFD8A8',
   code: 'rgba(0,0,0,0.35)',
-  onDanger: '#FFFFFF',
+  onDanger: '#2A0A0A',
   scrim: 'rgba(0,0,0,0.6)',
   tabBar: 'rgba(12,14,13,0.72)',
   tabBarBorder: 'rgba(255,255,255,0.08)',

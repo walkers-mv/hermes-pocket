@@ -254,7 +254,7 @@ export function HomeComposer({ client, conn, onSent, onTemporary, reportError }:
               busy !== null ? styles.dim : ptt.phase === 'starting' ? styles.starting : null,
             ]}
           >
-            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.accentText }]} /> : <MicIcon color={theme.accentText} size={22} />}
+            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.onDanger }]} /> : <MicIcon color={theme.accentText} size={22} />}
           </GlowButton>
         )}
       </View>

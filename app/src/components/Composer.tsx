@@ -456,7 +456,7 @@ export function Composer({
               { opacity: pressed || ptt.phase === 'starting' ? 0.7 : 1 },
             ]}
           >
-            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.bg }]} /> : <MicIcon color={theme.text} />}
+            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.onDanger }]} /> : <MicIcon color={theme.text} />}
           </Pressable>
         )}
         {(!busy || hasInput) &&
