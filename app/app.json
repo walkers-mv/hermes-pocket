@@ -65,6 +65,7 @@
         }
       ],
       "./plugins/withAndroidShortcuts",
+      "./plugins/withQuickSettingsTile",
       "./plugins/withoutSpeechQueries",
       "expo-speech-recognition",
       "./plugins/withBackupRules"
