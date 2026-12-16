@@ -16,7 +16,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import type { Card } from '@/lib/cards';
@@ -29,7 +29,8 @@ import * as stt from '../voice/stt';
 import * as tts from '@/voice/tts';
 import { CardView } from './CardView';
 import type { ApprovalContext } from './MessageBubble';
-import { useTheme } from './theme';
+import { AccentHalo, Backdrop } from './glass';
+import { fonts, useTheme } from './theme';
 
 /** Chat header button glyph: a small waveform (same stroke style as HeaderIcons). */
 export function VoiceModeIcon({ color, size = 22 }: { color: string; size?: number }) {
@@ -242,7 +243,9 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
 
   return (
     <Modal visible animationType="slide" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onStop}>
-      <SafeAreaView style={[styles.flex, { backgroundColor: theme.bg }]}>
+      {/* A Modal sits outside GlassRoot: it paints its own canvas (bg + orbs). */}
+      <Backdrop />
+      <SafeAreaView style={styles.flex}>
         <Pressable
           testID="voice-surface"
           style={styles.surface}
@@ -250,7 +253,20 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
           accessibilityRole="button"
           accessibilityLabel={phase === 'speaking' ? 'Interrupt and talk' : phase === 'listening' ? 'Done talking' : phase === 'paused' ? 'Talk' : TITLES[phase]}
         >
-          <View style={[styles.orb, { borderColor: phase === 'listening' ? theme.accent : theme.border, backgroundColor: phase === 'approval' ? theme.warnBg : theme.surface }]} />
+          <View style={styles.orbBox}>
+            {/* Listening: the accent glow around the orb (iOS shadow; elsewhere a static halo). */}
+            {phase === 'listening' && Platform.OS !== 'ios' && <AccentHalo width={ORB} height={ORB} radius={ORB / 2} spread={22} />}
+            <View
+              style={[
+                styles.orb,
+                {
+                  borderColor: phase === 'listening' ? theme.accent : theme.cardEdge,
+                  backgroundColor: phase === 'approval' ? theme.warnBg : theme.card,
+                },
+                phase === 'listening' && Platform.OS === 'ios' && { shadowColor: theme.accent, shadowOpacity: 0.55, shadowRadius: theme.glow.radius, shadowOffset: { width: 0, height: 0 } },
+              ]}
+            />
+          </View>
           <Text testID="voice-phase" style={[styles.title, { color: theme.text }]} accessibilityLiveRegion="polite">
             {TITLES[phase]}
           </Text>
@@ -276,7 +292,7 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
                 router.push('/settings/voice-diagnostics');
               }}
               accessibilityRole="button"
-              style={[styles.secondary, { borderColor: theme.border }]}
+              style={[styles.secondary, { borderColor: theme.chipBorder, backgroundColor: theme.surface }]}
             >
               <Text style={[styles.secondaryText, { color: theme.text }]}>Voice check</Text>
             </Pressable>
@@ -288,7 +304,7 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
             accessibilityLabel={phase === 'refused' ? 'Close voice mode' : 'Stop voice mode'}
             style={({ pressed }) => [styles.stop, { backgroundColor: theme.danger, opacity: pressed ? 0.7 : 1 }]}
           >
-            <Text style={styles.stopText}>{phase === 'refused' ? 'Close' : 'Stop'}</Text>
+            <Text style={[styles.stopText, { color: theme.onDanger }]}>{phase === 'refused' ? 'Close' : 'Stop'}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -296,18 +312,21 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
   );
 }
 
+const ORB = 140;
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   surface: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 14 },
-  orb: { width: 140, height: 140, borderRadius: 70, borderWidth: 4, marginBottom: 12 },
-  title: { fontSize: 26, fontWeight: '700', textAlign: 'center' },
-  hint: { fontSize: 15, lineHeight: 21, textAlign: 'center' },
-  heard: { fontSize: 18, lineHeight: 25, textAlign: 'center', marginTop: 8 },
+  orbBox: { width: ORB, height: ORB, marginBottom: 12 },
+  orb: { width: ORB, height: ORB, borderRadius: ORB / 2, borderWidth: 3 },
+  title: { fontSize: 26, fontFamily: fonts.semibold, letterSpacing: -0.6, textAlign: 'center' },
+  hint: { fontSize: 15, lineHeight: 21, textAlign: 'center', fontFamily: fonts.regular },
+  heard: { fontSize: 18, lineHeight: 25, textAlign: 'center', marginTop: 8, fontFamily: fonts.regular },
   card: { alignSelf: 'stretch', flexGrow: 0, maxHeight: '60%' },
   cardContent: { paddingBottom: 4 },
   bottom: { paddingHorizontal: 24, paddingBottom: 24, gap: 12 },
-  secondary: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
-  secondaryText: { fontSize: 17, fontWeight: '600' },
+  secondary: { borderWidth: 1, borderRadius: 999, paddingVertical: 14, alignItems: 'center' },
+  secondaryText: { fontSize: 17, fontFamily: fonts.semibold },
   stop: { borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
-  stopText: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
+  stopText: { fontSize: 18, fontFamily: fonts.semibold },
 });

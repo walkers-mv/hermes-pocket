@@ -6,7 +6,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { SteerChip } from '@/lib/chat';
 import { steerPreview } from '@/lib/useChat';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 export function SteerChips({ steers }: { steers: SteerChip[] }) {
   const theme = useTheme();
@@ -17,7 +17,7 @@ export function SteerChips({ steers }: { steers: SteerChip[] }) {
           key={s.id}
           testID="steer-chip"
           accessibilityLabel={`Steered: ${s.text}`}
-          style={[styles.chip, { borderColor: theme.border, backgroundColor: theme.surface }]}
+          style={[styles.chip, { borderColor: theme.chipBorder, backgroundColor: theme.surface }]}
         >
           <Text style={[styles.text, { color: theme.textDim }]} numberOfLines={2}>
             steered · «{steerPreview(s.text)}»
@@ -30,6 +30,6 @@ export function SteerChips({ steers }: { steers: SteerChip[] }) {
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'flex-end', gap: 4, paddingTop: 4 },
-  chip: { maxWidth: '85%', borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
-  text: { fontSize: 12, lineHeight: 16 },
+  chip: { maxWidth: '85%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 },
+  text: { fontSize: 12, lineHeight: 16, fontFamily: fonts.regular },
 });

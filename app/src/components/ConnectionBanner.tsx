@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useApp } from '@/lib/AppContext';
 import { CONN_COPY } from '@/lib/connectivity';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 export function ConnectionBanner() {
   const { conn, recheck } = useApp();
@@ -23,6 +23,6 @@ export function ConnectionBanner() {
 
 const styles = StyleSheet.create({
   banner: { paddingHorizontal: 16, paddingVertical: 10 },
-  title: { fontSize: 14, fontWeight: '600' },
-  detail: { fontSize: 13, marginTop: 2 },
+  title: { fontSize: 14, fontFamily: fonts.semibold },
+  detail: { fontSize: 13, marginTop: 2, fontFamily: fonts.regular },
 });

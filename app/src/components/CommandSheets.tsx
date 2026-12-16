@@ -9,7 +9,7 @@ import { commandErrorText, type SavedPrompt } from '@/lib/commands';
 import { modelRows, pricingNote, type ModelRow as ModelRowVM } from '@/lib/modelPrices';
 import type { ModelList, Skill, Usage } from '@/lib/protocol';
 import { Sheet } from './Sheet';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; error: string } | { state: 'ok'; value: T };
 
@@ -326,7 +326,7 @@ function PromptsBody({ prompts, onAdd, onRemove, onUse, initialText }: PromptsPr
           accessibilityRole="button"
           style={({ pressed }) => [styles.save, { backgroundColor: theme.accent, opacity: !text.trim() ? 0.35 : pressed ? 0.7 : 1 }]}
         >
-          <Text style={{ color: theme.accentText, fontWeight: '600' }}>Save</Text>
+          <Text style={{ color: theme.accentText, fontFamily: fonts.semibold }}>Save</Text>
         </Pressable>
       </View>
       {prompts.length === 0 && <Text style={[styles.note, { color: theme.textDim }]}>No saved prompts yet.</Text>}
@@ -354,15 +354,15 @@ function PromptsBody({ prompts, onAdd, onRemove, onUse, initialText }: PromptsPr
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   pad: { padding: 16 },
-  note: { fontSize: 13, lineHeight: 18, marginVertical: 8 },
-  group: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', marginTop: 14, marginBottom: 4 },
+  note: { fontSize: 13, lineHeight: 18, marginVertical: 8, fontFamily: fonts.regular },
+  group: { fontSize: 12, fontFamily: fonts.semibold, textTransform: 'uppercase', marginTop: 14, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: StyleSheet.hairlineWidth },
   kv: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth },
-  rowTitle: { fontSize: 15 },
-  rowSub: { fontSize: 13, marginTop: 2 },
-  check: { fontSize: 18, fontWeight: '700' },
+  rowTitle: { fontSize: 15, fontFamily: fonts.regular },
+  rowSub: { fontSize: 13, marginTop: 2, fontFamily: fonts.regular },
+  check: { fontSize: 18, fontFamily: fonts.bold },
   modelRow: { minHeight: 44 },
   addRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 8 },
-  input: { flex: 1, maxHeight: 120, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15 },
+  input: { flex: 1, maxHeight: 120, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, fontFamily: fonts.regular },
   save: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10 },
 });

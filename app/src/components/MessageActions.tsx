@@ -22,7 +22,7 @@ import type { ModelChoice, ReactionKind } from '@/lib/protocol';
 import { chipsFor } from '@/lib/reactions';
 import { ReactionRow } from './Reactions';
 import { MenuSheet, Sheet, type MenuItem } from './Sheet';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /**
  * The long-press sheet. `onPick` receives the action; the sheet closes itself first.
@@ -386,16 +386,16 @@ const styles = StyleSheet.create({
   scroll: { maxHeight: 460 },
   traceScroll: { maxHeight: 560 },
   pad: { paddingVertical: 12 },
-  body: { fontSize: 15, lineHeight: 22 },
+  body: { fontSize: 15, lineHeight: 22, fontFamily: fonts.regular },
   mono: { fontFamily: 'monospace', fontSize: 12, lineHeight: 17 },
-  note: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
+  note: { fontSize: 13, lineHeight: 18, marginBottom: 8, fontFamily: fonts.regular },
   row: { paddingVertical: 13, borderTopWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  rowText: { fontSize: 16, flex: 1 },
-  rowDetail: { fontSize: 12 },
-  input: { minHeight: 80, maxHeight: 220, borderRadius: 12, padding: 12, fontSize: 16, textAlignVertical: 'top' },
+  rowText: { fontSize: 16, flex: 1, fontFamily: fonts.regular },
+  rowDetail: { fontSize: 12, fontFamily: fonts.regular },
+  input: { minHeight: 80, maxHeight: 220, borderRadius: 12, padding: 12, fontSize: 16, textAlignVertical: 'top', fontFamily: fonts.regular },
   single: { minHeight: 44 },
   primary: { marginTop: 12, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  primaryText: { fontSize: 16, fontWeight: '600' },
+  primaryText: { fontSize: 16, fontFamily: fonts.semibold },
   entry: { paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, gap: 4 },
-  entryHead: { fontSize: 12, fontWeight: '700' },
+  entryHead: { fontSize: 12, fontFamily: fonts.bold },
 });

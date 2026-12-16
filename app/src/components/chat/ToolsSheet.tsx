@@ -9,7 +9,7 @@ import type { Toolset as ScopeToolset } from '@/lib/chatSurface';
 import { isOn, narrowed, type ToggleState, type Toolset } from '@/lib/toolToggles';
 import { ToolScopeSheet } from '../ContextMeter';
 import { Sheet } from '../Sheet';
-import { useTheme } from '../theme';
+import { fonts, useTheme } from '../theme';
 
 type Props = {
   visible: boolean;
@@ -48,7 +48,7 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
           testID="tools-reset"
           style={({ pressed }) => [styles.reset, { borderTopColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
         >
-          <Text style={{ color: theme.link, fontWeight: '600' }}>Use all tools</Text>
+          <Text style={{ color: theme.link, fontFamily: fonts.semibold }}>Use all tools</Text>
         </Pressable>
       </Sheet>
     );
@@ -70,9 +70,9 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
         {toolsets.map((t) => (
           <View key={t.name} style={[styles.row, { borderTopColor: theme.border }]}>
             <View style={styles.flex}>
-              <Text style={{ color: theme.text, fontSize: 16 }}>{t.label}</Text>
+              <Text style={{ color: theme.text, fontSize: 16, fontFamily: fonts.regular }}>{t.label}</Text>
               {t.description && (
-                <Text style={{ color: theme.textDim, fontSize: 13 }} numberOfLines={2}>
+                <Text style={{ color: theme.textDim, fontSize: 13, fontFamily: fonts.regular }} numberOfLines={2}>
                   {t.description}
                 </Text>
               )}
@@ -97,7 +97,7 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
           testID="tools-reset"
           style={({ pressed }) => [styles.reset, { borderTopColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
         >
-          <Text style={{ color: theme.link, fontWeight: '600' }}>Use all tools</Text>
+          <Text style={{ color: theme.link, fontFamily: fonts.semibold }}>Use all tools</Text>
         </Pressable>
       )}
     </Sheet>
@@ -106,7 +106,7 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  hint: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
+  hint: { fontSize: 13, lineHeight: 18, marginBottom: 8, fontFamily: fonts.regular },
   list: { maxHeight: 420 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   reset: { minHeight: 44, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth },

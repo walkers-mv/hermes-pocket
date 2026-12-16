@@ -7,7 +7,7 @@
 import { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { attachmentBadge, getThumbClient, subscribeThumbClient, uploadUrl, type SentAttachment } from '@/lib/attachments';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 function Thumb({ a }: { a: SentAttachment }) {
   const theme = useTheme();
@@ -48,10 +48,10 @@ function Thumb({ a }: { a: SentAttachment }) {
         <Image testID="attachment-thumb" source={{ uri: src }} style={styles.image} onError={() => setBroken(true)} accessibilityIgnoresInvertColors />
       ) : (
         <View style={styles.file}>
-          <Text testID="attachment-badge" style={{ color: theme.textDim, fontSize: 11, fontWeight: '700' }}>
+          <Text testID="attachment-badge" style={{ color: theme.textDim, fontSize: 11, fontFamily: fonts.bold }}>
             {attachmentBadge(a)}
           </Text>
-          <Text style={{ color: theme.text, fontSize: 12 }} numberOfLines={2}>
+          <Text style={{ color: theme.text, fontSize: 12, fontFamily: fonts.regular }} numberOfLines={2}>
             {a.name}
           </Text>
         </View>

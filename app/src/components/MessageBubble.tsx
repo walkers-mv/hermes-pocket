@@ -14,7 +14,7 @@ import { Markdown } from './Markdown';
 import { MessageAttachments } from './MessageAttachments';
 import { PausedMarker, RunSummary } from './chat/RunSummary';
 import { ReactionPill } from './Reactions';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /** Everything the chat's approval cards need; one object, memoized by the screen. */
 export type ApprovalContext = {
@@ -164,12 +164,12 @@ function MessageBubbleImpl({
             onLongPress={() => onLongPress(item)}
             delayLongPress={350}
             accessibilityHint="Long-press for message actions"
-            style={[styles.userBubble, { backgroundColor: theme.userBubble }]}
+            style={[styles.userBubble, { backgroundColor: theme.userBubble, borderColor: theme.cardEdge }]}
           >
             <Text style={[styles.userText, { color: theme.userText }]}>{shown.text}</Text>
           </Pressable>
         ) : (
-          <View style={[styles.userBubble, { backgroundColor: theme.userBubble }]}>
+          <View style={[styles.userBubble, { backgroundColor: theme.userBubble, borderColor: theme.cardEdge }]}>
             <Text selectable style={[styles.userText, { color: theme.userText }]}>
               {shown.text}
             </Text>
@@ -290,18 +290,19 @@ export const MessageBubble = memo(MessageBubbleImpl);
 
 const styles = StyleSheet.create({
   userRow: { alignItems: 'flex-end', marginVertical: 6, paddingLeft: 48 },
-  userBubble: { borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: 14, paddingVertical: 9 },
-  userText: { fontSize: 16, lineHeight: 22 },
+  // Glass: the accent-tinted translucent bubble with the card's 1px light edge.
+  userBubble: { borderRadius: 20, borderBottomRightRadius: 6, borderWidth: 1, paddingHorizontal: 15, paddingVertical: 10 },
+  userText: { fontSize: 16, lineHeight: 22, fontFamily: fonts.regular },
   assistant: { marginVertical: 6 },
-  meta: { fontSize: 12, marginTop: 4 },
+  meta: { fontSize: 12, marginTop: 4, fontFamily: fonts.regular },
   more: { alignSelf: 'flex-start', paddingHorizontal: 6, paddingVertical: 2, marginTop: 2 },
-  moreText: { fontSize: 18, fontWeight: '700' },
-  replyLine: { fontSize: 12, marginBottom: 3, maxWidth: '100%' },
+  moreText: { fontSize: 18, fontFamily: fonts.bold },
+  replyLine: { fontSize: 12, marginBottom: 3, maxWidth: '100%', fontFamily: fonts.regular },
   spinner: { alignSelf: 'flex-start', marginVertical: 8 },
   inlineApproval: { marginTop: 8 },
   record: { marginTop: 6, minHeight: 24, justifyContent: 'center' },
-  recordText: { fontSize: 12 },
+  recordText: { fontSize: 12, fontFamily: fonts.medium },
   recordCmd: { fontFamily: 'monospace', fontSize: 12 },
   // Matches Markdown.tsx's text style so the switch to markdown doesn't jump.
-  streaming: { fontSize: 16, lineHeight: 23, marginVertical: 4 },
+  streaming: { fontSize: 16, lineHeight: 23, marginVertical: 4, fontFamily: fonts.regular },
 });

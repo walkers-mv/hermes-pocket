@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { PaletteEntry } from '@/lib/commands';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /**
  * The composer's "/" palette (artboard 3). Unavailable commands stay listed,
@@ -74,5 +74,5 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: 14, paddingVertical: 9 },
   pad: { padding: 14 },
   name: { fontSize: 15, fontWeight: '600', fontFamily: 'monospace' },
-  hint: { fontSize: 13, marginTop: 2 },
+  hint: { fontSize: 13, marginTop: 2, fontFamily: fonts.regular },
 });

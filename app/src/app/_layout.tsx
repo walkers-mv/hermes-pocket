@@ -1,14 +1,15 @@
 // A1: the JS fatal-error handler goes in first, before anything else can throw.
 import '@/lib/crash/install';
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
-import { Stack } from 'expo-router';
+import { Stack, ThemeProvider, type Theme as NavTheme } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useMemo } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CrashReportHost } from '@/components/CrashReportHost';
-import { GlassRoot } from '@/components/glass';
+import { GlassRoot, ScreenCanvas } from '@/components/glass';
 import { ShareIntentHandler } from '@/components/ShareIntentHandler';
-import { useTheme } from '@/components/theme';
+import { fonts, useTheme, type Theme } from '@/components/theme';
 import { WikiSyncHost } from '@/components/WikiSyncHost';
 import { WikiEntryButton } from '@/components/WikiTree';
 import { AppProvider, useApp } from '@/lib/AppContext';
@@ -16,9 +17,31 @@ import { useStartScreenRedirect } from '@/lib/launch';
 // Defines the background reconcile task at module scope (a headless start has no tree).
 import '@/lib/wikiBackground';
 
+/**
+ * Navigation theme from the glass tokens: the navigator's own containers paint `bg` (never
+ * the library's default light grey), and JS headers (the tabs') title in Inter. fontWeight
+ * stays 'normal': the family carries the weight (Android ignores weight on custom families).
+ */
+function navTheme(theme: Theme): NavTheme {
+  return {
+    dark: theme.dark,
+    colors: { primary: theme.link, background: theme.bg, card: theme.bg, text: theme.text, border: theme.border, notification: theme.badge },
+    fonts: {
+      regular: { fontFamily: fonts.regular, fontWeight: 'normal' },
+      medium: { fontFamily: fonts.medium, fontWeight: 'normal' },
+      bold: { fontFamily: fonts.semibold, fontWeight: 'normal' },
+      heavy: { fontFamily: fonts.bold, fontWeight: 'normal' },
+    },
+  };
+}
+
+/** Stack screen layout: each screen paints its own opaque canvas (no see-through on push; ScreenCanvas). */
+const screenLayout = ({ children }: { children: React.ReactNode }) => <ScreenCanvas>{children}</ScreenCanvas>;
+
 function RootStack({ fontsReady }: { fontsReady: boolean }) {
   const { ready, creds } = useApp();
   const theme = useTheme();
+  const nav = useMemo(() => navTheme(theme), [theme]);
   // Open to Launcher (You tab): a cold start with no deep link or share lands on /launcher.
   const { pending: launchPending } = useStartScreenRedirect();
   // Glass: nothing with text renders before Inter is in (no system-font flash).
@@ -31,14 +54,18 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
   }
   const paired = creds !== null;
   return (
-    <>
+    <ThemeProvider value={nav}>
       <StatusBar style={theme.dark ? 'light' : 'dark'} />
       <Stack
+        screenLayout={screenLayout}
         screenOptions={{
-          headerStyle: { backgroundColor: theme.bg },
+          // Glass: the native header is transparent over the screen's canvas (orbs run up behind
+          // it); ScreenCanvas tints it like the other fixed bars and pads content below it.
+          headerTransparent: true,
+          headerStyle: { backgroundColor: 'transparent' },
           headerTintColor: theme.text,
+          headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 17, color: theme.text },
           headerShadowVisible: false,
-          // Glass: screens are transparent over GlassRoot's one static backdrop.
           contentStyle: { backgroundColor: 'transparent' },
         }}
       >
@@ -80,7 +107,7 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
       <ShareIntentHandler paired={paired} />
       <WikiSyncHost />
       <CrashReportHost />
-    </>
+    </ThemeProvider>
   );
 }
 

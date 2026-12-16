@@ -28,7 +28,7 @@ import { SteerChips } from '@/components/SteerChips';
 import { StreamKeepAwake } from '@/components/StreamKeepAwake';
 import { TemporaryBanner } from '@/components/TemporaryBanner';
 import { VoiceMode, VoiceModeIcon } from '@/components/VoiceMode';
-import { useTheme } from '@/components/theme';
+import { fonts, useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import { cache } from '@/lib/cache';
 import { ApiError, type SendExtras } from '@/lib/api';
@@ -648,8 +648,9 @@ export default function ChatScreen() {
     } else send(autoSend.text);
   }, [autoSend, opened, conn, send, sendWith]);
 
+  // Glass: transparent over the stack screen's canvas (orbs).
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={['bottom']} style={styles.flex}>
       <Stack.Screen
         options={{
           title: title || 'Chat',
@@ -738,7 +739,7 @@ export default function ChatScreen() {
             </Text>
             {!status && (
               <Pressable onPress={() => setNotice(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Dismiss">
-                <Text style={{ color: theme.textDim }}>✕</Text>
+                <Text style={[styles.noticeX, { color: theme.textDim }]}>✕</Text>
               </Pressable>
             )}
           </View>
@@ -868,11 +869,12 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 12, flexGrow: 1 },
-  empty: { textAlign: 'center', marginTop: 48, fontSize: 15 },
-  closeText: { fontSize: 15, fontWeight: '600' },
-  menuDots: { fontSize: 24, fontWeight: '700', paddingHorizontal: 4 },
+  empty: { textAlign: 'center', marginTop: 48, fontSize: 15, fontFamily: fonts.regular },
+  closeText: { fontSize: 15, fontFamily: fonts.semibold },
+  menuDots: { fontSize: 24, fontFamily: fonts.bold, paddingHorizontal: 4 },
   headerRight: { flexDirection: 'row', alignItems: 'center' },
   headerButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   noticeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 6 },
-  notice: { flex: 1, fontSize: 13, lineHeight: 18 },
+  notice: { flex: 1, fontSize: 13, lineHeight: 18, fontFamily: fonts.regular },
+  noticeX: { fontFamily: fonts.regular },
 });

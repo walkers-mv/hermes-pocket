@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /** A plain bottom sheet: tap outside or "Done" to close. */
 export function Sheet({
@@ -19,8 +19,10 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { backgroundColor: theme.bg, borderColor: theme.border, paddingBottom: 12 + insets.bottom }]}>
+      <Pressable style={[styles.backdrop, { backgroundColor: theme.scrim }]} onPress={onClose} accessibilityLabel="Close" />
+      {/* Glass: a near-opaque `sheet` surface (it floats over content) with the card's light top edge. */}
+      <View style={[styles.sheet, { backgroundColor: theme.sheet, borderColor: theme.cardEdge, paddingBottom: 12 + insets.bottom }]}>
+        <View style={[styles.grabber, { backgroundColor: theme.chipBorder }]} />
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
             {title}
@@ -77,18 +79,21 @@ export function MenuSheet({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1 },
   sheet: {
     maxHeight: '75%',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 8,
   },
+  grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: 10 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  title: { fontSize: 17, fontWeight: '600' },
-  done: { fontSize: 16, fontWeight: '600' },
-  menuRow: { paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
-  menuText: { fontSize: 16 },
+  title: { fontSize: 18, fontFamily: fonts.semibold, letterSpacing: -0.3 },
+  done: { fontSize: 16, fontFamily: fonts.semibold },
+  menuRow: { paddingVertical: 15, borderTopWidth: StyleSheet.hairlineWidth },
+  menuText: { fontSize: 16, fontFamily: fonts.medium },
 });

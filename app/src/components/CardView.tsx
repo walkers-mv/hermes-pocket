@@ -37,7 +37,7 @@ import {
 import { APPROVAL_ACTION_COPY, approvalActions, approvalFromCard } from '@/lib/approvals';
 import { approvalButtons, chatApprovalView } from '@/lib/chatSurface';
 import { canAnswer, formatCountdown, type ApprovalLocal, type ApprovalView } from '@/lib/inbox';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /** What an approval card needs from the chat (CardView never posts by itself). */
 export type ApprovalProps = {
@@ -165,7 +165,7 @@ function ArtifactRow({ card, artifactId, onAction }: { card: Card; artifactId: s
       onPress={() => onAction({ type: 'open_artifact', artifact: artifactId })}
       accessibilityRole="button"
       accessibilityLabel={`${title}. Artifact, opens full screen`}
-      style={({ pressed }) => [styles.artifact, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}
+      style={({ pressed }) => [styles.artifact, { backgroundColor: theme.card, borderColor: theme.cardEdge, opacity: pressed ? 0.75 : 1 }]}
     >
       <View style={[styles.artifactThumb, { backgroundColor: theme.surfaceAlt }]}>
         {/* A page glyph, not an empty box that reads as a failed image (thumbnails deferred, D2). */}
@@ -189,7 +189,7 @@ function ArtifactRow({ card, artifactId, onAction }: { card: Card; artifactId: s
 function CardText({ card, onAction }: { card: Card; onAction: (a: CardAction) => void }) {
   const theme = useTheme();
   return (
-    <View style={[styles.textCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+    <View style={[styles.textCard, { backgroundColor: theme.card, borderColor: theme.cardEdge }]}>
       <Text selectable style={[styles.text, { color: theme.text }]}>
         {card.text || 'Card'}
       </Text>
@@ -334,21 +334,21 @@ export const CardView = memo(CardViewImpl);
 
 const styles = StyleSheet.create({
   frame: { marginTop: 8, borderRadius: 14, overflow: 'hidden' },
-  textCard: { marginTop: 8, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 12 },
-  text: { fontSize: 15, lineHeight: 21 },
+  textCard: { marginTop: 8, borderRadius: 16, borderWidth: 1, padding: 14 },
+  text: { fontSize: 15, lineHeight: 21, fontFamily: fonts.regular },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   button: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  buttonText: { fontSize: 14, fontWeight: '600' },
+  buttonText: { fontSize: 14, fontFamily: fonts.semibold },
   approvalCommand: { fontFamily: 'monospace', fontSize: 12, lineHeight: 17, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginTop: 6 },
-  approvalTitle: { fontSize: 13, fontWeight: '700', marginBottom: 4 },
-  approvalStatus: { fontSize: 12, marginTop: 8 },
-  artifact: { marginTop: 8, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  artifactThumb: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  approvalTitle: { fontSize: 13, fontFamily: fonts.bold, marginBottom: 4 },
+  approvalStatus: { fontSize: 12, marginTop: 8, fontFamily: fonts.regular },
+  artifact: { marginTop: 8, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10 },
+  artifactThumb: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   artifactPage: { width: 18, height: 22, borderWidth: 1.5, borderRadius: 3, paddingHorizontal: 3, paddingTop: 5, gap: 3 },
   artifactLine: { height: 1.5, borderRadius: 1 },
   artifactLineShort: { width: '60%' },
   artifactBody: { flex: 1, minWidth: 0, gap: 2 },
-  artifactTitle: { fontSize: 13, fontWeight: '600' },
-  artifactSub: { fontSize: 12 },
-  artifactChevron: { fontSize: 20 },
+  artifactTitle: { fontSize: 13, fontFamily: fonts.semibold },
+  artifactSub: { fontSize: 12, fontFamily: fonts.regular },
+  artifactChevron: { fontSize: 20, fontFamily: fonts.regular },
 });

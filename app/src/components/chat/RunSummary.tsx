@@ -13,7 +13,7 @@ import type { ChatItem } from '@/lib/chat';
 import { formatDuration, runSummaryText, runSummaryView, type RunDot } from '@/lib/tools';
 import { Sheet } from '../Sheet';
 import { Elapsed, ToolRow } from '../ToolActivity';
-import { useTheme, type Theme } from '../theme';
+import { fonts, font, useTheme, type Theme } from '../theme';
 
 type Props = {
   item: Pick<ChatItem, 'id' | 'tools' | 'status' | 'reconnecting'>;
@@ -44,15 +44,15 @@ function RunSummaryImpl({ item, durationMs = null, awaitingApproval = false, onT
         accessibilityRole="button"
         accessibilityLabel={text}
         accessibilityHint="Shows each step"
-        style={({ pressed }) => [styles.row, { borderColor: theme.chipBorder, opacity: pressed ? 0.75 : 1 }]}
+        style={({ pressed }) => [styles.row, { backgroundColor: theme.card, borderColor: theme.cardEdge, opacity: pressed ? 0.75 : 1 }]}
       >
         <View style={styles.dots} testID={`run-dots-${item.id}`}>
           {view.dots.map((d, i) => (
             <View key={i} testID={`run-dot-${d}`} style={[styles.dot, { backgroundColor: dotColor(d, theme) }]} />
           ))}
-          {view.more > 0 && <Text style={[styles.more, { color: theme.textDim }]}>+{view.more}</Text>}
+          {view.more > 0 && <Text style={[styles.more, font('500'), { color: theme.textDim }]}>+{view.more}</Text>}
         </View>
-        <Text testID={`run-summary-text-${item.id}`} style={[styles.text, { color: theme.text }]} numberOfLines={1}>
+        <Text testID={`run-summary-text-${item.id}`} style={[styles.text, font('500'), { color: theme.text }]} numberOfLines={1}>
           {running ? (
             <>
               {'Working '}
@@ -63,7 +63,7 @@ function RunSummaryImpl({ item, durationMs = null, awaitingApproval = false, onT
             text
           )}
         </Text>
-        <Text style={[styles.details, { color: theme.textDim }]}>Details ▸</Text>
+        <Text style={[styles.details, font('500'), { color: theme.link }]}>Details ▸</Text>
       </Pressable>
       {open && (
       <RunTimelineSheet
@@ -92,7 +92,7 @@ export function PausedMarker() {
   return (
     <View style={styles.paused} testID="run-paused-approval" accessibilityLiveRegion="polite">
       <View style={[styles.pausedDot, { backgroundColor: theme.badge }]} />
-      <Text style={[styles.pausedText, { color: theme.textDim }]}>Paused · waiting for your approval</Text>
+      <Text style={[styles.pausedText, font('500'), { color: theme.textDim }]}>Paused · waiting for your approval</Text>
     </View>
   );
 }
@@ -121,10 +121,10 @@ export function RunTimelineSheet({
           <ToolRow key={i} tool={tool} paused={paused} />
         ))}
         {view.startedAt === null && (
-          <Text style={[styles.note, { color: theme.textDim }]}>Step timings aren’t kept in history; names only.</Text>
+          <Text style={[styles.note, font(), { color: theme.textDim }]}>Step timings aren’t kept in history; names only.</Text>
         )}
         {view.durationMs !== null && (
-          <Text style={[styles.note, { color: theme.textDim }]}>Tools ran over {formatDuration(view.durationMs)}.</Text>
+          <Text style={[styles.note, font(), { color: theme.textDim }]}>Tools ran over {formatDuration(view.durationMs)}.</Text>
         )}
       </ScrollView>
       {onTrace && (
@@ -135,7 +135,7 @@ export function RunTimelineSheet({
           testID="run-timeline-trace"
           style={({ pressed }) => [styles.trace, { borderTopColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
         >
-          <Text style={{ color: theme.link, fontWeight: '600' }}>Full trace (arguments and results)</Text>
+          <Text style={[font('600'), { color: theme.link }]}>Full trace (arguments and results)</Text>
         </Pressable>
       )}
     </Sheet>
@@ -144,16 +144,16 @@ export function RunTimelineSheet({
 
 const styles = StyleSheet.create({
   wrap: { marginBottom: 6, gap: 6 },
-  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  more: { fontSize: 11, marginLeft: 2 },
-  text: { flex: 1, fontSize: 13 },
-  details: { fontSize: 12 },
+  more: { fontSize: 11, marginLeft: 2, fontFamily: fonts.regular },
+  text: { flex: 1, fontSize: 13, fontFamily: fonts.regular },
+  details: { fontSize: 12, fontFamily: fonts.regular },
   paused: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   pausedDot: { width: 7, height: 7, borderRadius: 4 },
-  pausedText: { fontSize: 12 },
+  pausedText: { fontSize: 12, fontFamily: fonts.regular },
   sheetList: { maxHeight: 420 },
-  note: { fontSize: 12, marginTop: 8 },
+  note: { fontSize: 12, marginTop: 8, fontFamily: fonts.regular },
   trace: { minHeight: 44, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth, marginTop: 8 },
 });

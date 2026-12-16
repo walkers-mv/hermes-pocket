@@ -22,7 +22,7 @@ import {
   toolStripState,
   visibleToolRows,
 } from '@/lib/tools';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /** Ticking "12s" since `since` (epoch seconds; mount time when unknown). Frozen while paused. */
 export const Elapsed = memo(function Elapsed({ since, paused }: { since: number | null; paused: boolean }) {
@@ -101,7 +101,7 @@ function ToolStripImpl({ tools, status, reconnecting }: Props) {
               accessibilityRole="button"
               style={({ pressed }) => [styles.more, pressed && { backgroundColor: theme.surface }]}
             >
-              <Text style={{ color: theme.link, fontSize: 13, fontWeight: '600' }}>
+              <Text style={{ color: theme.link, fontSize: 13, fontFamily: fonts.semibold }}>
                 Show all {tools.length} ({hidden} earlier)
               </Text>
             </Pressable>
@@ -141,14 +141,14 @@ const styles = StyleSheet.create({
   wrap: { marginBottom: 4 },
   summaryRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 8, paddingRight: 4 },
   glyphBox: { width: 18 },
-  glyph: { width: 18, textAlign: 'center', fontSize: 14 },
-  summary: { flex: 1, fontSize: 13 },
-  chevron: { fontSize: 13, paddingHorizontal: 4 },
+  glyph: { width: 18, textAlign: 'center', fontSize: 14, fontFamily: fonts.regular },
+  summary: { flex: 1, fontSize: 13, fontFamily: fonts.regular },
+  chevron: { fontSize: 13, paddingHorizontal: 4, fontFamily: fonts.regular },
   rows: { marginLeft: 8, paddingLeft: 10, borderLeftWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
   more: { minHeight: 44, justifyContent: 'center', borderRadius: 8 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 4 },
-  rowGlyph: { width: 14, fontSize: 12, lineHeight: 17, textAlign: 'center' },
-  rowText: { flex: 1, fontSize: 12, lineHeight: 17 },
+  rowGlyph: { width: 14, fontSize: 12, lineHeight: 17, textAlign: 'center', fontFamily: fonts.regular },
+  rowText: { flex: 1, fontSize: 12, lineHeight: 17, fontFamily: fonts.regular },
   mono: { fontFamily: 'monospace' },
-  rowTime: { fontSize: 12, lineHeight: 17, fontVariant: ['tabular-nums'], minWidth: 40, textAlign: 'right' },
+  rowTime: { fontSize: 12, lineHeight: 17, fontVariant: ['tabular-nums'], minWidth: 40, textAlign: 'right', fontFamily: fonts.regular },
 });

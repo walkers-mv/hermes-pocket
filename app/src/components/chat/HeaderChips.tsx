@@ -9,7 +9,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { contextChip, shortModel, type ContextInfo } from '@/lib/chatSurface';
-import { useTheme } from '../theme';
+import { fonts, font, useTheme } from '../theme';
 
 type Props = {
   /** Current model name (from the context route); null → "model". Hidden chip when onModel is absent. */
@@ -28,7 +28,7 @@ function HeaderChipsImpl({ model, onModel, toolsLabel, toolsNarrowed, onTools, c
   const ctx = contextChip(context);
   const ctxColor = ctx.level === 'high' ? theme.danger : ctx.level === 'warn' ? theme.warnText : theme.textDim;
   return (
-    <View style={[styles.bar, { borderBottomColor: theme.chipBorder, backgroundColor: theme.bg }]} testID="chat-header">
+    <View style={[styles.bar, { borderBottomColor: theme.border }]} testID="chat-header">
       {onModel && (
         <Chip testID="chip-model" label={`${shortModel(model)} ▾`} a11y={`Model: ${model ?? 'default'}. Change`} onPress={onModel} shrink />
       )}
@@ -38,7 +38,7 @@ function HeaderChipsImpl({ model, onModel, toolsLabel, toolsNarrowed, onTools, c
           label={`${toolsLabel} ▾`}
           a11y={`Tools: ${toolsLabel}${toolsNarrowed ? ', narrowed for this chat' : ''}. Change`}
           onPress={onTools}
-          color={toolsNarrowed ? theme.accent : undefined}
+          color={toolsNarrowed ? theme.link : undefined}
         />
       )}
       <Chip testID="chip-context" label={ctx.label} a11y={ctx.a11y} onPress={onContext} color={ctxColor} />
@@ -71,8 +71,8 @@ function Chip({
       accessibilityLabel={a11y}
       style={({ pressed }) => [styles.touch, shrink ? styles.shrink : styles.fixed, { opacity: pressed ? 0.7 : 1 }]}
     >
-      <View style={[styles.pill, { backgroundColor: theme.surface }]}>
-        <Text style={[styles.chipText, { color: color ?? theme.textDim }]} numberOfLines={1}>
+      <View style={[styles.pill, { backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
+        <Text style={[styles.chipText, font('500'), { color: color ?? theme.textDim }]} numberOfLines={1}>
           {label}
         </Text>
       </View>
@@ -87,6 +87,6 @@ const styles = StyleSheet.create({
   touch: { minHeight: 44, justifyContent: 'center' },
   shrink: { flexShrink: 1, minWidth: 0 },
   fixed: { flexShrink: 0 },
-  pill: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  chipText: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  pill: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
+  chipText: { fontSize: 12, fontVariant: ['tabular-nums'], fontFamily: fonts.regular },
 });

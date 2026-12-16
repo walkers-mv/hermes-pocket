@@ -7,7 +7,7 @@ import { memo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { meterView, toolsetBadges, type ContextInfo, type Toolset } from '@/lib/chatSurface';
 import { Sheet } from './Sheet';
-import { useTheme, type Theme } from './theme';
+import { fonts, useTheme, type Theme } from './theme';
 
 const levelColor = (level: 'ok' | 'warn' | 'high', theme: Theme) =>
   level === 'high' ? theme.danger : level === 'warn' ? theme.warnText : theme.textDim;
@@ -70,7 +70,7 @@ export function ContextSheet({
               accessibilityRole="button"
               style={({ pressed }) => [styles.action, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
             >
-              <Text style={{ color: theme.link, fontWeight: '600' }}>Compress this chat…</Text>
+              <Text style={{ color: theme.link, fontFamily: fonts.semibold }}>Compress this chat…</Text>
             </Pressable>
           )}
         </View>
@@ -128,7 +128,7 @@ export function ToolScopeSheet({ visible, onClose, toolsets }: { visible: boolea
         ))}
         {off.length > 0 && (
           <Pressable onPress={() => setShowOff((v) => !v)} accessibilityRole="button" style={styles.offToggle}>
-            <Text style={{ color: theme.link, fontWeight: '600' }}>
+            <Text style={{ color: theme.link, fontFamily: fonts.semibold }}>
               {showOff ? 'Hide' : 'Show'} {off.length} off
             </Text>
           </Pressable>
@@ -160,10 +160,10 @@ const styles = StyleSheet.create({
   meter: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 },
   track: { width: 28, height: 4, borderRadius: 2, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2 },
-  pct: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  pct: { fontSize: 12, fontFamily: fonts.semibold, fontVariant: ['tabular-nums'] },
   pad: { paddingVertical: 8, gap: 6 },
-  big: { fontSize: 22, fontWeight: '700' },
-  line: { fontSize: 14, lineHeight: 20 },
+  big: { fontSize: 22, fontFamily: fonts.bold },
+  line: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular },
   action: { marginTop: 8, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   // RX-PILLS: wrap onto a second line instead of overflowing the screen edge.
   strip: {
@@ -176,16 +176,16 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  stripLabel: { fontSize: 12, fontWeight: '600' },
+  stripLabel: { fontSize: 12, fontFamily: fonts.semibold },
   badge: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, maxWidth: 160, flexShrink: 1, minWidth: 0 },
-  badgeText: { fontSize: 12 },
+  badgeText: { fontSize: 12, fontFamily: fonts.regular },
   // A label that still doesn't fit truncates inside its own pill, never at the screen edge.
   badgeLabel: { flexShrink: 1, minWidth: 0 },
   scroll: { maxHeight: 420 },
-  note: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
+  note: { fontSize: 13, lineHeight: 18, marginBottom: 8, fontFamily: fonts.regular },
   offToggle: { paddingVertical: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  rowTitle: { fontSize: 15, fontWeight: '500' },
-  rowDesc: { fontSize: 12, lineHeight: 16, marginTop: 2 },
-  rowState: { fontSize: 13, fontWeight: '600' },
+  rowTitle: { fontSize: 15, fontFamily: fonts.medium },
+  rowDesc: { fontSize: 12, lineHeight: 16, marginTop: 2, fontFamily: fonts.regular },
+  rowState: { fontSize: 13, fontFamily: fonts.semibold },
 });
