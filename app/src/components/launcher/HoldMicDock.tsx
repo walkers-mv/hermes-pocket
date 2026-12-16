@@ -9,11 +9,13 @@
  *
  * Follows D14 (no mic permission prompt until first use, explained first) and V0 fail-closed
  * on-device gate. Never logs dictated or typed text.
+ * Glass: a blurred dock; the input carries the screen's one RimEdge; the mic glows.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BlurBar, GlowButton, RimEdge } from '@/components/glass';
 import { MicIcon } from '@/components/MicIcon';
-import { useTheme } from '@/components/theme';
+import { font, radii, sizes, typography, useTheme } from '@/components/theme';
 import { explainMic, joinDraft, noticeFor, permissionNotice, runNoticeAction, type PttNotice, type PttPhase } from '@/voice/ptt';
 import * as stt from '@/voice/stt';
 
@@ -218,7 +220,7 @@ export function HoldMicDock({
         : 'Hold to talk · tap for voice mode';
 
   return (
-    <View style={[styles.dock, { borderTopColor: theme.border, backgroundColor: theme.bg }]} testID="launcher-dock">
+    <BlurBar style={[styles.dock, { borderTopColor: theme.border }]} testID="launcher-dock">
       {pttNotice && (
         <View style={[styles.notice, { backgroundColor: theme.warnBg }]} testID="launcher-ptt-notice" accessibilityLiveRegion="polite">
           <Text style={[styles.noticeText, { color: theme.warnText }]}>{pttNotice.text}</Text>
@@ -264,6 +266,7 @@ export function HoldMicDock({
       )}
 
       <View style={styles.inputRow}>
+        <RimEdge radius={radii.input} style={styles.rim}>
         <TextInput
           value={draft}
           onChangeText={onChangeDraft}
@@ -280,34 +283,29 @@ export function HoldMicDock({
           style={[
             styles.input,
             {
-              backgroundColor: theme.surface,
               color: theme.text,
-              borderColor: listening ? theme.accent : 'transparent',
+              borderColor: listening ? theme.link : 'transparent',
             },
           ]}
         />
+        </RimEdge>
         {draft.trim().length > 0 && (
-          <Pressable
+          <GlowButton
+            size={sizes.composer}
             onPress={submitTyped}
             disabled={!canSend}
             accessibilityRole="button"
             accessibilityLabel="Send message"
             accessibilityState={{ disabled: !canSend }}
             testID="launcher-send"
-            style={({ pressed }) => [
-              styles.sendBtn,
-              {
-                backgroundColor: theme.accent,
-                opacity: !canSend ? 0.4 : pressed ? 0.75 : 1,
-              },
-            ]}
+            contentStyle={!canSend ? styles.dim : null}
           >
             {sending ? (
               <ActivityIndicator size="small" color={theme.accentText} />
             ) : (
               <Text style={[styles.sendArrow, { color: theme.accentText }]}>↑</Text>
             )}
-          </Pressable>
+          </GlowButton>
         )}
       </View>
 
@@ -319,7 +317,8 @@ export function HoldMicDock({
             { borderColor: listening ? theme.danger : 'transparent' },
           ]}
         >
-          <Pressable
+          <GlowButton
+            size={MIC_BUTTON_SIZE}
             onPressIn={onMicPressIn}
             onLongPress={onMicLongPress}
             onPressOut={onMicPressOut}
@@ -331,33 +330,26 @@ export function HoldMicDock({
             accessibilityHint="Hold to dictate and release to send, or tap to start full voice mode"
             accessibilityState={{ busy: listening || starting || sending }}
             testID="launcher-mic"
-            style={({ pressed }) => [
-              styles.micBtn,
-              {
-                backgroundColor: theme.accent,
-                opacity: sending ? 0.5 : pressed ? 0.85 : 1,
-              },
-            ]}
           >
             {starting ? (
               <ActivityIndicator color={theme.accentText} />
             ) : (
               <MicIcon color={theme.accentText} size={30} />
             )}
-          </Pressable>
+          </GlowButton>
         </View>
       </View>
 
       <Text style={[styles.caption, { color: listening ? theme.danger : theme.textDim }]} testID="launcher-mic-caption">
         {caption}
       </Text>
-    </View>
+    </BlurBar>
   );
 }
 
 const styles = StyleSheet.create({
   dock: {
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 16,
@@ -367,13 +359,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderRadius: 10,
+    borderRadius: radii.input,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   noticeText: {
     flex: 1,
-    fontSize: 13,
+    ...typography.meta,
     lineHeight: 18,
   },
   noticeAction: {
@@ -383,7 +375,7 @@ const styles = StyleSheet.create({
   },
   noticeActionText: {
     fontSize: 13,
-    fontWeight: '600',
+    ...font('600'),
   },
   noticeDismiss: {
     minWidth: 32,
@@ -394,29 +386,24 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 8,
+    gap: 10,
   },
+  rim: { flex: 1 },
   input: {
-    flex: 1,
-    minHeight: 52,
+    minHeight: sizes.composer - 3,
     maxHeight: 132,
-    borderRadius: 16,
+    borderRadius: radii.input,
     borderWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 20,
+    ...font('400'),
   },
-  sendBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  dim: { opacity: 0.4 },
   sendArrow: {
     fontSize: 20,
-    fontWeight: '700',
+    ...font('700'),
   },
   micRow: {
     alignItems: 'center',
@@ -430,15 +417,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  micBtn: {
-    width: MIC_BUTTON_SIZE,
-    height: MIC_BUTTON_SIZE,
-    borderRadius: MIC_BUTTON_SIZE / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   caption: {
     textAlign: 'center',
+    ...typography.meta,
     fontSize: 12,
   },
 });

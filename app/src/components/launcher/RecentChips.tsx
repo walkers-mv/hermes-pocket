@@ -3,7 +3,7 @@
  * Tap opens `/session/[id]`.
  */
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useTheme } from '@/components/theme';
+import { sizes, typography, useTheme } from '@/components/theme';
 import { chatTitle, type ChatSession } from '@/lib/chatlist';
 
 export const MAX_RECENT_CHIPS = 4;
@@ -20,7 +20,7 @@ export function RecentChips({ sessions, onOpenChat }: RecentChipsProps) {
 
   return (
     <View style={styles.section} testID="launcher-recent-section">
-      <Text style={[styles.tag, { color: theme.textDim }]} accessibilityRole="header">
+      <Text style={[typography.sectionLabel, { color: theme.textDim }]} accessibilityRole="header">
         Pick up where you left off
       </Text>
       <ScrollView
@@ -42,6 +42,7 @@ export function RecentChips({ sessions, onOpenChat }: RecentChipsProps) {
                 styles.chip,
                 {
                   backgroundColor: pressed ? theme.surfaceAlt : theme.surface,
+                  borderColor: theme.chipBorder,
                 },
               ]}
             >
@@ -58,12 +59,6 @@ export function RecentChips({ sessions, onOpenChat }: RecentChipsProps) {
 
 const styles = StyleSheet.create({
   section: { gap: 10 },
-  tag: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.66,
-    textTransform: 'uppercase',
-  },
   row: {
     flexDirection: 'row',
     gap: 8,
@@ -73,12 +68,13 @@ const styles = StyleSheet.create({
     minHeight: 44,
     maxWidth: 220,
     justifyContent: 'center',
-    borderRadius: 12,
-    paddingHorizontal: 14,
+    borderRadius: sizes.iconButton / 2,
+    borderWidth: 1,
+    paddingHorizontal: 16,
     paddingVertical: 10,
   },
   chipText: {
-    fontSize: 13,
-    fontWeight: '500',
+    ...typography.chip,
+    fontSize: 14,
   },
 });
