@@ -1,41 +1,51 @@
 /**
  * R1 (fix round 2) end to end: bridge-shaped approval cards → parseCard → CardView.
- * fixtures/bridge-approval-cards.json is the bridge's own output (cards/model.py
- * approval_card() → CardPipeline.deliver for this app's caps), one card per length, each
- * command ending in a unique `#END<n>` marker. The native card must show the STRUCTURED
+ * Two fixtures, both the bridge's own output (cards/model.py approval_card() + the
+ * pipeline's text), one card per length, each command ending in a unique END<n> tail:
+ *   - bridge-approval-cards.json: the pre-fix bridge (fallback clipped at 1200, Allow up
+ *     to 1800): the R1 trap, kept as a regression case for older bridges.
+ *   - bridge-approval-cards-fix2.json: bridge fix2 (bridge/tests/fixtures/approval_cards.json):
+ *     one 1800 limit for body and fallback; Allow only when complete and ≤1800. The native card must show the STRUCTURED
  * command whole (its last characters included), never the shorter fallback text, and
  * enable Approve only for a complete command that is on screen and that the bridge offers.
  */
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { parseCard } from '@/lib/cards';
 import { CardView, type ApprovalProps } from '../CardView';
-import cards from './fixtures/bridge-approval-cards.json';
+import preFix from './fixtures/bridge-approval-cards.json';
+import fix2 from './fixtures/bridge-approval-cards-fix2.json';
 
 jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
 const LENGTHS = [1199, 1200, 1201, 1799, 1800, 1801, 3999, 4000, 4001] as const;
-const fixture = cards as Record<string, unknown>;
+const FIXTURES = [
+  { name: 'pre-fix bridge', cards: preFix as Record<string, unknown>, fallbackWholeUpTo: 1200 },
+  { name: 'fix2 bridge', cards: fix2 as Record<string, unknown>, fallbackWholeUpTo: 1800 },
+];
+const CASES = FIXTURES.flatMap((f) => LENGTHS.map((n) => [f.name, n, f] as const));
+const fixture = preFix as Record<string, unknown>;
 
 const props = (): ApprovalProps => ({ local: { phase: 'idle' }, answer: undefined, runLive: true, onAnswer: jest.fn() });
 
-describe.each(LENGTHS)('bridge card, command of %i chars', (n) => {
-  const raw = fixture[String(n)] as { approval: { command: string; command_complete: boolean }; actions: { id: string }[]; text: string };
+describe.each(CASES)('%s card, command of %i chars', (_name, n, f) => {
+  const raw = f.cards[String(n)] as { approval: { command: string; command_complete: boolean; description: string }; actions: { id: string }[]; text: string };
   const card = parseCard(raw)!;
   const stored = raw.approval.command;
   const offered = raw.actions.some((a) => a.id === 'once');
 
-  it('fixture sanity: the bridge stores ≤4000; the fallback text holds the whole command only up to 1200', () => {
+  it('fixture sanity: the bridge stores ≤4000; the fallback holds the whole command only up to its limit', () => {
     expect(stored.length).toBe(Math.min(n, 4000));
     expect(raw.approval.command_complete).toBe(n <= 4000);
-    expect(card.text.includes(`#END${n}`)).toBe(n <= 1200); // above that the fallback is clipped: R1's trap
+    expect(card.text.includes(`END${n}`)).toBe(n <= f.fallbackWholeUpTo); // above that it's clipped/omitted: R1's trap
   });
 
   it('shows the structured command whole, including its last characters; never the fallback text', async () => {
     await render(<CardView card={card} baseUrl={null} online onAction={jest.fn()} approval={props()} />);
     const shown = screen.getByTestId('approval-command');
     expect(shown.props.children).toBe(stored);
-    if (n <= 4000) expect(String(shown.props.children).endsWith(`#END${n}`)).toBe(true);
-    expect(screen.getByTestId('approval-description')).toHaveTextContent('Print a long line');
+    if (n <= 4000) expect(String(shown.props.children).endsWith(`END${n}`)).toBe(true);
+    else expect(String(shown.props.children).endsWith(`END${n}`)).toBe(false);
+    if (raw.approval.description.trim()) expect(screen.getByTestId('approval-description')).toHaveTextContent(raw.approval.description.trim());
     expect(screen.queryByText(card.text)).toBeNull();
     expect(screen.queryByText(/Answer it in an app/)).toBeNull();
   });

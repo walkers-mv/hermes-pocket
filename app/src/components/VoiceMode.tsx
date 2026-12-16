@@ -43,7 +43,12 @@ export function VoiceModeIcon({ color, size = 22 }: { color: string; size?: numb
 type Props = {
   items: ChatItem[];
   busy: boolean;
-  send: (text: string) => void;
+  /**
+   * The chat's send path. Return false when the dictated text was NOT taken (e.g. the
+   * chat's tool scope blocks it and kept the text in its message box); voice mode then
+   * says so in place. Anything else (void from the launcher, an older host's result) = taken.
+   */
+  send: (text: string) => unknown;
   approvals: ApprovalContext;
   online: boolean;
   onClose: () => void;
@@ -85,6 +90,8 @@ const explainMic = () =>
     ], { cancelable: true, onDismiss: () => resolve(false) }),
   );
 
+const NOT_SENT = 'Not sent: kept in the chat’s message box.';
+
 /** Longest command read aloud; longer ones are pointed at, never read clipped. */
 const SPOKEN_COMMAND_MAX = 200;
 
@@ -122,7 +129,11 @@ export function VoiceMode({ items, busy, send, approvals, online, onClose }: Pro
     wire.current = {
       send: (text) => {
         turn.current = { sawBusy: false, base: items.length };
-        send(text);
+        if (send(text) === false) {
+          turn.current = null;
+          // After this dispatch finishes (we're inside the controller's `send` effect).
+          queueMicrotask(() => fire({ type: 'replyFailed', message: NOT_SENT }));
+        }
       },
       onClose,
     };

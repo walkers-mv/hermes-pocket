@@ -127,6 +127,28 @@ describe('the loop', () => {
     expect(listens.length).toBe(1); // mic closed while speaking
   });
 
+  it('send returns false (the chat kept the text): says so in place, stays open, no reply awaited', async () => {
+    const send = jest.fn(() => false);
+    const p = base({ send });
+    await render(<VoiceMode {...p} />);
+    await waitFor(() => expect(listens.length).toBe(1));
+    await act(async () => lastListen().resolve({ text: 'clean up' }));
+    expect(send).toHaveBeenCalledWith('clean up');
+    await waitFor(() => expect(screen.getByText(/Not sent: kept in the chat’s message box\./)).toBeTruthy());
+    expect(p.onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('voice-phase').props.children).not.toBe('Hermes is thinking…');
+  });
+
+  it.each([['void', undefined], ['true', true], ['a disposition string', 'sent']])('send returns %s: taken, as before', async (_n, ret) => {
+    const send = jest.fn(() => ret);
+    await render(<VoiceMode {...base({ send })} />);
+    await waitFor(() => expect(listens.length).toBe(1));
+    await act(async () => lastListen().resolve({ text: 'clean up' }));
+    await act(async () => {});
+    expect(screen.getByTestId('voice-phase').props.children).toBe('Hermes is thinking…');
+    expect(screen.queryByText(/Not sent/)).toBeNull();
+  });
+
   it('survives StrictMode’s dev re-mount: still listens, not closed', async () => {
     const p = base();
     await render(
