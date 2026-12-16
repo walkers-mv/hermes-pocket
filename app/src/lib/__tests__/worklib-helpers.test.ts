@@ -145,6 +145,8 @@ describe('Work model', () => {
   it('chip counts and step line', () => {
     expect(chipCounts(null, { items: [item('brief')], hasMore: false, unread: 4 }, [], [job('a', 1)])).toEqual({ inbox: 4, runs: 0, jobs: 1 });
     expect(chipCounts(null, null, [], null)).toEqual({ inbox: null, runs: 0, jobs: null });
+    // Not known yet (no Pulse, fallback not live): no "Runs 0".
+    expect(chipCounts(null, null, [], null, false).runs).toBeNull();
     const r = { sessionId: 's', runId: 'r', sessionTitle: null, startedAt: 1, step: 6, currentTool: 'web.search', currentPreview: 'q', awaitingApproval: false };
     expect(stepLine(r)).toBe('Step 6 · web.search “q”');
     expect(stepLine({ ...r, awaitingApproval: true })).toBe('Waiting for your approval');
@@ -177,6 +179,8 @@ describe('search', () => {
     expect(truncated).toBe(true);
     expect(items.map((i) => i.id)).toEqual(['a.html', 'b.html', 'pg_1']);
     expect(items[0]).toMatchObject({ thumbUrl: 'https://box/a/t/x.png', previewText: 'Hello', snippet: 'Hello' });
+    const [b8] = parseEntries({ items: [{ type: 'artifact', id: 'p.html', title: 'P', preview: 'Only preview' }] }, 'https://box', 'preview').items;
+    expect(b8.previewText).toBe('Only preview');
     expect(items[1].thumbUrl).toBeNull();
     expect(items[2]).toMatchObject({ snippet: 'text', root: 'home', path: 'n.md' });
   });

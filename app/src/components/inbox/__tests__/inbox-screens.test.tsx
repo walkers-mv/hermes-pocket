@@ -202,7 +202,7 @@ describe('Inbox list', () => {
   it('R4: Approve stays off until the command is shown; can’t fetch it → only Deny', async () => {
     pending = { status: 404, body: { error: { code: 'run_not_available', message: 'no such run' } } };
     await render(<InboxScreen />);
-    await waitFor(() => expect(screen.getByText(/Can’t show the command/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/can’t be approved from here/)).toBeTruthy());
     expect(screen.queryByTestId(`inbox-approval-${id(1)}-command`)).toBeNull();
     expect(screen.queryByLabelText('Approve once')).toBeNull();
     expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
@@ -217,7 +217,7 @@ describe('Inbox list', () => {
   it('R4: another approval of the same run never stands in for this one', async () => {
     pending = { status: 200, body: { object: 'list', data: [{ approval_id: OTHER, command: 'git push --force', description: '', expires_at: nowSec() + 45 }] } };
     await render(<InboxScreen />);
-    await waitFor(() => expect(screen.getByText(/Can’t show the command/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/can’t be approved from here/)).toBeTruthy());
     expect(screen.queryByText('git push --force')).toBeNull();
     expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
   });
@@ -266,12 +266,31 @@ describe('Inbox list', () => {
     }
   });
 
-  it('offline: approval buttons are disabled with a reason', async () => {
+  it('offline: one offline line, buttons off, no command fetch until back online', async () => {
     mockApp.conn = 'unreachable';
-    await render(<InboxScreen />);
+    const view = await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByText(/Offline: answer when/)).toBeTruthy());
-    expect(screen.getByText('rm -rf build')).toBeTruthy();
-    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(true);
+    expect(screen.queryByText(/can’t be approved from here|Can’t show the command/)).toBeNull();
+    expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByLabelText('Deny').props.accessibilityState.disabled).toBe(true);
+    expect(seen.some((s) => s.includes('/approval'))).toBe(false);
+    // Back online: the command is fetched and Approve comes on.
+    mockApp = { ...mockApp, conn: 'ok' };
+    await view.rerender(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText('rm -rf build')).toBeTruthy());
+    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('a11y: an approval isn’t wrapped in one big button; its header opens the item and Approve/Deny stay reachable', async () => {
+    await render(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText('rm -rf build')).toBeTruthy());
+    const card = screen.getByTestId(`inbox-card-${id(1)}`);
+    expect(card.props.accessibilityRole).toBeUndefined();
+    expect(card.props.onPress).toBeUndefined();
+    expect(within(card).getByLabelText('Approve once')).toBeTruthy();
+    expect(within(card).getByLabelText('Deny')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`inbox-card-${id(1)}-open`));
+    expect(mockPush).toHaveBeenLastCalledWith(`/inbox/${id(1)}`);
   });
 
   it('offline with nothing loaded: says so and offers retry', async () => {

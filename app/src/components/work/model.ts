@@ -5,7 +5,7 @@
  */
 import type { ApprovalCardModel } from '@/lib/approvals';
 import type { ActiveRun } from '@/lib/chatlist';
-import { approvalModelFor, inboxUnread, isPendingApproval, type InboxItem, type InboxList } from '@/lib/inbox';
+import { approvalModelFor, inboxUnread, isPendingApproval, type InboxItem, type InboxList, type PendingApproval } from '@/lib/inbox';
 import type { Job } from '@/lib/jobs';
 import type { BoardSummary, KanbanTask, LaneId } from '@/lib/kanban';
 import type { Pulse, RunningRun } from '@/lib/pulse';
@@ -41,14 +41,21 @@ export type NeedsYou = { approvals: ApprovalCardModel[]; blocked: Blocked[] };
  * Approvals (B1/B2, or the pending approval notifications on a bridge without /pulse),
  * then blocked tasks that wait on the user (B1, or the Blocked lane's needs_you tasks).
  */
-export function needsYou(pulse: Pulse | null, inbox: InboxList | null, blockedTasks: readonly KanbanTask[] | null, nowSec = Date.now() / 1000): NeedsYou {
+export function needsYou(
+  pulse: Pulse | null,
+  inbox: InboxList | null,
+  blockedTasks: readonly KanbanTask[] | null,
+  nowSec = Date.now() / 1000,
+  /** Fallback only: the per-run approval detail fetched for an approval_id (shows the command). */
+  details: Readonly<Record<string, PendingApproval>> = {},
+): NeedsYou {
   if (pulse) return { approvals: pulse.needsYou.approvals, blocked: pulse.needsYou.blocked };
   const approvals: ApprovalCardModel[] = [];
   const seen = new Set<string>();
   // Oldest waiting first: the one closest to expiring.
   const items = (inbox?.items ?? []).filter((i) => isPendingApproval(i, nowSec)).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   for (const i of items) {
-    const m = approvalModelFor(i, null);
+    const m = approvalModelFor(i, (i.approvalId && details[i.approvalId]) || null);
     if (m && !seen.has(m.approvalId)) {
       seen.add(m.approvalId);
       approvals.push(m);
@@ -99,11 +106,14 @@ export function inboxRows(inbox: InboxList | null, filter: WorkFilter): InboxIte
 
 export type ChipCounts = { inbox: number | null; runs: number | null; jobs: number | null };
 
-/** Inbox n = unread (B5 / Pulse), Runs n = running, Jobs n = all jobs. Null = unknown (no number shown). */
-export function chipCounts(pulse: Pulse | null, inbox: InboxList | null, runs: readonly RunningRun[], jobs: readonly Job[] | null): ChipCounts {
+/**
+ * Inbox n = unread (B5 / Pulse), Runs n = running, Jobs n = all jobs. Null = unknown
+ * (no number shown): `runsKnown` is false until Pulse or the /runs fallback has answered.
+ */
+export function chipCounts(pulse: Pulse | null, inbox: InboxList | null, runs: readonly RunningRun[], jobs: readonly Job[] | null, runsKnown = true): ChipCounts {
   return {
     inbox: pulse ? pulse.counts.unread : inbox ? inboxUnread(inbox) : null,
-    runs: pulse ? pulse.counts.running : runs.length,
+    runs: pulse ? pulse.counts.running : runsKnown ? runs.length : null,
     jobs: jobs ? jobs.length : pulse ? pulse.upNext.length : null,
   };
 }

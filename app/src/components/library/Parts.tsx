@@ -6,17 +6,26 @@
  */
 import { router } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '../theme';
 import { hrefFor, TYPE_LABEL, type LibEntry } from '@/lib/search';
 import { relativeTime } from '@/lib/time';
+
+/** The wireframe's 16dp magnifying glass (C2-Knowledge). */
+function SearchIcon({ color }: { color: string }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" accessibilityElementsHidden importantForAccessibility="no">
+      <Circle cx={11} cy={11} r={7} />
+      <Path d="M20 20l-4-4" />
+    </Svg>
+  );
+}
 
 export function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const theme = useTheme();
   return (
     <View style={[styles.search, { backgroundColor: theme.surface }]}>
-      <Text style={[styles.searchIcon, { color: theme.textDim }]} accessibilityElementsHidden importantForAccessibility="no">
-        ⌕
-      </Text>
+      <SearchIcon color={theme.textDim} />
       <TextInput
         value={value}
         onChangeText={onChange}
@@ -27,7 +36,6 @@ export function SearchField({ value, onChange }: { value: string; onChange: (v: 
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
-        clearButtonMode="while-editing"
         style={[styles.searchInput, { color: theme.text }]}
       />
       {value ? (
@@ -51,7 +59,7 @@ export function AgendaStrip({ due }: { due: number | null }) {
       testID="library-agenda"
       style={({ pressed }) => [styles.agenda, { backgroundColor: theme.tabActiveBg, opacity: pressed ? 0.85 : 1 }]}
     >
-      <View style={styles.flex}>
+      <View style={styles.agendaText}>
         <Text style={[styles.agendaHead, { color: theme.tabActive }]} testID="library-agenda-text">
           {head}
         </Text>
@@ -99,7 +107,7 @@ function TileTop({ e }: { e: LibEntry }) {
   if (text) {
     return (
       <View style={[styles.thumb, styles.previewBox, { backgroundColor: theme.surface }]} testID={`tile-preview-${e.id}`}>
-        <Text style={[styles.previewText, { color: theme.textDim }]} numberOfLines={5}>
+        <Text style={[styles.previewText, { color: theme.textDim }]} numberOfLines={4}>
           {text}
         </Text>
       </View>
@@ -113,31 +121,44 @@ function TileTop({ e }: { e: LibEntry }) {
 }
 
 export function RecentGrid({ items }: { items: LibEntry[] }) {
-  const theme = useTheme();
+  const rows: LibEntry[][] = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
   return (
     <View style={styles.grid} testID="library-recent">
-      {items.map((e) => (
-        <Pressable
-          key={`${e.type}:${e.id}`}
-          onPress={() => open(e)}
-          accessibilityRole="button"
-          accessibilityLabel={`${TYPE_LABEL[e.type]}: ${e.title}`}
-          testID={`tile-${e.type}-${e.id}`}
-          style={({ pressed }) => [styles.tile, { borderColor: theme.chipBorder, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <TileTop e={e} />
-          <View style={styles.tileBody}>
-            <Text style={[styles.kind, { color: theme.textDim }]}>{TYPE_LABEL[e.type]}</Text>
-            <Text style={[styles.tileTitle, { color: theme.text }]} numberOfLines={2}>
-              {e.title}
-            </Text>
-            <Text style={[styles.meta, { color: theme.textDim }]} numberOfLines={1}>
-              {metaLine(e)}
-            </Text>
-          </View>
-        </Pressable>
+      {rows.map((pair) => (
+        <View key={`${pair[0].type}:${pair[0].id}`} style={styles.gridRow}>
+          {pair.map((e) => (
+            <Tile key={`${e.type}:${e.id}`} e={e} />
+          ))}
+          {pair.length === 1 ? <View style={styles.tileSpacer} /> : null}
+        </View>
       ))}
     </View>
+  );
+}
+
+function Tile({ e }: { e: LibEntry }) {
+  const theme = useTheme();
+  const meta = metaLine(e);
+  return (
+    <Pressable
+      onPress={() => open(e)}
+      accessibilityRole="button"
+      accessibilityLabel={`${TYPE_LABEL[e.type]}: ${e.title}${meta ? `, ${meta}` : ''}`}
+      testID={`tile-${e.type}-${e.id}`}
+      style={({ pressed }) => [styles.tile, { borderColor: theme.chipBorder, opacity: pressed ? 0.85 : 1 }]}
+    >
+      <TileTop e={e} />
+      <View style={styles.tileBody}>
+        <Text style={[styles.kind, { color: theme.textDim }]}>{TYPE_LABEL[e.type]}</Text>
+        <Text style={[styles.tileTitle, { color: theme.text }]} numberOfLines={2}>
+          {e.title}
+        </Text>
+        <Text style={[styles.meta, { color: theme.textDim }]} numberOfLines={1}>
+          {meta}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -150,7 +171,7 @@ export function EntryRows({ items, testID }: { items: LibEntry[]; testID: string
           key={`${e.type}:${e.id}`}
           onPress={() => open(e)}
           accessibilityRole="button"
-          accessibilityLabel={`${TYPE_LABEL[e.type]}: ${e.title}`}
+          accessibilityLabel={`${TYPE_LABEL[e.type]}: ${e.title}${e.snippet ? `. ${e.snippet}` : ''}`}
           testID={`entry-${e.type}-${e.id}`}
           style={({ pressed }) => [styles.row, { borderBottomColor: theme.border }, pressed && { backgroundColor: theme.surface }]}
         >
@@ -170,7 +191,7 @@ export function EntryRows({ items, testID }: { items: LibEntry[]; testID: string
 }
 
 /** A plain row that opens a route (type lists: roots, docs, "All …"). */
-export function NavRow({ label, detail, onPress, testID }: { label: string; detail?: string | null; onPress: () => void; testID: string }) {
+export function NavRow({ label, detail, onPress, testID, thumbUrl }: { label: string; detail?: string | null; onPress: () => void; testID: string; thumbUrl?: string | null }) {
   const theme = useTheme();
   return (
     <Pressable
@@ -180,6 +201,7 @@ export function NavRow({ label, detail, onPress, testID }: { label: string; deta
       testID={testID}
       style={({ pressed }) => [styles.navRow, { borderBottomColor: theme.border }, pressed && { backgroundColor: theme.surface }]}
     >
+      {thumbUrl ? <Image source={{ uri: thumbUrl }} style={[styles.rowThumb, { backgroundColor: theme.surfaceAlt }]} testID={`${testID}-thumb`} accessibilityIgnoresInvertColors /> : null}
       <View style={styles.flex}>
         <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
           {label}
@@ -201,15 +223,17 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
   search: { height: 44, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 8 },
-  searchIcon: { fontSize: 16 },
   searchInput: { flex: 1, fontSize: 14, paddingVertical: 0, height: 44 },
-  clear: { minWidth: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  clear: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   agenda: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
+  agendaText: { flex: 1, gap: 2 },
   agendaHead: { fontSize: 13, fontWeight: '600' },
   agendaSub: { fontSize: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
-  tile: { width: '48.5%', borderWidth: 1.5, borderRadius: 14, overflow: 'hidden' },
-  thumb: { height: 84, width: '100%' },
+  grid: { gap: 10 },
+  gridRow: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, minWidth: 0, borderWidth: 1.5, borderRadius: 14, overflow: 'hidden' },
+  tileSpacer: { flex: 1 },
+  thumb: { height: 84, width: '100%', overflow: 'hidden' },
   previewBox: { padding: 10 },
   previewText: { fontSize: 10, lineHeight: 13 },
   mono: { fontFamily: 'monospace', fontSize: 12 },
@@ -220,5 +244,6 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11 },
   row: { paddingVertical: 10, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 48 },
   rowTitle: { fontSize: 14, fontWeight: '500' },
+  rowThumb: { width: 40, height: 40, borderRadius: 8 },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
 });

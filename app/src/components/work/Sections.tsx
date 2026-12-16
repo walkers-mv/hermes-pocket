@@ -68,6 +68,19 @@ export function EmptyLine({ text, testID }: { text: string; testID?: string }) {
   );
 }
 
+/** A failed load: what failed, in the danger colour, and a Retry. */
+export function ErrorLine({ text, onRetry, testID }: { text: string; onRetry: () => void; testID: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.errorRow} testID={testID}>
+      <Text style={[styles.empty, styles.flex, { color: theme.danger }]}>{text}</Text>
+      <Pressable onPress={onRetry} accessibilityRole="button" accessibilityLabel="Retry" testID={`${testID}-retry`} style={styles.retry}>
+        <Text style={[styles.headActionText, { color: theme.accent }]}>Retry</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function NeedsYouRows({ approvals, blocked }: { approvals: ApprovalCardModel[]; blocked: Blocked[] }) {
   return (
     <View testID="work-needs">
@@ -93,7 +106,7 @@ export function BlockedRow({ item }: { item: Blocked }) {
     <Pressable
       onPress={() => router.push({ pathname: '/kanban/[id]', params: { id: item.taskId } })}
       accessibilityRole="button"
-      accessibilityLabel={`Blocked task, needs input: ${item.title}`}
+      accessibilityLabel={`Blocked task, needs input: ${item.title}${item.question ? `. ${item.question}` : ''}`}
       testID={`work-blocked-${item.taskId}`}
       style={({ pressed }) => [styles.line, { borderBottomColor: theme.border }, pressed && { backgroundColor: theme.surface }]}
     >
@@ -173,7 +186,7 @@ export function JobRows({ jobs, onToggle, busy, showDay, testID }: { jobs: Job[]
               style={styles.jobMain}
             >
               <Text style={[styles.time, showDay && styles.timeWide, { color: theme.textDim }]}>{when}</Text>
-              <Text style={[styles.flex, styles.jobName, { color: on ? theme.text : theme.textDim }]} numberOfLines={1}>
+              <Text style={[styles.flex, styles.jobName, { color: theme.text }]} numberOfLines={1}>
                 {j.name}
               </Text>
             </Pressable>
@@ -181,10 +194,10 @@ export function JobRows({ jobs, onToggle, busy, showDay, testID }: { jobs: Job[]
               value={on}
               onValueChange={(v) => onToggle(j, v)}
               disabled={j.id in busy}
-              accessibilityLabel={`${j.name} ${on ? 'on' : 'off'}`}
+              accessibilityLabel={j.name}
               testID={`work-job-switch-${j.id}`}
               trackColor={{ true: theme.accent, false: theme.surfaceAlt }}
-              thumbColor={on ? theme.accentText : theme.bg}
+              thumbColor={on ? theme.accentText : theme.dark ? theme.textDim : theme.bg}
               ios_backgroundColor={theme.surfaceAlt}
             />
           </View>
@@ -274,6 +287,8 @@ const styles = StyleSheet.create({
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   moreText: { fontSize: 14, fontWeight: '500' },
   empty: { fontSize: 13, paddingVertical: 8 },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  retry: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   snackWrap: { position: 'absolute', left: 16, right: 16, bottom: 16 },
   snack: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12 },
   snackText: { fontSize: 14 },

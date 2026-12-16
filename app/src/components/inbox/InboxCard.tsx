@@ -19,6 +19,7 @@ import { ApprovalCard } from '@/components/ApprovalCard';
 import { useTheme, type Theme } from '@/components/theme';
 import { speakableText } from '@/lib/chatSurface';
 import { approvalModelFor, isPendingApproval, KIND_LABEL, pendingFor, type InboxItem, type PendingApproval } from '@/lib/inbox';
+import { useApp } from '@/lib/AppContext';
 import { useInboxClient } from './useInboxClient';
 
 /** Seconds since the epoch, ticking once a second while `active`. */
@@ -91,9 +92,43 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody }:
           </Text>
         )
       ) : null}
-      {item.kind === 'approval' ? <ApprovalBlock item={item} onAnswered={onAnswered} onOpenChat={onOpenChat} /> : null}
     </>
   );
+  // Approvals: no outer button around the shared card (it would swallow screen-reader
+  // focus from Approve/Deny) and no second card chrome around ApprovalCard. A slim
+  // header (unread, kind, time, title) opens the item; the card below acts on its own.
+  if (item.kind === 'approval') {
+    const head = (
+      <>
+        <View style={styles.headRow}>
+          {unread ? <View testID="unread-dot" style={[styles.dot, { backgroundColor: theme.accent }]} /> : null}
+          <Text style={[styles.kind, { color: kindColor(item, theme) }]}>{KIND_LABEL[item.kind]}</Text>
+          <Text style={[styles.when, { color: theme.textDim }]}>{when(item.createdAt)}</Text>
+        </View>
+        <Text style={[styles.approvalTitle, { color: theme.text, fontWeight: unread ? '700' : '500' }]} numberOfLines={expanded ? undefined : 1}>
+          {item.title}
+        </Text>
+      </>
+    );
+    return (
+      <View testID={`inbox-card-${item.eventId}`} style={styles.approvalItem}>
+        {onPress ? (
+          <Pressable
+            testID={`inbox-card-${item.eventId}-open`}
+            accessibilityRole="button"
+            accessibilityLabel={`${KIND_LABEL[item.kind]}${unread ? ', unread' : ''}: ${item.title}`}
+            onPress={onPress}
+            style={({ pressed }) => [styles.approvalHead, pressed && { opacity: 0.7 }]}
+          >
+            {head}
+          </Pressable>
+        ) : (
+          <View style={styles.approvalHead}>{head}</View>
+        )}
+        <ApprovalBlock item={item} onAnswered={onAnswered} onOpenChat={onOpenChat} />
+      </View>
+    );
+  }
   // Nothing to press (the item page): a plain View. A disabled Pressable is still an
   // accessible "button" that groups its children, which hides markdown links from screen readers.
   if (!onPress) {
@@ -125,13 +160,15 @@ export type ApprovalDetail = { phase: 'loading' } | { phase: 'ready'; approval: 
 /** GET …/runs/{run_id}/approval for this notification, matched by its own approval_id. */
 export function useApprovalDetail(item: InboxItem, wanted: boolean): ApprovalDetail {
   const client = useInboxClient();
+  // Only while the box is reachable; coming back online fetches again.
+  const online = useApp().conn === 'ok';
   const { sessionId, runId, approvalId } = item;
   const routable = !!client && !!sessionId && !!runId && !!approvalId;
   // The answer for the request it was made for; anything else is still loading.
   const key = `${sessionId}/${runId}/${approvalId}`;
   const [got, setGot] = useState<{ key: string; client: unknown; detail: ApprovalDetail } | null>(null);
   useEffect(() => {
-    if (!wanted || !client || !sessionId || !runId || !approvalId) return;
+    if (!wanted || !online || !client || !sessionId || !runId || !approvalId) return;
     let alive = true;
     const k = `${sessionId}/${runId}/${approvalId}`;
     client.pendingApprovals(sessionId, runId).then(
@@ -147,8 +184,10 @@ export function useApprovalDetail(item: InboxItem, wanted: boolean): ApprovalDet
     return () => {
       alive = false;
     };
-  }, [client, sessionId, runId, approvalId, wanted]);
+  }, [client, sessionId, runId, approvalId, wanted, online]);
   if (!routable) return { phase: 'unavailable' };
+  // Offline: the last answer if there was one, else nothing to show yet (the card says offline).
+  if (!online) return got && got.key === key && got.client === client && got.detail.phase === 'ready' ? got.detail : { phase: 'unavailable' };
   return got && got.key === key && got.client === client ? got.detail : { phase: 'loading' };
 }
 
@@ -179,16 +218,8 @@ function ApprovalBlock({
       </Text>
     );
   }
-  return (
-    <View style={styles.approval}>
-      {open && detail.phase === 'unavailable' ? (
-        <Text testID="approval-detail" style={[styles.status, { color: theme.textDim }]}>
-          Can’t show the command, so it can’t be approved here. You can still deny it.
-        </Text>
-      ) : null}
-      <ApprovalCard model={model} variant="full" onAnswered={onAnswered} onOpenChat={onOpenChat} testID={`inbox-approval-${item.eventId}`} />
-    </View>
-  );
+  // No command fetched (unavailable or offline): the card itself explains why Approve is off.
+  return <ApprovalCard model={model} variant="full" onAnswered={onAnswered} onOpenChat={onOpenChat} testID={`inbox-approval-${item.eventId}`} />;
 }
 
 const SWIPE_THRESHOLD = 96;
@@ -250,7 +281,9 @@ const styles = StyleSheet.create({
   body: { fontSize: 14, lineHeight: 20, marginTop: 4 },
   bodyMd: { marginTop: 4 },
   status: { fontSize: 13, marginTop: 8 },
-  approval: { marginTop: 10, gap: 8 },
+  approvalItem: { gap: 6 },
+  approvalHead: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  approvalTitle: { fontSize: 14 },
   swipeWrap: { marginHorizontal: 16, marginVertical: 5 },
   swipeBg: { borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
 });

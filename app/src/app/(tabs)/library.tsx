@@ -20,11 +20,11 @@ import { AgendaStrip, EntryRows, NavRow, RecentGrid, SearchField } from '@/compo
 import { useLibrarySearch } from '@/components/library/useLibrarySearch';
 import { useTheme } from '@/components/theme';
 import { FilterChips, type Chip } from '@/components/work/FilterChips';
-import { MoreRow, Section, SectionHead } from '@/components/work/Sections';
+import { ErrorLine, MoreRow, Section, SectionHead } from '@/components/work/Sections';
 import { DOC_FILES, DOC_TITLES, fetchAgentSkills, routeMissing, type DocKey } from '@/lib/agent';
 import { useApp } from '@/lib/AppContext';
 import { uploadUrl } from '@/lib/attachments';
-import { fetchLibraryPage, kindText, LIBRARY_TABS, openPlan, TAB_LABELS, type LibraryItem, type LibraryTab } from '@/lib/library';
+import { fetchLibraryPage, isImage, kindText, LIBRARY_TABS, openPlan, TAB_LABELS, type LibraryItem, type LibraryTab } from '@/lib/library';
 import type { Skill } from '@/lib/protocol';
 import { fetchRecent, LIB_TYPES, type LibEntry, type LibType } from '@/lib/search';
 import { relativeTime } from '@/lib/time';
@@ -176,19 +176,25 @@ export default function LibraryScreen() {
     if (searching) {
       return (
         <Section testID="library-section-results">
-          {search.phase === 'short' ? (
-            <Text style={[styles.hint, { color: theme.textDim }]}>Type at least 2 characters.</Text>
-          ) : search.phase === 'loading' ? (
-            <ActivityIndicator testID="library-searching" color={theme.textDim} style={styles.spinner} />
-          ) : search.phase === 'error' ? (
-            <Text style={[styles.hint, { color: theme.danger }]}>{search.message}</Text>
-          ) : search.result.items.length === 0 ? (
-            <Text style={[styles.hint, { color: theme.textDim }]} testID="library-no-results">
-              Nothing matches “{query.trim()}”.
-            </Text>
-          ) : (
-            <EntryRows items={search.result.items} testID="library-results" />
-          )}
+          <View accessibilityLiveRegion="polite">
+            {search.phase === 'short' ? (
+              <Text style={[styles.hint, { color: theme.textDim }]}>Type at least 2 characters.</Text>
+            ) : search.phase === 'offline' ? (
+              <Text style={[styles.hint, { color: theme.textDim }]} testID="library-search-offline">
+                Search needs a connection to your box.
+              </Text>
+            ) : search.phase === 'loading' ? (
+              <ActivityIndicator testID="library-searching" color={theme.textDim} style={styles.spinner} />
+            ) : search.phase === 'error' ? (
+              <Text style={[styles.hint, { color: theme.danger }]}>{search.message}</Text>
+            ) : search.result.items.length === 0 ? (
+              <Text style={[styles.hint, { color: theme.textDim }]} testID="library-no-results">
+                Nothing matches “{query.trim()}”.
+              </Text>
+            ) : (
+              <EntryRows items={search.result.items} testID="library-results" />
+            )}
+          </View>
           {search.phase === 'done' && search.result.fallback ? (
             <Text style={[styles.hint, { color: theme.textDim }]} testID="library-search-fallback">
               Searching titles and notes only. Update the bridge to search everything, artifact text included.
@@ -212,7 +218,7 @@ export default function LibraryScreen() {
               {recent.phase === 'loading' ? (
                 online ? <ActivityIndicator color={theme.textDim} style={styles.spinner} /> : <Text style={[styles.hint, { color: theme.textDim }]}>Loads when your box is reachable.</Text>
               ) : recent.phase === 'error' ? (
-                <Text style={[styles.hint, { color: theme.danger }]}>{recent.message}</Text>
+                <ErrorLine text={recent.message} onRetry={() => void loadRecent()} testID="library-recent-error" />
               ) : recent.value.items.length === 0 ? (
                 <Text style={[styles.hint, { color: theme.textDim }]}>Nothing yet. Pages Hermes makes and notes you edit show up here.</Text>
               ) : (
@@ -234,7 +240,7 @@ export default function LibraryScreen() {
           </>
         );
       case 'artifact': {
-        const st = arts[artTab] ?? { phase: 'loading' as const };
+        const st = arts[artTab] ?? (online ? { phase: 'loading' as const } : null);
         return (
           <Section testID="library-section-artifacts">
             <View style={styles.subChips}>
@@ -243,12 +249,17 @@ export default function LibraryScreen() {
                 value={artTab}
                 onChange={setArtTab}
                 testIDPrefix="library-art"
+                secondary
               />
             </View>
-            {st.phase === 'loading' ? (
+            {st === null ? (
+              <Text style={[styles.hint, { color: theme.textDim }]} testID="library-artifacts-offline">
+                Loads when your box is reachable.
+              </Text>
+            ) : st.phase === 'loading' ? (
               <ActivityIndicator color={theme.textDim} style={styles.spinner} />
             ) : st.phase === 'error' ? (
-              <Text style={[styles.hint, { color: theme.textDim }]}>{st.message}</Text>
+              <ErrorLine text={st.message} onRetry={() => void loadArts(artTab)} testID="library-artifacts-error" />
             ) : st.value.length === 0 ? (
               <Text style={[styles.hint, { color: theme.textDim }]}>Nothing here yet.</Text>
             ) : (
@@ -258,6 +269,7 @@ export default function LibraryScreen() {
                   label={i.title}
                   detail={[kindText(i), relativeTime(i.createdAt), i.pinned ? 'Pinned' : null].filter(Boolean).join(' · ')}
                   onPress={() => void openItem(i)}
+                  thumbUrl={isImage(i) ? i.thumbUrl : null}
                   testID={`library-item-${i.id}`}
                 />
               ))
@@ -288,10 +300,14 @@ export default function LibraryScreen() {
       case 'skill':
         return (
           <Section testID="library-section-skills">
-            {!skills || skills.phase === 'loading' ? (
+            {!skills && !online ? (
+              <Text style={[styles.hint, { color: theme.textDim }]} testID="library-skills-offline">
+                Loads when your box is reachable.
+              </Text>
+            ) : !skills || skills.phase === 'loading' ? (
               <ActivityIndicator color={theme.textDim} style={styles.spinner} />
             ) : skills.phase === 'error' ? (
-              <Text style={[styles.hint, { color: theme.danger }]}>{skills.message}</Text>
+              <ErrorLine text={skills.message} onRetry={() => void loadSkills()} testID="library-skills-error" />
             ) : skills.value.length === 0 ? (
               <Text style={[styles.hint, { color: theme.textDim }]}>No skills installed.</Text>
             ) : (
@@ -343,7 +359,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 10 },
   h1: { fontSize: 24, fontWeight: '700' },
-  searchWrap: { paddingHorizontal: 16, paddingBottom: 10 },
+  searchWrap: { paddingHorizontal: 16, paddingBottom: 5 },
   content: { paddingTop: 2, paddingBottom: 32 },
   subChips: { marginHorizontal: -16 },
   recentHead: { fontSize: 12, marginBottom: 8 },

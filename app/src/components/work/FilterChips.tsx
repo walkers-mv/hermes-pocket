@@ -1,7 +1,10 @@
 /**
  * RD: the source/type chip row of the Work and Library tabs (wireframes C1/C2 `.chip`):
  * 34dp outline pills, the selected one filled with the text colour. Each chip keeps a
- * 44dp hit target. Horizontally scrollable when the labels don't fit.
+ * 44dp hit target: the row pads 5dp above and below so the hitSlop stays inside the
+ * ScrollView (touches outside it are clipped). `secondary` (sub-filters) marks the
+ * selected chip with the soft accent instead of the inverted fill.
+ * Horizontally scrollable when the labels don't fit.
  */
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useTheme } from '../theme';
@@ -13,11 +16,13 @@ export function FilterChips<K extends string>({
   value,
   onChange,
   testIDPrefix,
+  secondary = false,
 }: {
   chips: readonly Chip<K>[];
   value: K;
   onChange: (k: K) => void;
   testIDPrefix: string;
+  secondary?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -42,11 +47,15 @@ export function FilterChips<K extends string>({
             hitSlop={{ top: 5, bottom: 5 }}
             style={({ pressed }) => [
               styles.chip,
-              on ? { backgroundColor: theme.text, borderColor: theme.text } : { borderColor: theme.chipBorder },
+              on
+                ? secondary
+                  ? { backgroundColor: theme.tabActiveBg, borderColor: theme.tabActiveBg }
+                  : { backgroundColor: theme.text, borderColor: theme.text }
+                : { borderColor: theme.chipBorder },
               pressed && !on && { backgroundColor: theme.surface },
             ]}
           >
-            <Text style={[styles.label, { color: on ? theme.bg : theme.text }]}>{text}</Text>
+            <Text style={[styles.label, { color: on ? (secondary ? theme.tabActive : theme.bg) : theme.text }]}>{text}</Text>
           </Pressable>
         );
       })}
@@ -55,7 +64,7 @@ export function FilterChips<K extends string>({
 }
 
 const styles = StyleSheet.create({
-  row: { gap: 6, paddingHorizontal: 16, paddingBottom: 12, alignItems: 'center' },
+  row: { gap: 6, paddingHorizontal: 16, paddingTop: 5, paddingBottom: 12, alignItems: 'center' },
   chip: { height: 34, borderRadius: 17, borderWidth: 1.5, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 13 },
 });

@@ -33,6 +33,8 @@ const notFound = () => json({ detail: 'Not Found' }, 404);
 
 let hasB7: boolean;
 let hasB8: boolean;
+let recentOverride: unknown = null;
+let libraryFails = false;
 const seen: string[] = [];
 
 const recent = {
@@ -49,6 +51,8 @@ beforeEach(() => {
   seen.length = 0;
   hasB7 = true;
   hasB8 = true;
+  recentOverride = null;
+  libraryFails = false;
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (url: string) => {
     const path = url.replace('https://box', '');
@@ -64,12 +68,14 @@ beforeEach(() => {
       ];
       return json({ items: all.filter((i) => types.includes(i.type)), truncated: false });
     }
-    if (path.startsWith('/library/recent')) return hasB8 ? json(recent) : notFound();
+    if (path.startsWith('/library/recent')) return hasB8 ? json(recentOverride ?? recent) : notFound();
     if (path.startsWith('/library?')) {
+      if (libraryFails) return json({ error: { code: 'boom', message: 'Library broke' } }, 500);
       return json({
         items: [
           { id: 'uptime.html', kind: 'artifact', title: 'Frigate uptime', mime: 'text/html', created_at: 300, session_id: 's1', url: '/a/t/', pinned: false },
           { id: 'energy.html', kind: 'artifact', title: 'Energy', mime: 'text/html', created_at: 200, url: '/a/t2/', pinned: true },
+          { id: 'photo.jpg', kind: 'upload', title: 'Photo', mime: 'image/jpeg', created_at: 100, thumb_url: '/u/t/photo-thumb.jpg', url: '/u/t/photo.jpg', pinned: false },
         ],
         next_cursor: null,
       });
@@ -214,5 +220,38 @@ describe('Library tab', () => {
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/agent/doc', params: { which: 'user' } });
     await fireEvent.press(screen.getByTestId('library-agent'));
     expect(mockPush).toHaveBeenLastCalledWith('/agent');
+  });
+  it('offline: search, artifacts and skills say so instead of spinning', async () => {
+    mockApp.conn = 'unreachable';
+    await render(<LibraryScreen />);
+    await fireEvent.changeText(screen.getByTestId('library-search'), 'frigate');
+    expect(screen.getByTestId('library-search-offline')).toBeTruthy();
+    expect(screen.queryByTestId('library-searching')).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('library-search'), '');
+    await fireEvent.press(screen.getByTestId('library-chip-artifact'));
+    expect(screen.getByTestId('library-artifacts-offline')).toBeTruthy();
+    expect(screen.getByTestId('library-artifacts')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('library-chip-skill'));
+    expect(screen.getByTestId('library-skills-offline')).toBeTruthy();
+    expect(seen).toEqual([]);
+  });
+
+  it('B8 artifact tile uses `preview` when preview_text is absent', async () => {
+    recentOverride = { items: [{ type: 'artifact', id: 'notes.html', title: 'Notes page', preview: 'Plain words from the page', updated_at: 9 }] };
+    await render(<LibraryScreen />);
+    await waitFor(() => expect(within(screen.getByTestId('tile-preview-notes.html')).getByText('Plain words from the page')).toBeTruthy());
+  });
+
+  it('artifacts: image rows get a thumbnail; a failed load offers Retry', async () => {
+    await render(<LibraryScreen />);
+    await fireEvent.press(screen.getByTestId('library-chip-artifact'));
+    await waitFor(() => expect(screen.getByTestId('library-item-photo.jpg-thumb')).toBeTruthy());
+    expect(screen.queryByTestId('library-item-energy.html-thumb')).toBeNull();
+    libraryFails = true;
+    await fireEvent.press(screen.getByTestId('library-art-files'));
+    await waitFor(() => expect(screen.getByTestId('library-artifacts-error')).toBeTruthy());
+    libraryFails = false;
+    await fireEvent.press(screen.getByTestId('library-artifacts-error-retry'));
+    await waitFor(() => expect(screen.getByTestId('library-item-energy.html')).toBeTruthy());
   });
 });

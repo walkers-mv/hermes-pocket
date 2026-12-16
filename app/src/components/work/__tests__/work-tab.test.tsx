@@ -42,6 +42,7 @@ function todayAt(h: number, m = 0): number {
 let pulseStatus: number;
 let kanbanStatus: number;
 let pauseStatus: number;
+let jobsStatus: number;
 /** Holds the pause/resume answer until released (to see the optimistic state). */
 let gate: Promise<void> | null = null;
 let jobs: Record<string, unknown>[];
@@ -94,6 +95,7 @@ beforeEach(() => {
   pulseStatus = 200;
   kanbanStatus = 200;
   pauseStatus = 200;
+  jobsStatus = 200;
   gate = null;
   jobs = [
     { id: 'j1', name: 'Morning brief', schedule: '0 7 * * *', enabled: true, state: 'scheduled', next_run_at: todayAt(7) },
@@ -107,7 +109,7 @@ beforeEach(() => {
     seen.push(`${method} ${path}`);
     if (path.startsWith('/pulse')) return pulseStatus === 200 ? json(pulseBody()) : json({ detail: 'Not Found' }, pulseStatus);
     if (path.startsWith('/notifications?')) return json(notifications());
-    if (path === '/jobs') return json({ jobs });
+    if (path === '/jobs') return jobsStatus === 200 ? json({ jobs }) : json({ error: 'boom' }, jobsStatus);
     const act = /^\/jobs\/(\w+)\/(pause|resume)$/.exec(path);
     if (act) {
       if (gate) await gate;
@@ -276,5 +278,62 @@ describe('Work tab', () => {
     await waitFor(() => expect(screen.queryByTestId('work-chip-board')).toBeNull());
     expect(screen.queryByTestId('work-section-board')).toBeNull();
     expect(screen.getByTestId('work-chip-jobs')).toBeTruthy();
+  });
+  it('fallback approval rows show the command fetched for that approval', async () => {
+    pulseStatus = 404;
+    await render(<WorkScreen />);
+    await waitFor(() => expect(within(screen.getByTestId(`work-approval-${AP}`)).getByText('systemctl restart frigate')).toBeTruthy());
+    expect(seen).toContain('GET /sessions/s1/runs/run_1/approval');
+  });
+
+  it('board: an error keeps the section with Open board and a Retry', async () => {
+    kanbanStatus = 500;
+    await render(<WorkScreen />);
+    await waitFor(() => expect(screen.getByTestId('work-board-error')).toBeTruthy());
+    expect(screen.getByTestId('work-kanban')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('work-chip-board'));
+    expect(screen.getByTestId('work-board-error')).toBeTruthy();
+    kanbanStatus = 200;
+    await fireEvent.press(screen.getByTestId('work-board-error-retry'));
+    await waitFor(() => expect(screen.getByTestId('work-board')).toBeTruthy());
+  });
+
+  it('board: kanban turning out unavailable while on the Board chip falls back to All', async () => {
+    await render(<WorkScreen />);
+    await waitFor(() => expect(screen.getByTestId('work-board')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('work-chip-board'));
+    kanbanStatus = 503;
+    await act(async () => {
+      await screen.getByTestId('work-scroll').props.refreshControl.props.onRefresh();
+    });
+    expect(screen.queryByTestId('work-chip-board')).toBeNull();
+    expect(screen.getByTestId('work-chip-all').props.accessibilityState.selected).toBe(true);
+    expect(sectionOrder()).toContain('upnext');
+  });
+
+  it('offline: no made-up counts, explicit offline lines, Open board and All notifications still there', async () => {
+    mockApp.conn = 'unreachable';
+    await render(<WorkScreen />);
+    expect(screen.getByText('Runs')).toBeTruthy();
+    expect(screen.queryByText(/^Runs \d/)).toBeNull();
+    expect(screen.getByTestId('work-jobs-loading').props.children).toMatch(/when your box is reachable/);
+    expect(screen.getByTestId('work-board-loading').props.children).toMatch(/when your box is reachable/);
+    expect(screen.getByTestId('work-kanban')).toBeTruthy();
+    expect(screen.getByTestId('work-inbox')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('work-chip-runs'));
+    expect(screen.getByTestId('work-running-offline')).toBeTruthy();
+  });
+
+  it('jobs: a failed load says so with Retry (no endless "Loading"), Later hidden', async () => {
+    jobsStatus = 500;
+    pulseStatus = 404;
+    await render(<WorkScreen />);
+    await waitFor(() => expect(screen.getByTestId('work-jobs-error')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('work-chip-jobs'));
+    expect(screen.queryByTestId('work-section-later')).toBeNull();
+    jobsStatus = 200;
+    await fireEvent.press(screen.getByTestId('work-jobs-error-retry'));
+    await waitFor(() => expect(screen.getByTestId('work-upnext')).toBeTruthy());
+    expect(screen.getByTestId('work-section-later')).toBeTruthy();
   });
 });

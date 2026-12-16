@@ -72,7 +72,8 @@ export function parseEntry(raw: unknown, baseUrl: string, snippetKey: 'snippet' 
   const o = obj(raw);
   const id = str(o.id);
   if (!isType(o.type) || !id) return null;
-  const preview = str(o.preview_text);
+  // An artifact's text preview: B9 preview_text, or B8's own `preview` when that's all it sent.
+  const preview = str(o.preview_text) ?? (o.type === 'artifact' ? str(o.preview) : null);
   const snippet = str(o[snippetKey]) ?? str(o.snippet) ?? str(o.preview) ?? (o.type === 'artifact' ? preview : null) ?? '';
   return {
     type: o.type,

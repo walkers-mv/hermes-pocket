@@ -32,6 +32,7 @@ import {
 import {
   BoardTiles,
   EmptyLine,
+  ErrorLine,
   JobRows,
   MoreRow,
   NeedsYouRows,
@@ -43,7 +44,7 @@ import {
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import { ChatListApi, useActiveRuns } from '@/lib/chatlist';
-import { replaceItem, targetFor, type InboxItem, type InboxList } from '@/lib/inbox';
+import { isPendingApproval, pendingFor, replaceItem, targetFor, type InboxItem, type InboxList, type PendingApproval } from '@/lib/inbox';
 import { applyToggles, jobsForDay, laterJobs, setJobOn, useJobsApi, type Job } from '@/lib/jobs';
 import { useKanbanApi, type BoardSummary, type KanbanTask } from '@/lib/kanban';
 import { isKanbanUnavailable } from '@/lib/kanbanDispatch';
@@ -96,6 +97,10 @@ export default function WorkScreen() {
 
   const [filter, setFilter] = useState<WorkFilter>('all');
   const [inbox, setInbox] = useState<InboxList | null>(null);
+  const [inboxError, setInboxError] = useState(false);
+  const [boardError, setBoardError] = useState(false);
+  /** Fallback (no /pulse): the command of each pending approval, by approval_id. */
+  const [details, setDetails] = useState<Record<string, PendingApproval>>({});
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [jobsError, setJobsError] = useState(false);
   const [board, setBoard] = useState<BoardSummary | null>(null);
@@ -111,8 +116,10 @@ export default function WorkScreen() {
     if (!inboxClient) return;
     try {
       setInbox(await inboxClient.list(50));
+      setInboxError(false);
     } catch (e) {
       reportError(e);
+      setInboxError(true);
     }
   }, [inboxClient, reportError]);
 
@@ -133,11 +140,15 @@ export default function WorkScreen() {
       const b = await kanbanApi.board();
       setBoard(b);
       setBoardAvailable(true);
+      setBoardError(false);
     } catch (e) {
       if (boardMissing(e)) {
         setBoardAvailable(false);
         setBoard(null);
-      } else reportError(e);
+      } else {
+        reportError(e);
+        setBoardError(true);
+      }
     }
   }, [kanbanApi, reportError]);
 
@@ -147,8 +158,11 @@ export default function WorkScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      if (online) void loadAll();
-    }, [online, loadAll]),
+      if (!online) return;
+      void loadAll();
+      // Back from a chat ("Review"): drop an approval answered there without waiting for the next poll.
+      void refreshPulse();
+    }, [online, loadAll, refreshPulse]),
   );
 
   // New notifications (Pulse unread moved): refresh the Inbox rows.
@@ -174,6 +188,27 @@ export default function WorkScreen() {
       alive = false;
     };
   }, [needsBlockedLane, kanbanApi, board]);
+
+  // Without /pulse: fetch what each pending approval asks (the compact row shows the command).
+  const pendingKey = unsupported && inbox ? inbox.items.filter((i) => isPendingApproval(i)).map((i) => `${i.sessionId}/${i.runId}/${i.approvalId}`).slice(0, 5).join(',') : '';
+  useEffect(() => {
+    if (!pendingKey || !inboxClient || !online) return;
+    let alive = true;
+    for (const k of pendingKey.split(',')) {
+      const [sid, rid, aid] = k.split('/');
+      if (!sid || !rid || !aid || sid === 'null' || rid === 'null' || aid === 'null') continue;
+      inboxClient.pendingApprovals(sid, rid).then(
+        (list) => {
+          const p = pendingFor({ approvalId: aid }, list);
+          if (alive && p) setDetails((d) => ({ ...d, [aid]: p }));
+        },
+        () => undefined,
+      );
+    }
+    return () => {
+      alive = false;
+    };
+  }, [pendingKey, inboxClient, online]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -210,13 +245,17 @@ export default function WorkScreen() {
   const today = useMemo(() => (shownJobs ? jobsForDay(shownJobs, nowMs) : []), [shownJobs, nowMs]);
   const later = useMemo(() => (shownJobs ? laterJobs(shownJobs, nowMs) : []), [shownJobs, nowMs]);
 
-  const needs = needsYou(pulse, inbox, needsBlockedLane ? blockedTasks : null, nowSec);
+  // The Board chip goes away when the box turns out to have no kanban: fall back to All.
+  const view: WorkFilter = filter === 'board' && !boardAvailable ? 'all' : filter;
+  const needs = needsYou(pulse, inbox, needsBlockedLane ? blockedTasks : null, nowSec, details);
   const runs = runningRows(pulse, activeRuns);
-  const counts = chipCounts(pulse, inbox, runs, shownJobs);
-  const inboxList = inboxRows(inbox, filter);
+  // Runs are known once Pulse answered, or (older bridge) the /runs fallback is live.
+  const runsKnown = !!pulse || (unsupported && online);
+  const counts = chipCounts(pulse, inbox, runs, shownJobs, runsKnown);
+  const inboxList = inboxRows(inbox, view);
   const tiles = laneTiles(board);
-  const showBoard = boardAvailable && !!board;
-  const sections = sectionsFor(filter, boardAvailable);
+  const sections = sectionsFor(view, boardAvailable);
+  const offlineText = (what: string) => `${what} when your box is reachable.`;
 
   const chips: Chip<WorkFilter>[] = [
     { key: 'all', label: 'All' },
@@ -228,11 +267,14 @@ export default function WorkScreen() {
 
   const openInbox = (item: InboxItem) => {
     if (item.readAt === null && inboxClient) {
-      setInbox((l) => (l ? { ...l, items: replaceItem(l.items, { ...item, readAt: Date.now() / 1000 }), unread: l.unread !== null ? Math.max(0, l.unread - 1) : null } : l));
+      markReadLocally(item);
       inboxClient.markRead(item.eventId).catch(() => {});
     }
     router.push(targetFor(item) as Href);
   };
+
+  const markReadLocally = (item: InboxItem) =>
+    setInbox((l) => (l ? { ...l, items: replaceItem(l.items, { ...item, readAt: Date.now() / 1000 }), unread: l.unread !== null ? Math.max(0, l.unread - 1) : null } : l));
 
   const render = (s: (typeof sections)[number]) => {
     switch (s) {
@@ -253,18 +295,34 @@ export default function WorkScreen() {
           </Section>
         );
       case 'running':
-        if (runs.length === 0 && filter === 'all') return null;
+        if (runs.length === 0 && view === 'all') return null;
         return (
           <Section key={s} testID="work-section-running">
             <SectionHead title="Running" />
-            {runs.length ? <RunningRows runs={runs} nowSec={nowSec} /> : <EmptyLine text="Nothing is running." />}
+            {runs.length ? (
+              <RunningRows runs={runs} nowSec={nowSec} />
+            ) : !online ? (
+              <EmptyLine text={offlineText('Runs show')} testID="work-running-offline" />
+            ) : !runsKnown ? (
+              <EmptyLine text="Loading runs…" testID="work-running-loading" />
+            ) : (
+              <EmptyLine text="Nothing is running." />
+            )}
           </Section>
         );
       case 'inbox':
         return (
           <Section key={s} testID="work-section-inbox">
-            {filter === 'all' && inboxList.length === 0 ? null : <SectionHead title="Inbox" />}
-            {filter === 'inbox' && inbox && inboxList.length === 0 ? <EmptyLine text="Your Inbox is empty." /> : null}
+            <SectionHead title="Inbox" />
+            {inbox === null ? (
+              inboxError && online ? (
+                <ErrorLine text="Couldn’t load the Inbox." onRetry={() => void loadInbox()} testID="work-inbox-error" />
+              ) : (
+                <EmptyLine text={online ? 'Loading the Inbox…' : offlineText('The Inbox loads')} testID="work-inbox-loading" />
+              )
+            ) : inboxList.length === 0 ? (
+              <EmptyLine text={view === 'inbox' ? 'Your Inbox is empty.' : 'Nothing new.'} />
+            ) : null}
             <View style={styles.cards}>
               {inboxList.map((item) => (
                 <InboxCard
@@ -273,7 +331,10 @@ export default function WorkScreen() {
                   onPress={() => openInbox(item)}
                   onOpenChat={item.sessionId ? () => router.push({ pathname: '/session/[id]', params: { id: item.sessionId! } }) : undefined}
                   onAnswered={() => {
-                    if (item.readAt === null) inboxClient?.markRead(item.eventId).catch(() => {});
+                    if (item.readAt === null) {
+                      markReadLocally(item);
+                      inboxClient?.markRead(item.eventId).catch(() => {});
+                    }
                     void refreshPulse();
                   }}
                 />
@@ -287,16 +348,21 @@ export default function WorkScreen() {
           <Section key={s} testID="work-section-upnext">
             <SectionHead title="Up next" />
             {shownJobs === null ? (
-              <EmptyLine text={online ? 'Loading jobs…' : 'Jobs load when your box is reachable.'} />
+              jobsError && online ? (
+                <ErrorLine text="Couldn’t load jobs." onRetry={() => void loadJobs()} testID="work-jobs-error" />
+              ) : (
+                <EmptyLine text={online ? 'Loading jobs…' : offlineText('Jobs load')} testID="work-jobs-loading" />
+              )
             ) : today.length ? (
               <JobRows jobs={today} onToggle={toggle} busy={toggling} testID="work-upnext" />
             ) : (
               <EmptyLine text="No jobs scheduled for the rest of today." testID="work-upnext-empty" />
             )}
-            {filter === 'all' ? <MoreRow label="All jobs" onPress={() => router.push('/jobs')} testID="work-jobs" /> : null}
+            {view === 'all' ? <MoreRow label="All jobs" onPress={() => router.push('/jobs')} testID="work-jobs" /> : null}
           </Section>
         );
       case 'later':
+        if (shownJobs === null) return null;
         return (
           <Section key={s} testID="work-section-later">
             <SectionHead title="Later" />
@@ -305,11 +371,17 @@ export default function WorkScreen() {
           </Section>
         );
       case 'board':
-        if (!showBoard) return null;
+        // /kanban stays reachable (it works offline from its own cache) whatever the summary's state.
         return (
           <Section key={s} testID="work-section-board">
             <SectionHead title="Board" action={{ label: 'Open board', onPress: () => router.push('/kanban'), testID: 'work-kanban' }} />
-            <BoardTiles tiles={tiles} />
+            {board ? (
+              <BoardTiles tiles={tiles} />
+            ) : boardError && online ? (
+              <ErrorLine text="Couldn’t load the board." onRetry={() => void loadBoard()} testID="work-board-error" />
+            ) : (
+              <EmptyLine text={online ? 'Loading the board…' : offlineText('Lane counts load')} testID="work-board-loading" />
+            )}
           </Section>
         );
     }
@@ -326,7 +398,7 @@ export default function WorkScreen() {
           accessibilityRole="button"
           accessibilityLabel="New job"
           testID="work-new-job"
-          hitSlop={{ top: 4, bottom: 4 }}
+          hitSlop={{ top: 4, bottom: 4 }} // 36dp pill (wireframe), 44dp to touch
           style={({ pressed }) => [styles.newJob, { borderColor: theme.chipBorder }, pressed && { backgroundColor: theme.surface }]}
         >
           <Text style={[styles.newJobText, { color: theme.text }]}>+ New job</Text>
@@ -334,7 +406,7 @@ export default function WorkScreen() {
       </View>
       <ConnectionBanner />
       <View>
-        <FilterChips chips={chips} value={filter} onChange={setFilter} testIDPrefix="work-chip" />
+        <FilterChips chips={chips} value={view} onChange={setFilter} testIDPrefix="work-chip" />
       </View>
       <ScrollView
         testID="work-scroll"
@@ -342,7 +414,7 @@ export default function WorkScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={theme.textDim} />}
       >
-        {unsupported && filter === 'all' ? (
+        {unsupported && view === 'all' ? (
           <Text style={[styles.hint, { color: theme.textDim }]} testID="work-old-bridge">
             Update the bridge for live run steps and one-tap approvals here.
           </Text>
@@ -356,9 +428,9 @@ export default function WorkScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 10 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 5 },
   h1: { fontSize: 24, fontWeight: '700' },
-  newJob: { height: 44, borderRadius: 22, borderWidth: 1.5, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  newJob: { height: 36, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   newJobText: { fontSize: 13 },
   content: { paddingTop: 4, paddingBottom: 32 },
   cards: { gap: 10, marginBottom: 4 },

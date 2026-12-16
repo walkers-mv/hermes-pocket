@@ -12,6 +12,8 @@ export type SearchState =
   /** 1 character typed. */
   | { phase: 'short' }
   | { phase: 'loading' }
+  /** No connection to the box: nothing to search with. */
+  | { phase: 'offline' }
   | { phase: 'done'; result: SearchResult }
   | { phase: 'error'; message: string };
 
@@ -56,5 +58,6 @@ export function useLibrarySearch(
 
   if (!query.trim()) return { phase: 'idle' };
   if (!q) return { phase: 'short' };
+  if (!client) return { phase: 'offline' };
   return got && got.key === key ? got.state : { phase: 'loading' };
 }
