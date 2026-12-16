@@ -90,12 +90,19 @@ it). It's gone at the next boot; the AVD's system image is never written.
 ## Limits
 
 - Needs a rooted Google APIs image (as `smoke-apk.sh`); a Google Play image can't `adb root`.
-- Bottom tabs are tapped by position (4 tabs, bar at 94% of the height: the `pixel_6` AVD).
-  uiautomator text lookup is only used on the Pair screen, because the Pulse screens tick every
-  second and uiautomator often can't get an idle state there.
+- Selectors survive restyles (verified on 1.22.2 and the Glass reskin build): Pair fields are
+  found by their visible labels ("Bridge address", "Pairing code"), the button by its label,
+  tabs by testID (`tab-<name>`, exposed as resource-id) or accessibility label. Pairing success
+  is read from the demo bridge's DB (a second device), never from the screen. Screens that
+  never go idle (Pulse ticks every second; Glass blurs) can't be dumped by uiautomator, so a
+  tab that isn't found within a short try is tapped by position (4 tabs, bar at 94% of the
+  height of the `pixel_6` AVD) and the log says so.
+- On failure the script saves what was on screen: `<out-dir>/pair-missing.png`,
+  `pair-fields.png` or `pair-failure.png`.
 - On a loaded host the emulator is slow: `input text` can drop keys (the Pair fields are read
   back and retyped), System UI may ANR (`hide_error_dialogs` is set; a leftover dialog is
-  dismissed with Wait), and the network can lag right after boot (pairing is retried 5×).
+  dismissed with Wait), and the network can lag right after boot (pairing is retried 5×,
+  each try waits up to 60 s).
 - Times shown are the emulator's clock and timezone (UTC); the status bar is System UI demo
   mode (09:41, full signal, no notification icons).
 - Content is whatever `demo_bridge.py` seeds: edit its data block to change what's on screen.

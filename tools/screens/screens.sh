@@ -181,29 +181,35 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb shell cmd uimode night yes >/dev/null
+fail_shot() { adb exec-out screencap -p >"$OUT/$1.png" 2>/dev/null; }
 launch() { adb shell am force-stop "$PKG"; ADB_T=90 adb shell am start -W -n "$ACT" >/dev/null 2>&1; }
 deeplink() { ADB_T=60 adb shell am start -W -a android.intent.action.VIEW -d "'$1'" "$PKG" >/dev/null 2>&1; }
 launch
-ui wait 'Pair this phone' 60 >/dev/null || { ui dump; echo "pair screen not shown" >&2; exit 2; }
+ui wait 'Pair this phone|Pairing code' 90 >/dev/null || { fail_shot pair-missing; ui dump; echo "pair screen not shown" >&2; exit 2; }
 log "pair screen up"
-ui fill 0 "$BRIDGE_URL" && ui fill 1 "$PAIR_CODE" || exit 2
+ui fill 'Bridge address' "$BRIDGE_URL" && ui fill 'Pairing code' "$PAIR_CODE" \
+  || { fail_shot pair-fields; exit 2; }
 adb shell input keyevent KEYCODE_BACK   # hide the keyboard
+# Paired = the demo bridge has a second device (the seed "Desk tablet" is the first). Asked
+# of its DB, not of the screen: a restyled or never-idle screen can't break this check.
+devices() { "$REPO/bridge/.venv/bin/python" -I -c 'import sqlite3,sys
+print(sqlite3.connect(sys.argv[1]).execute("SELECT count(*) FROM devices WHERE revoked_at IS NULL").fetchone()[0])' "$WORK/bridge/bridge.db" 2>/dev/null || echo 0; }
 paired=0
 for attempt in 1 2 3 4 5; do   # right after boot the emulator's network can lag behind
-  ui tap 'Pair this phone' 20 >/dev/null || break
-  for _ in $(seq 20); do   # until the Pair screen is gone, or it shows an error
+  UI_TRIES=3 ui tap 'Pair this phone' 30 >/dev/null || { [ "$(devices)" -ge 2 ] && paired=1; break; }
+  for _ in $(seq 30); do
     sleep 2
-    ui has 'Pair this phone'; r=$?
-    [ "$r" = 1 ] && { paired=1; break; }
-    [ "$r" = 0 ] && ui has 'Can.t reach.*|That code.*|Pairing failed.*' && break
+    [ "$(devices)" -ge 2 ] && { paired=1; break; }
   done
   [ "$paired" = 1 ] && break
   log "pairing attempt $attempt did not finish; retrying"
+  UI_TRIES=2 ui dump 2>/dev/null | grep -iE "can.t reach|code is wrong|failed" | head -2
   sleep 10
 done
 if [ "$paired" != 1 ]; then
-  ui dump; adb logcat -d -b main 2>/dev/null | grep -iE 'ssl|certif|trust anchor|cleartext' | tail -5
-  tail -20 "$WORK/bridge.log"; echo "pairing did not finish" >&2; exit 2
+  fail_shot pair-failure; UI_TRIES=2 ui dump
+  adb logcat -d -b main 2>/dev/null | grep -iE 'ssl|certif|trust anchor|cleartext' | tail -5
+  tail -20 "$WORK/bridge.log"; echo "pairing did not finish (screen: $OUT/pair-failure.png)" >&2; exit 2
 fi
 log "paired with the demo bridge"
 
@@ -224,10 +230,15 @@ shot() { # shot <mode> <name>
     || { rm -f "$OUT/$1-$2.png"; MISSING=$((MISSING + 1)); log "MISSING $1-$2"; return 1; }
   log "  $1-$2.png"
 }
-# Tabs are tapped by position: uiautomator can't dump a screen that never goes idle (Pulse
-# ticks every second), so text lookup is unreliable there. 4 tabs, bar centre at 94% height.
+# Tabs: by testID (resource-id tab-<name>) or accessibility label first; uiautomator can't
+# dump a screen that never goes idle (Pulse ticks every second, Glass blurs), so after a
+# short try they fall back to position: 4 tabs, bar centre at 94% of the height.
 read -r SCREEN_W SCREEN_H < <(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)
+TAB_NAMES=(chats work library you)
 tab() { # tab <index 0..3>
+  local name=${TAB_NAMES[$1]}
+  UI_TRIES=2 ui tap "tab-$name|${name}(,.*)?" 4 >/dev/null 2>&1 && return 0
+  log "  tab $name: not found by id/label, tapping by position"
   adb shell input tap $(( SCREEN_W * (2 * $1 + 1) / 8 )) $(( SCREEN_H * 94 / 100 ))
 }
 
