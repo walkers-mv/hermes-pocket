@@ -167,6 +167,30 @@ describe('GlowButton', () => {
   });
 });
 
+describe('GlowButton sizing', () => {
+  it('a text button grows: minHeight, no fixed height; the halo follows its measured box', async () => {
+    setOS('android');
+    await render(<GlowButton accessibilityLabel="Add" size={44} width={200}>Add rule & approve</GlowButton>);
+    const btn = screen.getByLabelText('Add');
+    expect(flat(btn.props.style)).toMatchObject({ minHeight: 44, paddingVertical: 10 });
+    expect(flat(btn.props.style).height).toBeUndefined();
+    await fireEvent(btn, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 70 } } });
+    const halo = flat(screen.getByTestId('accent-halo').props.style);
+    expect(halo).toMatchObject({ width: 200 + 28, height: 70 + 28 });
+  });
+
+  it('an icon-only button keeps its fixed size', async () => {
+    setOS('android');
+    await render(
+      <GlowButton accessibilityLabel="Mic" size={52}>
+        <Text>icon</Text>
+      </GlowButton>,
+    );
+    expect(flat(screen.getByLabelText('Mic').props.style)).toMatchObject({ width: 52, height: 52 });
+    expect(flat(screen.getByTestId('accent-halo').props.style)).toMatchObject({ width: 52 + 28, height: 52 + 28 });
+  });
+});
+
 describe('ChromeRing', () => {
   it('renders the 52x36 ring around its icon', async () => {
     await render(<ChromeRing><Text>icon</Text></ChromeRing>);

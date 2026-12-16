@@ -12,7 +12,7 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import {
@@ -43,6 +43,12 @@ export type ApprovalCardProps = {
   onOpenChat?: () => void;
   /** After a successful answer, for list refresh. */
   onAnswered?: (choice: 'once' | 'deny' | 'always') => void;
+  /**
+   * `docked` only: the card's maxHeight (the chat dock bounds it against the viewport). When
+   * set, the command sits in a ScrollView that shrinks and scrolls, so the header, title,
+   * buttons and status stay put; the whole command is still rendered inside it.
+   */
+  maxHeight?: number;
   testID?: string;
 };
 
@@ -89,8 +95,9 @@ type AlwaysState =
   | { phase: 'confirm'; doc: RulesDoc; glob: string; notice: string | null }
   | { phase: 'saving'; doc: RulesDoc; glob: string };
 
-export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = `approval-card-${model.approvalId}` }: ApprovalCardProps) {
+export function ApprovalCard({ model, variant, onOpenChat, onAnswered, maxHeight, testID = `approval-card-${model.approvalId}` }: ApprovalCardProps) {
   const theme = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
   const { client, conn, health, reportError } = useApp();
   const [local, setLocal] = useState<ApprovalLocal>({ phase: 'idle' });
   const [now, setNow] = useState(() => Date.now() / 1000);
@@ -264,6 +271,15 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
   };
 
   const title = model.description.trim() || 'Run a shell command';
+  const bounded = variant === 'docked' && maxHeight !== undefined;
+  const command = (
+    <Text selectable testID={`${testID}-command`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
+      {model.command}
+    </Text>
+  );
+  // The Always sheet (Sheet caps at 75% of the window): the notice, glob and explanation
+  // scroll; Cancel / Add rule stay below them, always reachable.
+  const sheetScrollMax = Math.max(120, windowHeight * 0.75 - 190);
   const statusText = unbound && !done ? APPROVAL_COPY.unbound : offline && !done ? APPROVAL_COPY.offline : !hasContent && !done ? APPROVAL_COPY.noContent : statusLine(view, viaAlways);
   // Green only for an approval; Denied / unknown stay neutral.
   const approved = view.status === 'resolved' && view.choice === 'once';
@@ -347,6 +363,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
         // Docked owns the attention look (A2 wireframe): badge border while it needs you. It floats
         // over the chat, so it takes the near-opaque sheet fill; `full` is a glass card.
         variant === 'docked' && { borderColor: !done ? theme.badge : theme.cardEdge, backgroundColor: theme.sheet },
+        bounded && { maxHeight },
       ]}
     >
       {Header}
@@ -360,11 +377,14 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
           </Text>
         ) : null}
       </View>
-      {!!model.command.trim() && (
-        <Text selectable testID={`${testID}-command`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
-          {model.command}
-        </Text>
-      )}
+      {!!model.command.trim() &&
+        (bounded ? (
+          <ScrollView style={styles.shrink} nestedScrollEnabled testID={`${testID}-command-scroll`}>
+            {command}
+          </ScrollView>
+        ) : (
+          command
+        ))}
       {showButtons && (
         <View style={styles.buttons}>
           <Btn
@@ -425,16 +445,18 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
       >
         {(always.phase === 'confirm' || always.phase === 'saving') && (
           <View style={styles.sheetBody} testID={`${testID}-always-sheet`}>
-            {always.phase === 'confirm' && always.notice && (
-              <Text testID={`${testID}-always-notice`} style={[styles.notice, { backgroundColor: theme.warnBg, color: theme.warnText }]}>
-                {always.notice}
+            <ScrollView style={[styles.shrink, { maxHeight: sheetScrollMax }]} contentContainerStyle={styles.sheetScroll} testID={`${testID}-always-scroll`}>
+              {always.phase === 'confirm' && always.notice && (
+                <Text testID={`${testID}-always-notice`} style={[styles.notice, { backgroundColor: theme.warnBg, color: theme.warnText }]}>
+                  {always.notice}
+                </Text>
+              )}
+              <Text style={[styles.sheetLabel, { color: theme.textDim }]}>New rule · Auto</Text>
+              <Text selectable testID={`${testID}-always-glob`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
+                {always.glob}
               </Text>
-            )}
-            <Text style={[styles.sheetLabel, { color: theme.textDim }]}>New rule · Auto</Text>
-            <Text selectable testID={`${testID}-always-glob`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
-              {always.glob}
-            </Text>
-            <Text style={[styles.sheetText, { color: theme.text }]}>{APPROVAL_COPY.alwaysBody}</Text>
+              <Text style={[styles.sheetText, { color: theme.text }]}>{APPROVAL_COPY.alwaysBody}</Text>
+            </ScrollView>
             <View style={styles.buttons}>
               <Btn label="Cancel" testID={`${testID}-always-cancel`} enabled={always.phase === 'confirm'} onPress={() => setAlways({ phase: 'idle' })} kind="outline" />
               <Btn
@@ -510,7 +532,9 @@ const styles = StyleSheet.create({
   review: { height: 44, minWidth: 64, borderRadius: radii.iconButton, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   reviewText: { fontSize: 13, ...font('600') },
   // Sheet already pads 16 on each side.
-  sheetBody: { gap: 10, paddingTop: 4 },
+  sheetBody: { gap: 12, paddingTop: 4, flexShrink: 1 },
+  sheetScroll: { gap: 10 },
+  shrink: { flexShrink: 1 },
   sheetLabel: { ...youText.label, marginBottom: 0, marginLeft: 0 },
   sheetText: { fontSize: 14, lineHeight: 20, ...font('400') },
   notice: { fontSize: 13, borderRadius: 12, overflow: 'hidden', padding: 10, ...font('400') },
