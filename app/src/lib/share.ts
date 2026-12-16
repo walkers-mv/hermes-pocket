@@ -135,6 +135,11 @@ const SHORTCUT_ROUTES: Record<string, string> = {
   temporary: '/start?kind=temporary',
   inbox: '/inbox',
   scheduled: '/jobs',
+  // RD shell: the Work tab.
+  work: '/work',
+  // Launcher lane (app/launcher.tsx): the launcher, and the launcher straight into voice.
+  launcher: '/launcher',
+  voice: '/launcher?voice=1',
 };
 
 /**

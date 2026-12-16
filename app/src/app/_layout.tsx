@@ -16,6 +16,7 @@ import '@/lib/wikiBackground';
 function RootStack() {
   const { ready, creds } = useApp();
   const theme = useTheme();
+  // Integration (lead): the launcher lane's useStartScreenRedirect() call goes here, before the early return.
   if (!ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.bg }}>

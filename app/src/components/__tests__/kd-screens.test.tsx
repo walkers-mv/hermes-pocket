@@ -34,7 +34,6 @@ jest.mock('expo-router', () => {
   };
 });
 jest.mock('@/components/ConnectionBanner', () => ({ ConnectionBanner: () => null }));
-jest.mock('@/components/MainDrawer', () => ({ MainDrawer: () => null }));
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 const mockRequest = jest.fn(async () => ({ data: [], has_more: false }));

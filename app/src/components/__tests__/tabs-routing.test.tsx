@@ -3,11 +3,12 @@
  * still resolves as a Stack route pushed over them (deep links unchanged).
  */
 import { Stack } from 'expo-router';
-import { renderRouter, screen, fireEvent, act } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 import TabsLayout from '../../app/(tabs)/_layout';
 import WorkScreen from '../../app/(tabs)/work';
 import LibraryScreen from '../../app/(tabs)/library';
+import { redirectSystemPath } from '../../app/+native-intent';
 
 const mockRequest = jest.fn(async (path: string): Promise<unknown> => {
   if (path.startsWith('/pulse')) return { counts: { unread: 0, approvals: 1, running: 0, blocked: 0 }, needs_you: {}, running: {}, today: {}, up_next: [] };
@@ -47,6 +48,10 @@ const ROUTES = {
   'agent/index': stub('agent'),
   'agent/skills': stub('skills'),
   settings: stub('settings'),
+  'settings/approval-rules': stub('rules'),
+  start: stub('start'),
+  // The launcher lane's screen (not on this branch): a stub proves the shortcut resolves.
+  launcher: stub('launcher'),
 };
 
 it('/ is the Chats tab, with four tabs and the Work dot from Pulse counts', async () => {
@@ -73,7 +78,25 @@ it.each([
   expect(screen.getByText(`screen:${name}`)).toBeTruthy();
 });
 
-it('Work tab rows reach the old drawer screens; Back returns to Work', async () => {
+it.each([
+  ['hermes://session/abc_1', '/session/abc_1', 'session'],
+  ['hermes://inbox/evt_0123456789abcdef', '/inbox/evt_0123456789abcdef', 'inbox-item'],
+  ['hermes://kanban/t_42', '/kanban/t_42', 'kanban-task'],
+  ['hermes://wiki', '/wiki', 'wiki'],
+  ['hermes://shortcut/inbox', '/inbox', 'inbox'],
+  ['hermes://shortcut/scheduled', '/jobs', 'jobs'],
+  ['hermes://shortcut/new', '/start', 'start'],
+  ['hermes://shortcut/work', '/work', null],
+  ['hermes://shortcut/launcher', '/launcher', 'launcher'],
+  ['hermes://shortcut/voice', '/launcher', 'launcher'],
+])('deep link %s lands on %s with the tabs present', async (link, path, name) => {
+  const r = await renderRouter(ROUTES, { initialUrl: redirectSystemPath({ path: link, initial: true }) });
+  expect(r.getPathname()).toBe(path);
+  if (name) expect(screen.getByText(`screen:${name}`)).toBeTruthy();
+  else expect(screen.getByTestId('work-screen')).toBeTruthy();
+});
+
+it('Work tab rows reach the old drawer screens', async () => {
   const r = await renderRouter(ROUTES, { initialUrl: '/work' });
   expect(r.getPathname()).toBe('/work');
   await act(async () => {
@@ -81,4 +104,36 @@ it('Work tab rows reach the old drawer screens; Back returns to Work', async () 
   });
   expect(r.getPathname()).toBe('/jobs');
   expect(screen.getByText('screen:jobs')).toBeTruthy();
+});
+
+it('Library tab rows reach artifacts, notes, skills and the agent', async () => {
+  for (const [id, path] of [
+    ['library-artifacts', '/artifacts'],
+    ['library-wiki', '/wiki'],
+    ['library-skills', '/agent/skills'],
+    ['library-agent', '/agent'],
+  ]) {
+    const r = await renderRouter(ROUTES, { initialUrl: '/library' });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(id));
+    });
+    expect(r.getPathname()).toBe(path);
+  }
+});
+
+it('Back from a chat opened on the Work tab returns to Work, not Chats', async () => {
+  const r = await renderRouter(ROUTES, { initialUrl: '/' });
+  await act(async () => {
+    fireEvent.press(screen.getAllByTestId('tab-work')[0]);
+  });
+  expect(r.getPathname()).toBe('/work');
+  const { router } = jest.requireActual('expo-router');
+  await act(async () => {
+    router.push('/session/x');
+  });
+  expect(r.getPathname()).toBe('/session/x');
+  await act(async () => {
+    router.back();
+  });
+  expect(r.getPathname()).toBe('/work');
 });
