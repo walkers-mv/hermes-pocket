@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   RefreshControl,
@@ -13,8 +14,12 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
+import { HomeComposer } from '@/components/home/HomeComposer';
+import { NewChatIcon } from '@/components/home/NewChatIcon';
+import { PulseHeader } from '@/components/pulse/PulseHeader';
+import { useHomePulse } from '@/components/pulse/useHomePulse';
 import { MenuSheet, type MenuItem } from '@/components/Sheet';
 import { SwipeRow } from '@/components/SwipeRow';
 import { TemporaryBadge } from '@/components/TemporaryBanner';
@@ -30,22 +35,35 @@ import {
   emptyText,
   FlagMutator,
   isUnsupported,
-  useActiveRuns,
   visibleChats,
-  type ActiveRun,
   type ChatFilter,
   type ChatSession,
 } from '@/lib/chatlist';
-import { createErrorText, createTemporaryChat, expiryText, staleTemporary, TEMP_COPY } from '@/lib/temporary';
+import { expiryText, staleTemporary } from '@/lib/temporary';
 import { relativeTime } from '@/lib/time';
 
 const SNACK_MS = 5_000;
+/** Status pill text by connection state (header "Hermes · box online"). */
+const CONN_PILL: Record<string, string> = {
+  ok: 'box online',
+  checking: 'connecting…',
+  offline: 'offline',
+  unreachable: 'box unreachable',
+  outdated: 'bridge outdated',
+  degraded: 'box degraded',
+};
+const ANSWERED_SNACK: Record<'once' | 'deny' | 'always', string> = {
+  once: 'Approved once',
+  deny: 'Denied',
+  always: 'Approved · rule saved',
+};
 type Snack = { text: string; undo?: () => void };
 type Flag = 'pinned' | 'archived';
 
 const openChat = (
   s: { id: string; title: string | null; displayTitle?: string | null; temporary?: boolean; expiresAt?: number | null },
   runId?: string,
+  draft?: { text: string; send: boolean },
 ) =>
   router.push({
     pathname: '/session/[id]',
@@ -53,6 +71,8 @@ const openChat = (
       id: s.id,
       title: s.title || s.displayTitle || '',
       ...(runId ? { runId, after: '0' } : {}),
+      // C4: the chat sends `draft` exactly once when send === '1'; draft alone only prefills.
+      ...(draft?.text ? { draft: draft.text, ...(draft.send ? { send: '1' } : {}) } : {}),
       // W3 temporary chat: the chat screen shows its banner and confirms on close.
       ...(s.temporary ? { temporary: '1', ...(s.expiresAt != null ? { expiresAt: String(s.expiresAt) } : {}) } : {}),
     },
@@ -60,6 +80,7 @@ const openChat = (
 
 export default function SessionsScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { client, reportError, conn, outbox } = useApp();
   const api = useMemo(() => (client ? new ChatListApi(client) : null), [client]);
   const [sessions, setSessions] = useState<ChatSession[]>(() => cache.sessions().map(asChatSession));
@@ -102,18 +123,20 @@ export default function SessionsScreen() {
     [api, outbox],
   );
 
-  const { runs, refresh: refreshRuns } = useActiveRuns(api, live);
+  const titles = useMemo(() => new Map(sessions.map((s) => [s.id, chatTitle(s)])), [sessions]);
+  const titleOf = useCallback((id: string) => titles.get(id) ?? null, [titles]);
+  const pulse = useHomePulse(api, live, titleOf);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([load(filter), refreshRuns()]);
+      await Promise.all([load(filter), pulse.refresh()]);
     } catch (e) {
       reportError(e);
     } finally {
       setRefreshing(false);
     }
-  }, [load, filter, refreshRuns, reportError]);
+  }, [load, filter, pulse, reportError]);
 
   // (Re)load on connect, on focus and on chip change; the last list shows meanwhile.
   useEffect(() => {
@@ -128,7 +151,7 @@ export default function SessionsScreen() {
   }, [live, filter, load, reportError]);
 
   // A background run finished: its chat has a new last message, so reload.
-  const runIds = runs.map((r) => r.runId).join(',');
+  const runIds = pulse.runIds.join(',');
   const prevRunIds = useRef(runIds);
   useEffect(() => {
     const before = prevRunIds.current.split(',').filter(Boolean);
@@ -137,7 +160,6 @@ export default function SessionsScreen() {
   }, [runIds, load, filter]);
 
   const visible = useMemo(() => visibleChats(sessions, filter, query), [sessions, filter, query]);
-  const titleOf = useMemo(() => new Map(sessions.map((s) => [s.id, chatTitle(s)])), [sessions]);
 
   // ------------------------------------------------------------ snackbar
   useEffect(() => {
@@ -199,21 +221,27 @@ export default function SessionsScreen() {
     }
   };
 
-  const newTemporaryChat = async () => {
-    if (!client || creating) return;
-    setCreating(true);
-    try {
-      const s = await createTemporaryChat(client);
-      setSessions((prev) => [s, ...prev]);
-      if (filter !== 'all') setFilter('all');
-      openChat(s);
-    } catch (e) {
-      reportError(e);
-      Alert.alert('Couldn’t start a temporary chat', createErrorText(e));
-    } finally {
-      setCreating(false);
-    }
+  /** Home composer (C4): the chat was created; open it and let it send the text once. */
+  const onComposerSent = (c: ChatSession, text: string) => {
+    setSessions((prev) => [c, ...prev]);
+    if (filter !== 'all') setFilter('all');
+    openChat(c, undefined, { text, send: true });
   };
+
+  /** "Temp chat" chip: open it marked temporary; typed text is only a draft there. */
+  const onTemporary = (c: ChatSession, draft: string) => {
+    setSessions((prev) => [c, ...prev]);
+    if (filter !== 'all') setFilter('all');
+    openChat(c, undefined, draft ? { text: draft, send: false } : undefined);
+  };
+
+  const onAnswered = useCallback(
+    (approvalId: string, choice: 'once' | 'deny' | 'always') => {
+      pulse.answered(approvalId);
+      setSnack({ text: ANSWERED_SNACK[choice] });
+    },
+    [pulse],
+  );
 
   // A bridge without the route answers 405, or FastAPI's bare 404 "Not Found".
   // Any other 404 was proxied from Hermes: the route exists, the chat doesn't.
@@ -275,19 +303,18 @@ export default function SessionsScreen() {
   ];
 
 
-  return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
-      <Stack.Screen
-        options={{
-          headerTitle: () => (
-            <Text style={[styles.wordmark, { color: theme.text }]} accessibilityRole="header">
-              Hermes
-            </Text>
-          ),
-          headerTitleAlign: 'left',
-        }}
+  const pill = CONN_PILL[conn] ?? 'box offline';
+  const header = (
+    <View>
+      <PulseHeader
+        view={pulse.view}
+        fallback={pulse.fallback}
+        activeRuns={pulse.activeRuns}
+        titleOf={titleOf}
+        onOpenRun={(id, title, runId) => openChat({ id, title }, runId)}
+        onOpenChat={(id, title) => openChat({ id, title })}
+        onAnswered={onAnswered}
       />
-      <ConnectionBanner />
       <View style={styles.searchWrap}>
         <TextInput
           value={query}
@@ -297,9 +324,17 @@ export default function SessionsScreen() {
           style={[styles.search, { backgroundColor: theme.surface, color: theme.text }]}
           clearButtonMode="while-editing"
           autoCorrect={false}
+          accessibilityLabel="Search chats"
+          testID="chat-search"
         />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll} contentContainerStyle={styles.chips}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipsScroll}
+        contentContainerStyle={styles.chips}
+        testID="chat-filters"
+      >
         {CHAT_FILTERS.map((f) => {
           const on = f.key === filter;
           return (
@@ -317,101 +352,122 @@ export default function SessionsScreen() {
         })}
         {live && loadedFilter !== filter && <ActivityIndicator size="small" color={theme.textDim} style={styles.chipSpinner} />}
       </ScrollView>
-      {runs.length > 0 && <RunStrip runs={runs} titleOf={titleOf} />}
-      <FlatList
-        data={visible}
-        keyExtractor={(s) => s.id}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.textDim} />}
-        ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: theme.border }]} />}
-        ListEmptyComponent={<Text style={[styles.empty, { color: theme.textDim }]}>{emptyText(filter, !!query.trim())}</Text>}
-        renderItem={({ item }) => (
-          <SwipeRow
-            testID={`row-${item.id}`}
-            left={{
-              label: item.pinned ? 'Unpin' : 'Pin',
-              color: theme.accent,
-              textColor: theme.accentText,
-              onAction: () => void setFlag(item, 'pinned', !item.pinned),
-            }}
-            right={{
-              label: item.archived ? 'Unarchive' : 'Archive',
-              color: theme.surfaceAlt,
-              textColor: theme.text,
-              onAction: () => void setFlag(item, 'archived', !item.archived),
-            }}
-          >
-            <Pressable
-              onPress={() => openChat(item)}
-              onLongPress={() => setMenuFor(item)}
-              accessibilityRole="button"
-              accessibilityHint="Swipe right to pin, left to archive. Long-press for more."
-              style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surface : theme.bg }]}
-            >
-              <View style={styles.rowTop}>
-                {item.pinned && <Text style={[styles.pin, { color: theme.accent }]}>●</Text>}
-                {item.temporary && <TemporaryBadge />}
-                <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
-                  {chatTitle(item)}
-                </Text>
-                <Text style={[styles.time, { color: theme.textDim }]}>
-                  {item.temporary && expiryText(item.expiresAt) ? `${expiryText(item.expiresAt)} · ` : ''}
-                  {relativeTime(item.lastActive)}
-                </Text>
+    </View>
+  );
+
+  return (
+    <SafeAreaView edges={[]} style={[styles.flex, { backgroundColor: theme.bg }]}>
+      <Stack.Screen
+        options={{
+          headerTitle: () => (
+            <View style={styles.titleRow}>
+              <Text style={[styles.wordmark, { color: theme.text }]} accessibilityRole="header">
+                Hermes
+              </Text>
+              <View style={[styles.connPill, { backgroundColor: theme.surface }]} testID="conn-pill" accessibilityLabel={`Box: ${pill}`}>
+                <View style={[styles.connDot, { backgroundColor: online ? theme.successText : theme.textDim }]} />
+                <Text style={[styles.connText, { color: theme.textDim }]}>{pill}</Text>
               </View>
-              {!!item.preview && (
-                <Text style={[styles.preview, { color: theme.textDim }]} numberOfLines={2}>
-                  {item.preview}
-                </Text>
-              )}
-            </Pressable>
-          </SwipeRow>
-        )}
-      />
-      {snack ? (
-        <View style={[styles.snack, { backgroundColor: theme.text }]} accessibilityLiveRegion="polite" testID="snackbar">
-          <Text style={[styles.snackText, { color: theme.bg }]} numberOfLines={2}>
-            {snack.text}
-          </Text>
-          {snack.undo && (
+            </View>
+          ),
+          headerTitleAlign: 'left',
+          headerRight: () => (
             <Pressable
-              onPress={() => {
-                snack.undo?.();
-                setSnack(null);
-              }}
-              hitSlop={8}
+              onPress={newChat}
+              disabled={creating || !online}
               accessibilityRole="button"
+              accessibilityLabel="New chat"
+              accessibilityState={{ disabled: creating || !online, busy: creating }}
+              testID="new-chat"
+              style={({ pressed }) => [styles.headerBtn, { opacity: !online ? 0.4 : pressed ? 0.6 : 1 }]}
             >
-              <Text style={[styles.snackUndo, { color: theme.accent }]}>Undo</Text>
+              {creating ? <ActivityIndicator color={theme.text} /> : <NewChatIcon color={theme.text} />}
             </Pressable>
+          ),
+        }}
+      />
+      <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={insets.top + 56}>
+        <ConnectionBanner />
+        <View style={styles.flex}>
+          <FlatList
+            data={visible}
+            keyExtractor={(s) => s.id}
+            keyboardShouldPersistTaps="handled"
+            ListHeaderComponent={header}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.textDim} />}
+            ItemSeparatorComponent={() => <View style={[styles.sep, { backgroundColor: theme.border }]} />}
+            ListEmptyComponent={<Text style={[styles.empty, { color: theme.textDim }]}>{emptyText(filter, !!query.trim())}</Text>}
+            renderItem={({ item }) => (
+              <SwipeRow
+                testID={`row-${item.id}`}
+                left={{
+                  label: item.pinned ? 'Unpin' : 'Pin',
+                  color: theme.accent,
+                  textColor: theme.accentText,
+                  onAction: () => void setFlag(item, 'pinned', !item.pinned),
+                }}
+                right={{
+                  label: item.archived ? 'Unarchive' : 'Archive',
+                  color: theme.surfaceAlt,
+                  textColor: theme.text,
+                  onAction: () => void setFlag(item, 'archived', !item.archived),
+                }}
+              >
+                <Pressable
+                  onPress={() => openChat(item)}
+                  onLongPress={() => setMenuFor(item)}
+                  accessibilityRole="button"
+                  accessibilityHint="Swipe right to pin, left to archive. Long-press for more."
+                  style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surface : theme.bg }]}
+                >
+                  <View style={styles.rowTop}>
+                    {item.pinned && <Text style={[styles.pin, { color: theme.accent }]}>●</Text>}
+                    {item.temporary && <TemporaryBadge />}
+                    <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+                      {chatTitle(item)}
+                    </Text>
+                    <Text style={[styles.time, { color: theme.textDim }]}>
+                      {item.temporary && expiryText(item.expiresAt) ? `${expiryText(item.expiresAt)} · ` : ''}
+                      {relativeTime(item.lastActive)}
+                    </Text>
+                  </View>
+                  {!!item.preview && (
+                    <Text style={[styles.preview, { color: theme.textDim }]} numberOfLines={2}>
+                      {item.preview}
+                    </Text>
+                  )}
+                </Pressable>
+              </SwipeRow>
+            )}
+          />
+          {snack && (
+            <View style={[styles.snack, { backgroundColor: theme.text }]} accessibilityLiveRegion="polite" testID="snackbar">
+              <Text style={[styles.snackText, { color: theme.bg }]} numberOfLines={2}>
+                {snack.text}
+              </Text>
+              {snack.undo && (
+                <Pressable
+                  onPress={() => {
+                    snack.undo?.();
+                    setSnack(null);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.snackUndo, { color: theme.accent }]}>Undo</Text>
+                </Pressable>
+              )}
+            </View>
           )}
         </View>
-      ) : (
-        <View style={styles.fabRow}>
-          <Pressable
-            onPress={newTemporaryChat}
-            disabled={creating || !online}
-            accessibilityRole="button"
-            accessibilityLabel={TEMP_COPY.option}
-            accessibilityHint={TEMP_COPY.optionDetail}
-            testID="new-temporary-chat"
-            style={({ pressed }) => [
-              styles.fabAlt,
-              { backgroundColor: theme.bg, borderColor: theme.accent, opacity: !online ? 0.4 : pressed ? 0.8 : 1 },
-            ]}
-          >
-            <Text style={[styles.fabAltText, { color: theme.accent }]}>Temporary</Text>
-          </Pressable>
-          <Pressable
-            onPress={newChat}
-            disabled={creating || !online}
-            accessibilityRole="button"
-            accessibilityLabel="New chat"
-            style={({ pressed }) => [styles.fab, { backgroundColor: theme.accent, opacity: !online ? 0.4 : pressed ? 0.8 : 1 }]}
-          >
-            {creating ? <ActivityIndicator color={theme.accentText} /> : <Text style={[styles.fabText, { color: theme.accentText }]}>New chat</Text>}
-          </Pressable>
-        </View>
-      )}
+        <HomeComposer
+          client={client}
+          online={online}
+          onSent={onComposerSent}
+          onTemporary={onTemporary}
+          reportError={reportError}
+        />
+      </KeyboardAvoidingView>
       <MenuSheet
         visible={menuFor !== null}
         title={menuFor ? chatTitle(menuFor) : ''}
@@ -420,35 +476,6 @@ export default function SessionsScreen() {
       />
       <RenameModal key={renaming?.id ?? 'none'} session={renaming} onCancel={() => setRenaming(null)} onSave={rename} />
     </SafeAreaView>
-  );
-}
-
-/** "Running in background": runs still going on the box. Tap = open the chat, which attaches to the run. */
-function RunStrip({ runs, titleOf }: { runs: ActiveRun[]; titleOf: Map<string, string> }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.strip, { backgroundColor: theme.surface, borderColor: theme.border }]} testID="run-strip">
-      <Text style={[styles.stripHead, { color: theme.textDim }]}>Running in background</Text>
-      {runs.map((r) => {
-        const title = titleOf.get(r.sessionId) ?? 'A chat';
-        return (
-          <Pressable
-            key={r.runId}
-            onPress={() => openChat({ id: r.sessionId, title: titleOf.get(r.sessionId) ?? null }, r.runId)}
-            accessibilityRole="button"
-            accessibilityLabel={`${title}, running`}
-            testID={`run-${r.runId}`}
-            style={({ pressed }) => [styles.stripRow, pressed && { opacity: 0.6 }]}
-          >
-            <ActivityIndicator size="small" color={theme.accent} />
-            <Text style={[styles.stripTitle, { color: theme.text }]} numberOfLines={1}>
-              {title}
-            </Text>
-            <Text style={[styles.time, { color: theme.textDim }]}>{r.startedAt ? `started ${relativeTime(r.startedAt)}` : 'running'}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 
@@ -493,7 +520,12 @@ function RenameModal({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  wordmark: { fontSize: 24, fontWeight: '700' },
+  wordmark: { fontSize: 22, fontWeight: '700' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  connPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
+  connDot: { width: 7, height: 7, borderRadius: 4 },
+  connText: { fontSize: 12 },
+  headerBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginRight: 4 },
   searchWrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
   search: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15 },
   // Fixed height + no shrink: the RunStrip mounted beneath used to crush this row (6 + 32 + 6).
@@ -502,10 +534,6 @@ const styles = StyleSheet.create({
   chip: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6, height: 32, justifyContent: 'center' },
   chipText: { fontSize: 14, fontWeight: '500', lineHeight: 18 },
   chipSpinner: { marginLeft: 4 },
-  strip: { marginHorizontal: 16, marginVertical: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
-  stripHead: { fontSize: 12, fontWeight: '600', paddingHorizontal: 12, paddingVertical: 2, textTransform: 'uppercase' },
-  stripRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
-  stripTitle: { flex: 1, fontSize: 15, fontWeight: '500' },
   row: { paddingHorizontal: 16, paddingVertical: 12 },
   rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   pin: { fontSize: 10 },
@@ -514,22 +542,11 @@ const styles = StyleSheet.create({
   preview: { fontSize: 14, lineHeight: 19, marginTop: 3 },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
   empty: { textAlign: 'center', marginTop: 48, fontSize: 15, paddingHorizontal: 24 },
-  fabRow: { position: 'absolute', right: 20, bottom: 28, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  fabAlt: { borderRadius: 22, borderWidth: 1.5, paddingHorizontal: 16, height: 44, justifyContent: 'center', elevation: 2 },
-  fabAltText: { fontSize: 15, fontWeight: '600' },
-  fab: {
-    borderRadius: 28,
-    paddingHorizontal: 22,
-    height: 52,
-    justifyContent: 'center',
-    elevation: 3,
-  },
-  fabText: { fontSize: 16, fontWeight: '600' },
   snack: {
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 28,
+    bottom: 12,
     borderRadius: 10,
     paddingHorizontal: 16,
     paddingVertical: 14,

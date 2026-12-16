@@ -28,6 +28,7 @@ jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
+jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
 jest.mock('@/components/ConnectionBanner', () => ({ ConnectionBanner: () => null }));
 const mockForget = jest.fn();
 let mockCachedSessions: unknown[] = [];
