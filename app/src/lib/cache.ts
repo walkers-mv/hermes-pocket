@@ -8,6 +8,7 @@ import * as SQLite from 'expo-sqlite';
 import type { Library } from './artifacts';
 import type { LibraryItem, LibraryTab } from './library';
 import type { Message, Session } from './protocol';
+import { forgetToolToggles, resetToggleMemory } from './toolToggles';
 import type { OutboxEntry, OutboxStore } from './outbox';
 
 let db: SQLite.SQLiteDatabase | null = null;
@@ -72,7 +73,8 @@ export const cache = {
   forgetWiki: (k: string) => del(`wiki:${k}`),
   forgetSession: (id: string) => {
     del(`messages:${id}`);
-    del(`tools-off:v1:${id}`); // lib/toolToggles.ts: this chat's narrowed toolsets
+    // lib/toolToggles.ts keeps this chat's narrowing in SQLite AND a memory copy: drop both (N3).
+    forgetToolToggles(id);
     put(
       'sessions',
       (get<Session[]>('sessions') ?? []).filter((s) => s.id !== id),
@@ -81,6 +83,7 @@ export const cache = {
   /** Wipe everything and refuse writes until unseal(): used by unpair. */
   clear: () => {
     sealed = true;
+    resetToggleMemory(); // N3: tool narrowings' memory copies go with the account
     try {
       conn().execSync('DELETE FROM kv;');
     } catch {

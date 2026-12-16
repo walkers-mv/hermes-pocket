@@ -262,7 +262,7 @@ export function setToggleStore(s: ToggleStore | null): ToggleStore {
   store = s ?? sqliteStore;
   return prev;
 }
-/** Tests: forget the in-memory copies. */
+/** Forget the in-memory copies (unpair, via cache.clear(); tests). */
 export function resetToggleMemory(): void {
   memory.clear();
 }
