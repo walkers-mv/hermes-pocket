@@ -208,3 +208,6 @@ const dark: Theme = {
 export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? dark : light;
 }
+
+/** Both palettes, for tests that assert a token (the app reads useTheme()). */
+export const THEMES = { light, dark } as const;

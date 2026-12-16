@@ -10,7 +10,7 @@
  * description to show (R4). Never logs the command.
  */
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
@@ -91,7 +91,29 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
   const [always, setAlways] = useState<AlwaysState>({ phase: 'idle' });
   const [viaAlways, setViaAlways] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  /** A Block rule already names this command (found when Always loaded the rules). */
+  const [ruleConflict, setRuleConflict] = useState(false);
   const [, bump] = useState(0);
+
+  // One card instance may be handed the next approval (the chat dock): start clean for
+  // it during render, and drop any async result that belongs to the previous one.
+  const [forId, setForId] = useState(model.approvalId);
+  if (forId !== model.approvalId) {
+    setForId(model.approvalId);
+    setLocal({ phase: 'idle' });
+    setAlways({ phase: 'idle' });
+    setViaAlways(false);
+    setNote(null);
+    setRuleConflict(false);
+  }
+  const currentId = useRef<string | null>(model.approvalId);
+  useEffect(() => {
+    currentId.current = model.approvalId;
+    return () => {
+      currentId.current = null;
+    };
+  }, [model.approvalId]);
+  const stale = (id: string) => currentId.current !== id;
 
   const answeredElsewhere = !!model.answered && local.phase !== 'answered';
   const view: ApprovalView = answeredElsewhere
@@ -109,23 +131,27 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
   const unbound = h?.approvals?.bound === false;
   const offline = conn !== 'ok';
   const hasContent = !!(model.command.trim() || model.description.trim());
-  const open = canAnswer(view) && !offline && !unbound && !!client && always.phase !== 'saving';
+  // Approve/Deny/Always are off while the Always flow is loading rules, confirming or saving.
+  const open = canAnswer(view) && !offline && !unbound && !!client && always.phase === 'idle';
   const done = view.status === 'resolved' || view.status === 'expired' || view.status === 'closed';
   const rulesKnownUnavailable = !!client && rulesUnavailableFor.has(client);
   const eligibility = alwaysEligibility(model, health, rulesKnownUnavailable ? 'unavailable' : undefined);
   const showButtons = !done && !unbound;
   const showAlways = showButtons && eligibility.ok && hasContent;
-  const showMakeRule = showButtons && !eligibility.ok && eligibility.reason === 'unsafe_command';
+  const showMakeRule = showButtons && ((!eligibility.ok && eligibility.reason === 'unsafe_command') || (ruleConflict && h?.admin === true));
 
   const answer = async (choice: 'once' | 'deny') => {
     if (!client || !open || (choice === 'once' && !hasContent)) return;
+    const id = model.approvalId;
     setNote(null);
     setLocal({ phase: 'sending', choice });
     try {
-      await postApproval(client, model.sessionId, model.runId, model.approvalId, choice);
+      await postApproval(client, model.sessionId, model.runId, id, choice);
+      if (stale(id)) return;
       setLocal(approvalOutcome(choice, null));
       onAnswered?.(choice);
     } catch (e) {
+      if (stale(id)) return;
       if (e instanceof ApiError && e.serverCode === 'approval_binding_unavailable') {
         setLocal({ phase: 'error', message: APPROVAL_COPY.unbound });
         return;
@@ -137,18 +163,22 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
 
   const startAlways = async () => {
     if (!client || !open || !eligibility.ok) return;
+    const id = model.approvalId;
     setNote(null);
     setAlways({ phase: 'loading' });
     try {
       const doc = await loadRulesForAlways(client);
+      if (stale(id)) return;
       const el = alwaysEligibility(model, health, doc);
       if (!el.ok) {
         setAlways({ phase: 'idle' });
+        setRuleConflict(true);
         setNote(APPROVAL_COPY.notEligible);
         return;
       }
       setAlways({ phase: 'confirm', doc, glob: el.glob, notice: null });
     } catch (e) {
+      if (stale(id)) return;
       setAlways({ phase: 'idle' });
       if (e instanceof AlwaysError && e.reason === 'rules_unavailable') {
         rulesUnavailableFor.add(client);
@@ -164,15 +194,18 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
   const confirmAlways = async () => {
     if (always.phase !== 'confirm' || !client) return;
     const { doc, glob } = always;
+    const id = model.approvalId;
     setAlways({ phase: 'saving', doc, glob });
     setLocal({ phase: 'sending', choice: 'once' });
     try {
       await alwaysAllow(client, model, { etag: doc.etag });
+      if (stale(id)) return;
       setAlways({ phase: 'idle' });
       setViaAlways(true);
       setLocal(approvalOutcome('once', null));
       onAnswered?.('always');
     } catch (e) {
+      if (stale(id)) return;
       setLocal({ phase: 'idle' });
       if (e instanceof AlwaysError) {
         if (e.reason === 'rules_changed') {
@@ -183,6 +216,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
             } catch {
               fresh = null;
             }
+            if (stale(id)) return;
           }
           if (fresh) {
             setAlways({ phase: 'confirm', doc: fresh, glob, notice: APPROVAL_COPY.rulesChanged });
@@ -196,7 +230,10 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
         if (e.reason === 'rules_unavailable') {
           rulesUnavailableFor.add(client);
           setNote(APPROVAL_COPY.rulesUnavailable);
-        } else setNote(APPROVAL_COPY.notEligible);
+        } else {
+          setRuleConflict(true);
+          setNote(APPROVAL_COPY.notEligible);
+        }
         return;
       }
       // The rule went in (or failed for another reason); the answer is what failed.
@@ -210,21 +247,32 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
 
   const title = model.description.trim() || 'Run a shell command';
   const statusText = unbound && !done ? APPROVAL_COPY.unbound : offline && !done ? APPROVAL_COPY.offline : !hasContent && !done ? APPROVAL_COPY.noContent : statusLine(view, viaAlways);
-  const statusColor = (view.status === 'pending' && view.error) || (unbound && !done) ? theme.danger : view.status === 'resolved' ? theme.successText : theme.textDim;
+  // Green only for an approval; Denied / unknown stay neutral.
+  const approved = view.status === 'resolved' && view.choice === 'once';
+  const statusColor = (view.status === 'pending' && view.error) || (unbound && !done) ? theme.danger : approved ? theme.successText : theme.textDim;
   const countdown = view.status === 'pending' && view.secondsLeft !== null ? formatCountdown(view.secondsLeft) : null;
+  // A quiet pending card has no footer: `full` shows its countdown in the header; `docked`
+  // keeps the footer only to carry a countdown.
+  const quietPending = view.status === 'pending' && !view.error && !offline && !unbound && hasContent;
+  const showStatus = !(quietPending && (variant === 'full' || countdown === null));
   const sendingChoice = view.status === 'sending' ? view.choice : null;
 
   if (variant === 'compact') {
+    const compactTitle = model.description.trim() || 'Approve shell command';
     return (
       <View testID={testID} style={[styles.compact, { borderBottomColor: theme.border }]} accessibilityLiveRegion="polite">
         <View style={[styles.dot, { backgroundColor: done ? theme.textDim : theme.badge }]} />
         <View style={styles.compactBody}>
           <Text style={[styles.compactTitle, { color: theme.text }]} numberOfLines={1}>
-            {model.description.trim() || 'Approve shell command'}
+            {compactTitle}
           </Text>
-          {!!model.command.trim() && (
+          {model.command.trim() ? (
             <Text style={[styles.monoSmall, { color: theme.textDim }]} numberOfLines={1}>
               {model.command}
+            </Text>
+          ) : (
+            <Text style={[styles.statusSmall, { color: theme.textDim }]} numberOfLines={1}>
+              Open the chat to see what it runs
             </Text>
           )}
           {(done || unbound) && (
@@ -237,7 +285,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
           <Pressable
             onPress={onOpenChat}
             accessibilityRole="button"
-            accessibilityLabel={`Review approval: ${title}`}
+            accessibilityLabel={`Review approval: ${compactTitle}`}
             testID={`${testID}-review`}
             style={({ pressed }) => [styles.review, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
           >
@@ -253,14 +301,22 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
       onPress={onOpenChat}
       disabled={!onOpenChat}
       accessibilityRole={onOpenChat ? 'button' : 'text'}
-      accessibilityLabel={onOpenChat ? `Open chat${model.sessionTitle ? ` ${model.sessionTitle}` : ''}` : undefined}
+      accessibilityLabel={
+        onOpenChat
+          ? `Open chat${model.sessionTitle ? ` ${model.sessionTitle}` : ''}${countdown ? `, expires in ${countdown}` : ''}`
+          : undefined
+      }
       testID={`${testID}-header`}
-      style={styles.headerRow}
+      style={[styles.headerRow, onOpenChat && styles.headerTap]}
     >
-      <Text style={[styles.headerText, { color: theme.textDim }]} numberOfLines={1}>
+      <Text style={[styles.headerText, styles.headerTitle, { color: theme.textDim }]} numberOfLines={1}>
         {model.sessionTitle ? `Approval · “${model.sessionTitle}”` : 'Approval'}
       </Text>
-      {countdown && <Text style={[styles.headerText, { color: theme.textDim }]}>{countdown}</Text>}
+      {countdown && (
+        <Text testID={`${testID}-countdown`} style={[styles.headerText, { color: theme.textDim }]}>
+          {countdown}
+        </Text>
+      )}
     </Pressable>
   ) : null;
 
@@ -270,7 +326,8 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
       accessibilityLiveRegion="polite"
       style={[
         variant === 'full' ? styles.full : styles.docked,
-        { borderColor: theme.chipBorder, backgroundColor: theme.bg },
+        // Docked owns the attention look (A2 wireframe): badge border while it needs you.
+        { borderColor: variant === 'docked' && !done ? theme.badge : theme.chipBorder, backgroundColor: theme.bg },
       ]}
     >
       {Header}
@@ -321,9 +378,11 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
           />
         </View>
       )}
-      <Text testID={`${testID}-status`} style={[styles.status, { color: statusColor }]}>
-        {statusText}
-      </Text>
+      {showStatus && (
+        <Text testID={`${testID}-status`} style={[styles.status, { color: statusColor }]}>
+          {statusText}
+        </Text>
+      )}
       {note && (
         <Text testID={`${testID}-note`} style={[styles.status, { color: theme.textDim }]}>
           {note}
@@ -416,8 +475,11 @@ function Btn({
 
 const styles = StyleSheet.create({
   full: { borderWidth: 1.5, borderRadius: 14, padding: 14, gap: 10 },
-  docked: { borderTopWidth: 1.5, paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, minHeight: 20 },
+  docked: { marginHorizontal: 12, borderWidth: 1.5, borderRadius: 16, padding: 12, gap: 8 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, minHeight: 20 },
+  // A tappable header is a full 44dp target (the card's own padding absorbs the extra).
+  headerTap: { minHeight: 44, marginVertical: -10 },
+  headerTitle: { flex: 1 },
   headerText: { fontSize: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { flex: 1, fontSize: 15, fontWeight: '600' },
@@ -425,7 +487,7 @@ const styles = StyleSheet.create({
   mono: { fontFamily: 'monospace', fontSize: 12, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   monoSmall: { fontFamily: 'monospace', fontSize: 11 },
   buttons: { flexDirection: 'row', gap: 8 },
-  btn: { height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  btn: { minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   btnText: { fontSize: 14 },
   btnPrimary: { fontWeight: '600' },
   status: { fontSize: 12 },
@@ -437,7 +499,8 @@ const styles = StyleSheet.create({
   compactTitle: { fontSize: 14, fontWeight: '500' },
   review: { height: 44, minWidth: 64, borderRadius: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   reviewText: { fontSize: 13, fontWeight: '600' },
-  sheetBody: { paddingHorizontal: 16, gap: 10, paddingTop: 4 },
+  // Sheet already pads 16 on each side.
+  sheetBody: { gap: 10, paddingTop: 4 },
   sheetLabel: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6 },
   sheetText: { fontSize: 14, lineHeight: 20 },
   notice: { fontSize: 13, borderRadius: 8, padding: 10 },

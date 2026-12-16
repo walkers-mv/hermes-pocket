@@ -4,7 +4,7 @@
  * cards newest first. Polls every POLL_MS while focused. Everything shown is
  * what the bridge returned; optimistic moves come from the shared overlay.
  */
-import { Redirect, router, Stack, useFocusEffect } from 'expo-router';
+import { Redirect, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import { Sheet } from '@/components/Sheet';
 import { useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import {
+  isLane,
   laneLabel,
   LANES,
   overlayStore,
@@ -59,7 +60,10 @@ export default function KanbanBoardScreen() {
   const dispatch = useDispatchStatus(api, focused);
 
   const [summary, setSummary] = useState<BoardSummary | null>(null);
-  const [lane, setLaneState] = useState<LaneId | null>(null);
+  // RD worklib: the Work tab's lane tiles open /kanban?lane=<id>; anything else → the board's default lane.
+  const { lane: laneParam } = useLocalSearchParams<{ lane?: string }>();
+  const [initialLane] = useState<LaneId | null>(() => (isLane(laneParam) ? laneParam : null));
+  const [lane, setLaneState] = useState<LaneId | null>(initialLane);
   const [page, setPage] = useState<LaneState | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 503 native_kanban_unavailable on the last poll: the board shows that state, not an error line. */
@@ -69,7 +73,7 @@ export default function KanbanBoardScreen() {
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const laneRef = useRef<LaneId | null>(null);
+  const laneRef = useRef<LaneId | null>(initialLane);
   const pageRef = useRef<LaneState | null>(null);
   /** Start tick of the newest poll whose answer is on screen. */
   const appliedRef = useRef(0);

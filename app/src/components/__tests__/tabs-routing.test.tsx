@@ -17,7 +17,12 @@ const mockRequest = jest.fn(async (path: string): Promise<unknown> => {
 const mockApp = { client: { request: mockRequest }, conn: 'ok', health: null, reportError: jest.fn() };
 jest.mock('@/lib/AppContext', () => ({ useApp: () => mockApp }));
 
-const stub = (name: string) => () => <Text>{`screen:${name}`}</Text>;
+const stub = (name: string) => {
+  function Stub() {
+    return <Text>{`screen:${name}`}</Text>;
+  }
+  return Stub;
+};
 
 function Root() {
   return (

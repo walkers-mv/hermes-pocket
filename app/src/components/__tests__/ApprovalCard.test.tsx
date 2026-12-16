@@ -4,9 +4,14 @@
  * confirm-sheet flow with If-Match and 409 re-ask, and the stale/expired/offline/unbound states.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ApiError } from '@/lib/api';
 import type { ApprovalCardModel } from '@/lib/approvals';
 import { ApprovalCard } from '../ApprovalCard';
+import { THEMES } from '../theme';
+
+// jest renders in the light scheme.
+const theme = THEMES.light;
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
@@ -100,6 +105,7 @@ describe('content and R4', () => {
     const onOpenChat = jest.fn();
     await render(<ApprovalCard model={model()} variant="compact" onOpenChat={onOpenChat} />);
     expect(screen.queryByTestId(`${T}-approve`)).toBeNull();
+    expect(screen.getByTestId(`${T}-review`).props.accessibilityLabel).toBe('Review approval: Approve shell command');
     await fireEvent.press(screen.getByTestId(`${T}-review`));
     expect(onOpenChat).toHaveBeenCalled();
   });
@@ -118,13 +124,59 @@ describe('answers', () => {
     expect(screen.queryByTestId(`${T}-approve`)).toBeNull();
   });
 
-  it('Deny sends deny', async () => {
+  it('Deny sends deny; Denied is neutral (not green)', async () => {
     await render(<ApprovalCard model={model()} variant="docked" />);
     await act(async () => {
       fireEvent.press(screen.getByTestId(`${T}-deny`));
     });
     expect(runPosts().map((c) => (c.body as { choice: string }).choice)).toEqual(['deny']);
     expect(screen.getByTestId(`${T}-status`)).toHaveTextContent('Denied');
+    expect(StyleSheet.flatten(screen.getByTestId(`${T}-status`).props.style).color).toBe(theme.textDim);
+  });
+
+  it('Approved is green', async () => {
+    await render(<ApprovalCard model={model()} variant="docked" />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(`${T}-approve`));
+    });
+    expect(StyleSheet.flatten(screen.getByTestId(`${T}-status`).props.style).color).toBe(theme.successText);
+  });
+
+  it('docked owns the attention look: rounded badge border with margin', async () => {
+    await render(<ApprovalCard model={model()} variant="docked" />);
+    const st = StyleSheet.flatten(screen.getByTestId(T).props.style);
+    expect(st).toMatchObject({ borderWidth: 1.5, borderRadius: 16, marginHorizontal: 12, padding: 12, borderColor: theme.badge });
+  });
+
+  it('full header is a 44dp target with the title taking the free width', async () => {
+    await render(<ApprovalCard model={model()} variant="full" onOpenChat={() => undefined} />);
+    expect(StyleSheet.flatten(screen.getByTestId(`${T}-header`).props.style).minHeight).toBe(44);
+  });
+
+  it('a new approval handed to the same card starts clean (no inherited answer)', async () => {
+    const r = await render(<ApprovalCard model={model()} variant="docked" testID="dock" />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('dock-approve'));
+    });
+    expect(screen.queryByTestId('dock-approve')).toBeNull();
+    await r.rerender(<ApprovalCard model={model({ approvalId: 'b'.repeat(32) })} variant="docked" testID="dock" />);
+    expect(screen.getByTestId('dock-approve').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('a slow answer for the previous approval does not mark the next one answered', async () => {
+    let release: () => void = () => undefined;
+    handler = () => new Promise<null>((res) => (release = () => res(null)));
+    const onAnswered = jest.fn();
+    const r = await render(<ApprovalCard model={model()} variant="docked" testID="dock" onAnswered={onAnswered} />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('dock-approve'));
+    });
+    await r.rerender(<ApprovalCard model={model({ approvalId: 'b'.repeat(32) })} variant="docked" testID="dock" onAnswered={onAnswered} />);
+    await act(async () => {
+      release();
+    });
+    expect(onAnswered).not.toHaveBeenCalled();
+    expect(screen.getByTestId('dock-approve').props.accessibilityState.disabled).toBe(false);
   });
 
   it('409 approval_stale → "Answered elsewhere", buttons gone', async () => {
@@ -145,9 +197,21 @@ describe('answers', () => {
     expect(screen.getByTestId(`${T}-status`)).toHaveTextContent(/Expired/);
   });
 
-  it('countdown shows while pending', async () => {
-    await render(<ApprovalCard model={model({ expiresAt: Date.now() / 1000 + 125 })} variant="full" />);
+  it('full: countdown once, in the header (no duplicate footer)', async () => {
+    await render(<ApprovalCard model={model({ expiresAt: Date.now() / 1000 + 125 })} variant="full" onOpenChat={() => undefined} />);
+    expect(screen.getByTestId(`${T}-countdown`)).toHaveTextContent(/^2:0\d$/);
+    expect(screen.getByTestId(`${T}-header`).props.accessibilityLabel).toMatch(/expires in 2:0\d/);
+    expect(screen.queryByTestId(`${T}-status`)).toBeNull();
+  });
+
+  it('docked: the countdown is in the footer', async () => {
+    await render(<ApprovalCard model={model({ expiresAt: Date.now() / 1000 + 125 })} variant="docked" />);
     expect(screen.getByTestId(`${T}-status`)).toHaveTextContent(/Expires in 2:0\d/);
+  });
+
+  it('a quiet pending docked card without a deadline has no footer line', async () => {
+    await render(<ApprovalCard model={model()} variant="docked" />);
+    expect(screen.queryByTestId(`${T}-status`)).toBeNull();
   });
 
   it('answered elsewhere (model.answered) → resolved without buttons', async () => {
@@ -219,6 +283,34 @@ describe('Always (admin)', () => {
     expect(runPosts().map((c) => c.body)).toEqual([{ choice: 'once', approval_id: AID }]);
     expect(onAnswered).toHaveBeenCalledWith('always');
     expect(screen.getByTestId(`${T}-status`)).toHaveTextContent('Approved · rule saved');
+  });
+
+  it('Approve and Deny are off while Always is loading the rules', async () => {
+    let release: (v: unknown) => void = () => undefined;
+    handler = () => new Promise((res) => (release = res));
+    await render(<ApprovalCard model={model()} variant="full" />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(`${T}-always`));
+    });
+    expect(screen.getByTestId(`${T}-approve`).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByTestId(`${T}-deny`).props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId(`${T}-approve`));
+    expect(runPosts()).toHaveLength(0);
+    await act(async () => {
+      release(rules('e1'));
+    });
+    expect(screen.getByTestId(`${T}-always-sheet`)).toBeTruthy();
+  });
+
+  it('a Block rule already naming the command → explained, with "Make a rule…"', async () => {
+    handler = () => rules('e1', [{ glob: 'systemctl restart frigate', rule: 'block' }]);
+    await render(<ApprovalCard model={model()} variant="full" />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(`${T}-always`));
+    });
+    expect(screen.getByTestId(`${T}-note`)).toHaveTextContent(/Block rule/);
+    await fireEvent.press(screen.getByTestId(`${T}-make-rule`));
+    expect(mockPush).toHaveBeenCalledWith('/settings/approval-rules');
   });
 
   it('cancel writes nothing', async () => {

@@ -44,7 +44,10 @@ export function DevicesSection() {
     };
   }, [client, online, attempt, reportError]);
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const retry = useCallback(() => {
+    setError(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   const confirmRevoke = (d: Device) => {
     if (!canRevoke(d)) return;
@@ -73,7 +76,7 @@ export function DevicesSection() {
   return (
     <Section title="Devices" theme={theme}>
       {devices === null ? (
-        error ? (
+        error && online ? (
           <View style={styles.row}>
             <Text style={[styles.dim, { color: theme.textDim, flex: 1 }]} testID="devices-error">
               {error}
@@ -90,8 +93,12 @@ export function DevicesSection() {
       ) : devices.length === 0 ? (
         <Text style={[styles.dim, styles.loading, { color: theme.textDim }]}>No devices.</Text>
       ) : (
-        devices.map((d) => (
-          <View key={d.id} style={styles.row} testID={`you-device-${d.id}`}>
+        devices.map((d, i) => (
+          <View
+            key={d.id}
+            style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border }]}
+            testID={`you-device-${d.id}`}
+          >
             <View style={styles.flex}>
               <Text style={[styles.label, { color: theme.text }]}>
                 {d.name}

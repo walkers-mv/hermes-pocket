@@ -132,6 +132,23 @@ describe('board', () => {
     expect(within(card).getByText('1m')).toBeTruthy();
   });
 
+  it('?lane=<id> (Work tab tiles) opens that lane instead of the default', async () => {
+    mockParams = { lane: 'blocked' };
+    handler = boardServer({ running: [task()], blocked: [task({ id: 'k_b', lane: 'blocked', title: 'Blocked fixture' })] });
+    await render(<KanbanBoardScreen />);
+    await screen.findByText('Blocked fixture');
+    expect(screen.getByTestId('lane-tab-blocked').props.accessibilityState).toEqual({ selected: true });
+    expect(calls.some((c) => lanePath('running').test(c.path))).toBe(false);
+  });
+
+  it.each([['bogus'], ['']])('an unknown lane param (%p) falls back to the default lane', async (lane) => {
+    mockParams = { lane };
+    handler = boardServer({ running: [task()] });
+    await render(<KanbanBoardScreen />);
+    await screen.findByText('Fixture task one');
+    expect(screen.getByTestId('lane-tab-running').props.accessibilityState).toEqual({ selected: true });
+  });
+
   it('switching lanes fetches that lane and shows its cards', async () => {
     handler = boardServer({ running: [task()], todo: [task({ id: 'k_todo', lane: 'todo', title: 'Todo fixture', assignee: '@ops', note: 'fixture note', note_kind: 'warn' })] });
     await render(<KanbanBoardScreen />);

@@ -12,10 +12,11 @@
  *
  * `current_preview` (tool args) stays in memory only: never cached, never logged.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { ApiError, type BridgeClient } from './api';
 import { useApp } from './AppContext';
 import { isUnsupportedRoute, parseApproval, type ApprovalCardModel } from './approvals';
+import { ChatListApi, useUnreadCount } from './chatlist';
 import { parseInboxItem, type InboxItem } from './inbox';
 
 export type RunningRun = {
@@ -157,6 +158,7 @@ type Sub = { enabled: boolean; cap: number; listener: (s: Snapshot) => void };
 export class PulseStore {
   private snap: Snapshot = { pulse: null, unsupported: false };
   private subs = new Set<Sub>();
+  private watchers = new Set<() => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private inflight: Promise<void> | null = null;
   private lastCap = 0;
@@ -164,8 +166,13 @@ export class PulseStore {
   constructor(
     private readonly client: Pick<BridgeClient, 'request'>,
     private readonly intervalMs = PULSE_POLL_MS,
-    private readonly onError: (e: unknown) => void = () => undefined,
+    private onError: (e: unknown) => void = () => undefined,
   ) {}
+
+  /** Where poll errors go (the app's reportError); set by usePulse. */
+  setOnError(fn: (e: unknown) => void): void {
+    this.onError = fn;
+  }
 
   get snapshot(): Snapshot {
     return this.snap;
@@ -179,6 +186,16 @@ export class PulseStore {
       this.reschedule();
     };
   }
+
+  /** Snapshot changes only (useSyncExternalStore); polling is driven by subscribe(). */
+  listen = (cb: () => void): (() => void) => {
+    this.watchers.add(cb);
+    return () => {
+      this.watchers.delete(cb);
+    };
+  };
+
+  getSnapshot = (): Snapshot => this.snap;
 
   /** A subscriber's enabled/cap changed. */
   update(): void {
@@ -236,6 +253,7 @@ export class PulseStore {
   private set(s: Snapshot): void {
     this.snap = s;
     for (const sub of this.subs) sub.listener(s);
+    for (const w of this.watchers) w();
   }
 
   stop(): void {
@@ -246,10 +264,10 @@ export class PulseStore {
 
 const stores = new WeakMap<object, PulseStore>();
 
-function storeFor(client: Pick<BridgeClient, 'request'>, onError: (e: unknown) => void): PulseStore {
+function storeFor(client: Pick<BridgeClient, 'request'>): PulseStore {
   let s = stores.get(client);
   if (!s) {
-    s = new PulseStore(client, PULSE_POLL_MS, onError);
+    s = new PulseStore(client, PULSE_POLL_MS);
     stores.set(client, s);
   }
   return s;
@@ -261,37 +279,48 @@ function storeFor(client: Pick<BridgeClient, 'request'>, onError: (e: unknown) =
  */
 export function usePulse(enabled: boolean, opts?: { cap?: number }): { pulse: Pulse | null; unsupported: boolean; refresh(): Promise<void> } {
   const { client, reportError } = useApp();
-  const report = useRef(reportError);
-  report.current = reportError;
-  const store = client ? storeFor(client, (e) => report.current(e)) : null;
-  const [snap, setSnap] = useState<Snapshot>(() => store?.snapshot ?? { pulse: null, unsupported: false });
+  const store = useMemo(() => (client ? storeFor(client) : null), [client]);
+  useEffect(() => {
+    store?.setOnError(reportError);
+  }, [store, reportError]);
+  const snap = useSyncExternalStore(store ? store.listen : noListen, store ? store.getSnapshot : emptySnapshot);
   const cap = clampCap(opts?.cap);
   const sub = useRef<Sub | null>(null);
 
+  // Join the shared poll for this store; leave on unmount or a new client.
   useEffect(() => {
-    if (!store) {
-      setSnap({ pulse: null, unsupported: false });
-      return;
-    }
-    const s: Sub = { enabled, cap, listener: setSnap };
+    if (!store) return;
+    const s: Sub = { enabled: false, cap: PULSE_DEFAULT_CAP, listener: () => undefined };
     sub.current = s;
-    setSnap(store.snapshot);
     const off = store.subscribe(s);
     return () => {
       sub.current = null;
       off();
     };
-    // enabled/cap changes go through update() below, not a resubscribe.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
 
+  // enabled/cap changes update the existing subscription (declared after it, so it runs after it).
   useEffect(() => {
-    if (!sub.current || !store) return;
-    sub.current.enabled = enabled;
-    sub.current.cap = cap;
+    const s = sub.current;
+    if (!s || !store) return;
+    s.enabled = enabled;
+    s.cap = cap;
     store.update();
   }, [enabled, cap, store]);
 
   const refresh = useCallback(() => (store ? store.refresh() : Promise.resolve()), [store]);
   return { pulse: snap.pulse, unsupported: snap.unsupported, refresh };
+}
+
+const EMPTY: Snapshot = { pulse: null, unsupported: false };
+const emptySnapshot = (): Snapshot => EMPTY;
+const noListen = (): (() => void) => () => undefined;
+
+/** Is anything on Work waiting for the user? Pulse when supported, else Inbox unread. */
+export function useWorkDot(enabled: boolean): boolean {
+  const { client } = useApp();
+  const { pulse, unsupported } = usePulse(enabled);
+  const api = useMemo(() => (client ? new ChatListApi(client) : null), [client]);
+  const { unread } = useUnreadCount(api, enabled && unsupported);
+  return unsupported ? (unread?.count ?? 0) > 0 : pulseNeedsAttention(pulse);
 }

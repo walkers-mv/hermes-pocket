@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,7 +23,18 @@ const ago = (ms: number) => {
  * through the slots: `afterBox` (agent & box status), `beforeDevice` (devices, the
  * start-screen setting). Moved from app/settings.tsx unchanged otherwise.
  */
-export function SettingsBody({ afterBox, beforeDevice, testID }: { afterBox?: ReactNode; beforeDevice?: ReactNode; testID?: string } = {}) {
+export function SettingsBody({
+  afterBox,
+  beforeDevice,
+  testID,
+  inTabs = false,
+}: {
+  afterBox?: ReactNode;
+  beforeDevice?: ReactNode;
+  testID?: string;
+  /** In the You tab the tab bar already pads the bottom safe area: no second inset. */
+  inTabs?: boolean;
+} = {}) {
   const theme = useTheme();
   const { creds, health, healthAt, conn, recheck, outbox, signOut, changeBridge } = useApp();
   const [editingUrl, setEditingUrl] = useState(false);
@@ -51,7 +62,7 @@ export function SettingsBody({ afterBox, beforeDevice, testID }: { afterBox?: Re
   };
 
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={inTabs ? [] : ['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" testID={testID}>
         <Section title="Box" theme={theme}>
           {editingUrl ? (
@@ -62,7 +73,7 @@ export function SettingsBody({ afterBox, beforeDevice, testID }: { afterBox?: Re
             </Row>
           )}
           {!editingUrl && (
-            <Pressable onPress={() => setEditingUrl(true)} accessibilityRole="button" style={styles.link}>
+            <Pressable onPress={() => setEditingUrl(true)} accessibilityRole="button" accessibilityLabel="Change address" style={styles.link}>
               <Text style={{ color: theme.accent, fontSize: 15 }}>Change address…</Text>
             </Pressable>
           )}
@@ -80,7 +91,12 @@ export function SettingsBody({ afterBox, beforeDevice, testID }: { afterBox?: Re
               {CONN_COPY[conn]!.title}. {CONN_COPY[conn]!.detail}
             </Text>
           )}
-          <Pressable onPress={recheck} accessibilityRole="button" style={styles.link}>
+          <Pressable
+            onPress={recheck}
+            accessibilityRole="button"
+            accessibilityLabel={`Check now${healthAt ? `, last checked ${ago(healthAt)}` : ''}`}
+            style={styles.link}
+          >
             <Text style={{ color: theme.accent, fontSize: 15 }}>
               Check now{healthAt ? `  ·  last checked ${ago(healthAt)}` : ''}
             </Text>
@@ -92,55 +108,40 @@ export function SettingsBody({ afterBox, beforeDevice, testID }: { afterBox?: Re
         <PushSection theme={theme} />
 
         <Section title="Approvals" theme={theme}>
-          <Pressable
-            onPress={() => router.push('/settings/approval-rules')}
-            accessibilityRole="button"
+          <SettingsLink
+            label="Approval rules"
+            detail="Which commands run without asking, which ask you, and which are blocked."
+            href="/settings/approval-rules"
             testID="open-approval-rules"
-            style={styles.link}
-          >
-            <Text style={{ color: theme.accent, fontSize: 15 }}>Approval rules ›</Text>
-          </Pressable>
-          <Text style={[styles.footnote, { color: theme.textDim, marginTop: 0, marginBottom: 6 }]}>
-            Which commands run without asking, which ask you, and which are blocked.
-          </Text>
+          />
         </Section>
 
         {/* Owner decisions: hidden when /health says this device isn't admin (403 is the real control). */}
         {h?.admin !== false && <Section title="Kanban" theme={theme}>
-          <Pressable onPress={() => router.push('/kanban/dispatcher')} accessibilityRole="button" testID="open-dispatcher" style={styles.link}>
-            <Text style={{ color: theme.accent, fontSize: 15 }}>Dispatcher ›</Text>
-          </Pressable>
-          <Text style={[styles.footnote, { color: theme.textDim, marginTop: 0, marginBottom: 6 }]}>
-            The switch, what it’s working on, the allowlist and its credentials.
-          </Text>
+          <SettingsLink
+            label="Dispatcher"
+            detail="The switch, what it’s working on, the allowlist and its credentials."
+            href="/kanban/dispatcher"
+            testID="open-dispatcher"
+          />
         </Section>}
 
         <Section title="Voice" theme={theme}>
-          <Pressable
-            onPress={() => router.push('/settings/voice-diagnostics')}
-            accessibilityRole="button"
+          <SettingsLink
+            label="Voice check"
+            detail="Whether this phone can recognise speech on-device. Nothing is recorded."
+            href="/settings/voice-diagnostics"
             testID="open-voice-diagnostics"
-            style={styles.link}
-          >
-            <Text style={{ color: theme.accent, fontSize: 15 }}>Voice check ›</Text>
-          </Pressable>
-          <Text style={[styles.footnote, { color: theme.textDim, marginTop: 0, marginBottom: 6 }]}>
-            Whether this phone can recognise speech on-device. Nothing is recorded.
-          </Text>
+          />
         </Section>
 
         <Section title="Alarms" theme={theme}>
-          <Pressable
-            onPress={() => router.push('/settings/alarm-check')}
-            accessibilityRole="button"
+          <SettingsLink
+            label="Alarm check"
+            detail="Arms a test reminder and alarm to check they fire on time, locked or after a reboot."
+            href="/settings/alarm-check"
             testID="open-alarm-check"
-            style={styles.link}
-          >
-            <Text style={{ color: theme.accent, fontSize: 15 }}>Alarm check ›</Text>
-          </Pressable>
-          <Text style={[styles.footnote, { color: theme.textDim, marginTop: 0, marginBottom: 6 }]}>
-            Arms a test reminder and alarm to check they fire on time, locked or after a reboot.
-          </Text>
+          />
         </Section>
 
         {beforeDevice}
@@ -229,7 +230,7 @@ function PushSection({ theme }: { theme: Theme }) {
       ) : null}
       {detail ? <Text style={[styles.note, { color: theme.warnText, backgroundColor: theme.warnBg }]}>{detail}</Text> : null}
       {action ? (
-        <Pressable onPress={() => run(action.fn)} accessibilityRole="button" style={styles.link} disabled={busy}>
+        <Pressable onPress={() => run(action.fn)} accessibilityRole="button" accessibilityLabel={action.label} style={styles.link} disabled={busy}>
           {busy ? (
             <ActivityIndicator color={theme.accent} />
           ) : (
@@ -303,14 +304,14 @@ function UrlEditor({
         onSubmitEditing={submit}
         placeholder="https://my-box.your-tailnet.ts.net:8443"
         placeholderTextColor={theme.textDim}
-        style={[styles.input, styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border }]}
+        style={[styles.input, styles.mono, { color: theme.text, backgroundColor: theme.bg, borderColor: theme.border }]}
       />
       {error && <Text style={[styles.error, { color: theme.danger }]}>{error}</Text>}
       <View style={styles.editorButtons}>
-        <Pressable onPress={onCancel} hitSlop={8} accessibilityRole="button" disabled={busy}>
+        <Pressable onPress={onCancel} accessibilityRole="button" disabled={busy} style={styles.editorButton}>
           <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
         </Pressable>
-        <Pressable onPress={submit} hitSlop={8} accessibilityRole="button" disabled={busy}>
+        <Pressable onPress={submit} accessibilityRole="button" disabled={busy} style={styles.editorButton}>
           {busy ? <ActivityIndicator color={theme.accent} /> : <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Save</Text>}
         </Pressable>
       </View>
@@ -321,9 +322,29 @@ function UrlEditor({
 export function Section({ title, theme, children }: { title: string; theme: Theme; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.textDim }]}>{title.toUpperCase()}</Text>
+      <Text style={[styles.sectionTitle, { color: theme.textDim }]} accessibilityRole="header">
+        {title.toUpperCase()}
+      </Text>
       <View style={[styles.card, { backgroundColor: theme.surface }]}>{children}</View>
     </View>
+  );
+}
+
+/** A row that opens a screen: 44dp+, pressed feedback, its description inside the target, a clean label. */
+export function SettingsLink({ label, detail, href, testID }: { label: string; detail?: string; href: Href; testID: string }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={() => router.push(href)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={detail}
+      testID={testID}
+      style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.6 }]}
+    >
+      <Text style={{ color: theme.accent, fontSize: 15 }}>{label} ›</Text>
+      {detail ? <Text style={[styles.linkDetail, { color: theme.textDim }]}>{detail}</Text> : null}
+    </Pressable>
   );
 }
 
@@ -348,11 +369,14 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 12, marginBottom: 2 },
   rowValue: { fontSize: 15 },
   mono: { fontFamily: 'monospace' },
-  link: { paddingVertical: 8 },
+  link: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  linkRow: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  linkDetail: { fontSize: 13, lineHeight: 18, marginTop: 2 },
+  editorButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   note: { fontSize: 13, lineHeight: 18, padding: 8, borderRadius: 8, marginVertical: 6 },
   editor: { paddingVertical: 8 },
   label: { fontSize: 12, marginBottom: 6 },
-  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, fontSize: 15 },
+  input: { borderWidth: 1, borderRadius: 8, padding: 10, fontSize: 15 },
   error: { marginTop: 8, fontSize: 13 },
   editorButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 24, marginTop: 12 },
   danger: { borderWidth: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
