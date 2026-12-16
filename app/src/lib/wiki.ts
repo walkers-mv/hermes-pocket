@@ -17,6 +17,7 @@
  * Titles, bodies and paths are content: nothing here logs them.
  */
 import { ApiError, type BridgeClient } from './api';
+import { localDate, parseTaskItems, type TaskItem } from './wikiReconcile';
 
 export type WikiScope = 'personal' | 'household';
 export type WikiRoot = { id: string; title: string; scope: WikiScope; writable: boolean; dirty: number | null };
@@ -348,4 +349,15 @@ export function searchWiki(client: Client, q: string, opts: { root?: string; lim
   const qs = [`q=${encodeURIComponent(q.trim().slice(0, SEARCH_MAX))}`, `limit=${Math.min(opts.limit ?? SEARCH_LIMIT, 200)}`];
   if (opts.root) qs.push(`root=${encodeURIComponent(opts.root)}`);
   return readCall(async () => parseSearch(await client.request(`/wiki/search?${qs.join('&')}`)));
+}
+
+// ------------------------------------------------------- RD Library agenda strip
+
+/**
+ * Open tasks due today (local date), for the Library agenda strip:
+ * GET /wiki/tasks?from=<today>&to=<today>&open=1. Unavailable when the wiki is off.
+ */
+export function fetchTasksDueToday(client: Client, nowMs = Date.now()): Promise<TaskItem[] | Unavailable> {
+  const today = localDate(nowMs);
+  return readCall(async () => parseTaskItems(await client.request(`/wiki/tasks?from=${today}&to=${today}&open=1`)));
 }

@@ -513,3 +513,63 @@ export function runOutcome(run: JobRun): JobBadge {
   if (run.endReason && /error|fail/i.test(run.endReason)) return { label: 'Error', tone: 'error' };
   return { label: run.endReason ? run.endReason.replace(/_/g, ' ') : 'Ended', tone: 'dim' };
 }
+
+// ------------------------------------------------------- RD Work tab (C1)
+
+/** Local midnight (epoch s) of the day `nowMs` falls in. */
+function dayStart(nowMs: number): number {
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  return Math.floor(d.getTime() / 1000);
+}
+
+/**
+ * "Up next": jobs whose next run falls on today's local date, earliest first,
+ * paused ones included (Hermes keeps next_run_at on pause), so a job switched
+ * off stays on the timeline with its switch off.
+ */
+export function jobsForDay(jobs: readonly Job[], nowMs = Date.now()): Job[] {
+  const from = dayStart(nowMs);
+  const to = from + 86_400;
+  return jobs
+    .filter((j) => j.nextRunAt !== null && j.nextRunAt >= from && j.nextRunAt < to)
+    .sort((a, b) => (a.nextRunAt ?? 0) - (b.nextRunAt ?? 0) || a.name.localeCompare(b.name));
+}
+
+/** Everything not on today's timeline: soonest first, never-scheduled last. */
+export function laterJobs(jobs: readonly Job[], nowMs = Date.now()): Job[] {
+  const today = new Set(jobsForDay(jobs, nowMs).map((j) => j.id));
+  return jobs
+    .filter((j) => !today.has(j.id))
+    .sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) || a.name.localeCompare(b.name));
+}
+
+/** "07:00" (24 h, local). */
+export function clockText(epoch: number | null): string {
+  if (!epoch) return '—';
+  const d = new Date(epoch * 1000);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** The switch's state: on = enabled and not paused. */
+export const jobOn = (j: Pick<Job, 'paused'>): boolean => !j.paused;
+
+/** A job with the switch flipped locally (optimistic), before the bridge confirms. */
+export function withOn(j: Job, on: boolean): Job {
+  return { ...j, enabled: on, paused: !on, state: on ? 'scheduled' : 'paused' };
+}
+
+/** Show fetched jobs through the in-flight switch flips, so a refresh mid-request can't flip them back. */
+export function applyToggles(jobs: readonly Job[], pending: Readonly<Record<string, boolean>>): Job[] {
+  return jobs.map((j) => (j.id in pending ? withOn(j, pending[j.id]) : j));
+}
+
+/**
+ * The Up-next switch: pause or resume (POST /jobs/{id}/pause|resume). Resolves with
+ * the job as the bridge has it now (the returned record, or the optimistic one when
+ * the bridge answers without a body).
+ */
+export async function setJobOn(api: Pick<JobsApi, 'action'>, job: Job, on: boolean): Promise<Job> {
+  const out = await api.action(job.id, on ? 'resume' : 'pause');
+  return out ?? withOn(job, on);
+}

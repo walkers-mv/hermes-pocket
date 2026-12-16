@@ -19,6 +19,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { ApiError } from './api';
 import { bodyBeforeDeadline } from './bodyDeadline';
+import { parseTrigger, type ApprovalCardModel, type ApprovalTrigger } from './approvals';
 import { APPROVAL_ID } from './cards';
 import { PUSH_KINDS, type PushKind } from './push';
 
@@ -101,11 +102,30 @@ export function parseInboxItem(raw: unknown): InboxItem | null {
   };
 }
 
-export function parseInboxList(raw: unknown): { items: InboxItem[]; hasMore: boolean } {
+export type InboxList = {
+  items: InboxItem[];
+  hasMore: boolean;
+  /** RD-B5: the bridge's count of unread, not dismissed notifications (cap 999); null on an older bridge. */
+  unread: number | null;
+};
+
+export function parseInboxList(raw: unknown): InboxList {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   if (!Array.isArray(o.data)) throw new ApiError('Bridge returned an unexpected Inbox list', null, 'bad_response');
   const items = o.data.map(parseInboxItem).filter((x): x is InboxItem => x !== null);
-  return { items, hasMore: o.has_more === true };
+  const unread = typeof o.unread === 'number' && Number.isFinite(o.unread) && o.unread >= 0 ? Math.floor(o.unread) : null;
+  return { items, hasMore: o.has_more === true, unread };
+}
+
+/** Inbox unread: the bridge's B5 count when it sends one, else counted from the loaded page. */
+export function inboxUnread(list: Pick<InboxList, 'items' | 'unread'>): number {
+  return list.unread ?? list.items.filter((i) => i.readAt === null).length;
+}
+
+/** A pending approval notification (not resolved/expired by the bridge's or the clock's say). */
+export function isPendingApproval(item: InboxItem, nowSec = Date.now() / 1000): boolean {
+  if (item.kind !== 'approval' || item.approvalState === 'resolved' || item.approvalState === 'expired') return false;
+  return item.expiresAt === null || item.expiresAt > nowSec;
 }
 
 // ---------------------------------------------------------------- filters
@@ -209,6 +229,8 @@ export type PendingApproval = {
   description: string;
   /** Epoch seconds. */
   expiresAt: number | null;
+  /** RD-B3: the rule that asked; null on an older bridge. */
+  trigger?: ApprovalTrigger | null;
 };
 
 export function parsePendingApprovals(raw: unknown): PendingApproval[] {
@@ -224,6 +246,7 @@ export function parsePendingApprovals(raw: unknown): PendingApproval[] {
       command: typeof x.command === 'string' ? x.command : '',
       description: typeof x.description === 'string' ? x.description : '',
       expiresAt: num(x.expires_at),
+      trigger: parseTrigger(x.trigger),
     });
   }
   return out;
@@ -238,6 +261,38 @@ export function pendingFor(item: Pick<InboxItem, 'approvalId'>, pending: readonl
   if (!item.approvalId) return null;
   const p = pending.find((x) => x.approvalId === item.approvalId);
   return p && (p.command.trim() || p.description.trim()) ? p : null;
+}
+
+/**
+ * RD: the shared ApprovalCard's model for an approval notification. `pending` is what
+ * GET …/runs/{run_id}/approval returned for THIS approval_id (pendingFor), or null when
+ * it couldn't be fetched: then command and description stay empty, so the card keeps
+ * Approve off (R4) and only Deny, bound to the same id, is possible. The notification's
+ * own `command` is never used (it isn't from the run's state). Null when the item
+ * can't be answered by id at all (R1).
+ */
+export function approvalModelFor(
+  item: InboxItem,
+  pending: PendingApproval | null,
+  sessionTitle: string | null = null,
+): ApprovalCardModel | null {
+  if (item.kind !== 'approval' || !item.sessionId || !item.runId || !item.approvalId || !APPROVAL_ID.test(item.approvalId)) return null;
+  const shown = pending && pending.approvalId === item.approvalId ? pending : null;
+  // The bridge's final word wins over the clock: resolved → answered elsewhere; expired → past expiry.
+  // The earlier of the two expiries: a notification already past its time is never revived.
+  const known = [shown?.expiresAt ?? null, item.expiresAt].filter((x): x is number => x !== null);
+  const expiresAt = item.approvalState === 'expired' ? 0 : known.length ? Math.min(...known) : null;
+  return {
+    sessionId: item.sessionId,
+    runId: item.runId,
+    approvalId: item.approvalId,
+    sessionTitle,
+    command: shown?.command ?? '',
+    description: shown?.description ?? '',
+    expiresAt,
+    trigger: shown?.trigger ?? null,
+    answered: item.approvalState === 'resolved' ? { choice: null } : null,
+  };
 }
 
 export function formatCountdown(secondsLeft: number): string {
@@ -343,7 +398,7 @@ export class InboxClient {
     return json;
   }
 
-  async list(limit = 100): Promise<{ items: InboxItem[]; hasMore: boolean }> {
+  async list(limit = 100): Promise<InboxList> {
     return parseInboxList(await this.request(`/notifications?limit=${limit}`));
   }
 

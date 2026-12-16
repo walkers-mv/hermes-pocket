@@ -2,6 +2,7 @@
  * w1-inbox screens against a fake bridge (fake fetch): filter chips, read on
  * open, swipe/a11y dismiss, the approval card end to end (pending → approve →
  * resolved; expired disables), empty/offline states and the deep-link item page.
+ * RD: approvals render the shared ApprovalCard (it answers through the BridgeClient).
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import InboxScreen from '../../../app/inbox/index';
@@ -52,11 +53,12 @@ jest.mock('react-native-marked', () => {
 });
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('@/components/ConnectionBanner', () => ({ ConnectionBanner: () => null }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fetchMock: jest.Mock = require('expo/fetch').fetch;
-let mockApp: { creds: { baseUrl: string; token: string }; conn: string; reportError: jest.Mock };
+let mockApp: { creds: { baseUrl: string; token: string }; client: unknown; health: unknown; conn: string; reportError: jest.Mock };
 jest.mock('@/lib/AppContext', () => ({ useApp: () => mockApp }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -85,7 +87,9 @@ beforeEach(() => {
     status: 200,
     body: { object: 'list', run_id: 'run_1', bound: true, data: [{ approval_id: AP, command: 'rm -rf build', description: 'recursive delete', expires_at: nowSec() + 45 }] },
   };
-  mockApp = { creds: { baseUrl: 'https://box', token: 'tok' }, conn: 'ok', reportError: jest.fn() };
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { BridgeClient } = require('@/lib/api');
+  mockApp = { creds: { baseUrl: 'https://box', token: 'tok' }, client: new BridgeClient('https://box', 'tok'), health: null, conn: 'ok', reportError: jest.fn() };
   rows = [
     // `command` in data is a decoy: the bridge never sends it, and the card must not trust it (R4).
     row(1, 'approval', 'Run a command?', { session_id: 's1', run_id: 'run_1', approval_id: AP, expires_at: nowSec() + 45, command: 'decoy from data' }, { state: 'pending' }),
@@ -181,7 +185,7 @@ describe('Inbox list', () => {
   it('approval: pending → Approve once → resolved; never offers always', async () => {
     await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByText('rm -rf build')).toBeTruthy());
-    expect(screen.getByTestId('approval-status').props.children).toMatch(/^Expires in \d+s$/);
+    expect(screen.getByTestId(`inbox-approval-${id(1)}-status`).props.children).toMatch(/^Expires in \d+s$/);
     expect(screen.queryByText(/always/i)).toBeNull();
     expect(screen.queryByText(/session/i)).toBeNull();
 
@@ -198,11 +202,12 @@ describe('Inbox list', () => {
   it('R4: Approve stays off until the command is shown; can’t fetch it → only Deny', async () => {
     pending = { status: 404, body: { error: { code: 'run_not_available', message: 'no such run' } } };
     await render(<InboxScreen />);
-    await waitFor(() => expect(screen.getByText(/Can’t show the command/)).toBeTruthy());
-    expect(screen.queryByTestId('approval-command')).toBeNull();
-    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(true);
+    await waitFor(() => expect(screen.getByText(/can’t be approved from here/)).toBeTruthy());
+    expect(screen.queryByTestId(`inbox-approval-${id(1)}-command`)).toBeNull();
+    expect(screen.queryByLabelText('Approve once')).toBeNull();
+    expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
     expect(screen.getByLabelText('Deny').props.accessibilityState.disabled).toBe(false);
-    await fireEvent.press(screen.getByLabelText('Approve once'));
+    await fireEvent.press(screen.getByTestId(`inbox-approval-${id(1)}-approve`));
     expect(seen.some((s) => s.startsWith('POST /sessions'))).toBe(false);
     await fireEvent.press(screen.getByLabelText('Deny'));
     await waitFor(() => expect(screen.getByText('Denied')).toBeTruthy());
@@ -212,27 +217,34 @@ describe('Inbox list', () => {
   it('R4: another approval of the same run never stands in for this one', async () => {
     pending = { status: 200, body: { object: 'list', data: [{ approval_id: OTHER, command: 'git push --force', description: '', expires_at: nowSec() + 45 }] } };
     await render(<InboxScreen />);
-    await waitFor(() => expect(screen.getByText(/Can’t show the command/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/can’t be approved from here/)).toBeTruthy());
     expect(screen.queryByText('git push --force')).toBeNull();
-    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
   });
 
-  it('approval: a 409 (answered elsewhere) refetches and shows the bridge state', async () => {
+  it('approval: a 409 (answered elsewhere) says so and turns the buttons off', async () => {
     approvalStatus = 409;
     await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByLabelText('Deny')).toBeTruthy());
     await fireEvent.press(screen.getByLabelText('Deny'));
+    await waitFor(() => expect(screen.getByText('Answered elsewhere')).toBeTruthy());
+    expect(screen.queryByLabelText('Deny')).toBeNull();
+  });
+
+  it('approval: the bridge already resolved it → no buttons, no per-run fetch', async () => {
+    rows[0] = { ...rows[0], state: 'resolved' };
+    await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByText('Answered')).toBeTruthy());
-    expect(seen).toContain(`GET /notifications/${id(1)}`);
+    expect(screen.queryByLabelText('Deny')).toBeNull();
+    expect(seen.some((s) => s.includes('/approval'))).toBe(false);
   });
 
   it('approval: expired disables both buttons and sends nothing', async () => {
     rows[0] = { ...rows[0], data: { ...(rows[0].data as Row), expires_at: nowSec() - 1 } };
     await render(<InboxScreen />);
-    await waitFor(() => expect(screen.getByText('Expired: Hermes denied it')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Expired: unanswered, so Hermes denied it')).toBeTruthy());
     expect(screen.queryByLabelText('Approve once')).toBeNull();
-
-    expect(seen.some((s) => s.includes('/approval'))).toBe(false);
+    expect(seen.some((s) => s.startsWith('POST') && s.includes('/approval'))).toBe(false);
   });
 
   it('expiry countdown reaching 0 turns the buttons off', async () => {
@@ -247,18 +259,38 @@ describe('Inbox list', () => {
       await act(async () => {
         await jest.advanceTimersByTimeAsync(3_100);
       });
-      expect(screen.getByText('Expired: Hermes denied it')).toBeTruthy();
+      expect(screen.getByText('Expired: unanswered, so Hermes denied it')).toBeTruthy();
       expect(screen.queryByLabelText('Approve once')).toBeNull();
     } finally {
       jest.useRealTimers();
     }
   });
 
-  it('offline: approval buttons are disabled with a reason', async () => {
+  it('offline: one offline line, buttons off, no command fetch until back online', async () => {
     mockApp.conn = 'unreachable';
-    await render(<InboxScreen />);
+    const view = await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByText(/Offline: answer when/)).toBeTruthy());
-    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(true);
+    expect(screen.queryByText(/can’t be approved from here|Can’t show the command/)).toBeNull();
+    expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByLabelText('Deny').props.accessibilityState.disabled).toBe(true);
+    expect(seen.some((s) => s.includes('/approval'))).toBe(false);
+    // Back online: the command is fetched and Approve comes on.
+    mockApp = { ...mockApp, conn: 'ok' };
+    await view.rerender(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText('rm -rf build')).toBeTruthy());
+    expect(screen.getByLabelText('Approve once').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('a11y: an approval isn’t wrapped in one big button; its header opens the item and Approve/Deny stay reachable', async () => {
+    await render(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText('rm -rf build')).toBeTruthy());
+    const card = screen.getByTestId(`inbox-card-${id(1)}`);
+    expect(card.props.accessibilityRole).toBeUndefined();
+    expect(card.props.onPress).toBeUndefined();
+    expect(within(card).getByLabelText('Approve once')).toBeTruthy();
+    expect(within(card).getByLabelText('Deny')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`inbox-card-${id(1)}-open`));
+    expect(mockPush).toHaveBeenLastCalledWith(`/inbox/${id(1)}`);
   });
 
   it('offline with nothing loaded: says so and offers retry', async () => {

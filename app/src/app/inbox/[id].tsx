@@ -8,8 +8,9 @@ import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { InboxCard, useNow } from '@/components/inbox/InboxCard';
-import { useApprovals, useInboxClient } from '@/components/inbox/useInboxClient';
+import { InboxCard } from '@/components/inbox/InboxCard';
+import { Markdown } from '@/components/Markdown';
+import { useInboxClient } from '@/components/inbox/useInboxClient';
 import { useTheme } from '@/components/theme';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
@@ -25,12 +26,11 @@ const OPEN_LABEL: Record<InboxItem['kind'], string> = {
 
 export default function InboxItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { conn, reportError } = useApp();
+  const { reportError } = useApp();
   const client = useInboxClient();
   const theme = useTheme();
   const [item, setItem] = useState<InboxItem | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { locals, answer } = useApprovals(client, setItem);
 
   useEffect(() => {
     if (!client || !id) return;
@@ -61,9 +61,6 @@ export default function InboxItemScreen() {
       alive = false;
     };
   }, [client, id, reportError]);
-
-  const pending = item?.kind === 'approval' && item.approvalState !== 'resolved' && item.approvalState !== 'expired';
-  const now = useNow(!!pending);
 
   const dismiss = useCallback(async () => {
     if (!client || !item) return;
@@ -102,11 +99,7 @@ export default function InboxItemScreen() {
         <ScrollView contentContainerStyle={styles.pad}>
           <InboxCard
             item={item}
-            now={now}
-            local={locals[item.eventId]}
-            online={conn === 'ok'}
-            expanded
-            onAnswer={(choice) => void answer(item, choice)}
+            renderBody={(body) => <Markdown value={body} />}
           />
           {target && target !== inboxPath(item.eventId) ? (
             <Pressable accessibilityRole="button" onPress={() => router.push(target as Href)} style={styles.link}>

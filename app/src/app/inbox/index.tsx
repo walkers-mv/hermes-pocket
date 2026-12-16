@@ -1,14 +1,14 @@
 /**
  * Inbox (w1-inbox): every notification the bridge stored for this user, newest
  * first, with filter chips, unread state, read-on-open, swipe to dismiss and
- * inline approval answers. Data: GET /notifications (lib/inbox.ts).
+ * inline approval answers (the shared ApprovalCard). Data: GET /notifications (lib/inbox.ts).
  */
 import { router, Stack, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { InboxCard, SwipeToDismiss, useNow } from '@/components/inbox/InboxCard';
-import { useApprovals, useInboxClient } from '@/components/inbox/useInboxClient';
+import { InboxCard, SwipeToDismiss } from '@/components/inbox/InboxCard';
+import { useInboxClient } from '@/components/inbox/useInboxClient';
 import { useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import {
@@ -38,9 +38,6 @@ export default function InboxScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<InboxFilter>('needs');
   const loadSeq = useRef(0);
-
-  const onFresh = useCallback((fresh: InboxItem) => setItems((xs) => (xs ? replaceItem(xs, fresh) : xs)), []);
-  const { locals, answer } = useApprovals(client, onFresh);
 
   const load = useCallback(async () => {
     if (!client) return;
@@ -72,8 +69,6 @@ export default function InboxScreen() {
 
   const visible = useMemo(() => (items ? applyFilter(items, filter) : []), [items, filter]);
   const counts = useMemo(() => unreadCounts(items ?? []), [items]);
-  const ticking = visible.some((i) => i.kind === 'approval' && i.approvalState !== 'resolved' && i.approvalState !== 'expired');
-  const now = useNow(ticking);
 
   const open = useCallback(
     (item: InboxItem) => {
@@ -84,6 +79,16 @@ export default function InboxScreen() {
       router.push(targetFor(item) as Href);
     },
     [client, reportError],
+  );
+
+  // Answering an approval reads it.
+  const markAnswered = useCallback(
+    (item: InboxItem) => {
+      if (item.readAt !== null || !client) return;
+      setItems((xs) => (xs ? replaceItem(xs, { ...item, readAt: Date.now() / 1000 }) : xs));
+      client.markRead(item.eventId).catch(() => {});
+    },
+    [client],
   );
 
   const dismiss = useCallback(
@@ -128,14 +133,9 @@ export default function InboxScreen() {
           <SwipeToDismiss label={item.title} onDismiss={() => dismiss(item)}>
             <InboxCard
               item={item}
-              now={now}
-              local={locals[item.eventId]}
-              online={online}
               onPress={() => open(item)}
-              onAnswer={(choice) => {
-                setItems((xs) => (xs ? replaceItem(xs, { ...item, readAt: item.readAt ?? Date.now() / 1000 }) : xs));
-                void answer(item, choice);
-              }}
+              onOpenChat={item.sessionId ? () => router.push(`/session/${encodeURIComponent(item.sessionId!)}` as Href) : undefined}
+              onAnswered={() => markAnswered(item)}
             />
           </SwipeToDismiss>
         )}
