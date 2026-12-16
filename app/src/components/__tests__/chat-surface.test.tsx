@@ -38,6 +38,8 @@ const card = parseCard({
     { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'deny' } },
   ],
   text: 'Approval needed: Delete a folder — rm -rf x. Answer it in an app that supports approvals; unanswered means denied.',
+  // F1/F2: the bridge's structured command is what makes Approve possible; the text is display-only.
+  approval: { command: 'rm -rf x', description: 'Delete a folder', command_complete: true },
   render: { url: '/c/tok/', height: 180 },
 })!;
 
@@ -59,6 +61,52 @@ describe('approval card in chat', () => {
     expect(screen.getByText('Approval needed: Delete a folder — rm -rf x')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('approval-once'));
     expect(p.onAnswer).toHaveBeenCalledWith('once');
+  });
+
+  it('F1/F2: a card with only fallback text (no structured command) offers Deny, never Approve, and says why', async () => {
+    const legacy = parseCard({
+      v: 1,
+      id: 'c_ap_legacy0000000',
+      kind: 'approval',
+      author: 'bridge',
+      actions: [
+        { id: 'once', label: 'Allow once', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'once' } },
+        { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'deny' } },
+      ],
+      text: 'Approval needed: Delete a folder — rm -rf x. Answer it in an app that supports approvals; unanswered means denied.',
+    })!;
+    const p = props();
+    await render(<CardView card={legacy} baseUrl={null} online onAction={jest.fn()} approval={p} />);
+    expect(screen.getByTestId('approval-once').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('approval-once'));
+    expect(p.onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByTestId('approval-incomplete')).toHaveTextContent('The full command isn’t available. Open the chat or deny.');
+    await fireEvent.press(screen.getByTestId('approval-deny'));
+    expect(p.onAnswer).toHaveBeenCalledWith('deny');
+  });
+
+  it.each([
+    ['description only', { command: '', description: 'Update the application' }],
+    ['whitespace command', { command: '   ', description: '' }],
+    ['cut command (bridge says incomplete)', { command: 'rm -rf /tmp/a', description: '', command_complete: false }],
+  ])('F1/F2: %s → Deny only', async (_n, approval) => {
+    const c = parseCard({
+      v: 1,
+      id: 'c_ap_desc00000000',
+      kind: 'approval',
+      author: 'bridge',
+      actions: [
+        { id: 'once', label: 'Allow once', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'once' } },
+        { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'deny' } },
+      ],
+      text: 'Approval needed: Update the application. Answer it in an app that supports approvals; unanswered means denied.',
+      approval,
+    })!;
+    const p = props();
+    await render(<CardView card={c} baseUrl={null} online onAction={jest.fn()} approval={p} />);
+    await fireEvent.press(screen.getByTestId('approval-once'));
+    expect(p.onAnswer).not.toHaveBeenCalled();
+    expect(screen.getByTestId('approval-deny').props.accessibilityState.disabled).toBe(false);
   });
 
   it('sending: buttons off', async () => {

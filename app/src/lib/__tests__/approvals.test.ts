@@ -1,6 +1,10 @@
 import { ApiError } from '../api';
 import {
   alwaysAllow,
+  APPROVAL_ACTION_COPY,
+  approvalActions,
+  COMMAND_LIMIT,
+  isCommandComplete,
   AlwaysError,
   alwaysEligibility,
   approvalFromCard,
@@ -46,6 +50,7 @@ const model = (over: Partial<ApprovalCardModel> = {}): ApprovalCardModel => ({
   sessionTitle: null,
   command: 'systemctl restart frigate',
   description: '',
+  commandComplete: true,
   expiresAt: null,
   trigger: null,
   answered: null,
@@ -67,6 +72,7 @@ describe('parse', () => {
         sessionTitle: 'Frigate keeps dropping',
         command: 'systemctl restart frigate',
         description: 'Restart a service',
+        commandComplete: true,
         expiresAt: 1700000100,
         trigger: { label: 'Ask · service restart', rule: 'ask', patternKeys: ['systemctl'], smart: false },
         answered: null,
@@ -278,5 +284,105 @@ describe('alwaysAllow', () => {
     const err = await alwaysAllow(s, model()).catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.serverCode).toBe('approval_stale');
+  });
+});
+
+// ------------------------------------------------------------------ F1/F2 completeness
+
+describe('command completeness (F2)', () => {
+  const long = (n: number) => 'x'.repeat(n);
+  it.each([
+    ['bridge says complete', true, 'ls -la', true],
+    ['bridge says incomplete', false, 'ls -la', false],
+    ['bridge says complete but empty', true, '', false],
+    ['bridge says complete but whitespace', true, '   ', false],
+    ['junk flag', 'yes', 'ls', false],
+    ['older bridge, short', undefined, 'ls', true],
+    ['older bridge, just below the limit', undefined, long(COMMAND_LIMIT - 1), true],
+    ['older bridge, at the limit (may be cut)', undefined, long(COMMAND_LIMIT), false],
+    ['older bridge, above the limit', undefined, long(COMMAND_LIMIT + 1), false],
+    ['older bridge, empty', undefined, '', false],
+    ['bridge says complete, long', true, long(COMMAND_LIMIT + 10), true],
+  ])('%s', (_n, flag, cmd, want) => {
+    expect(isCommandComplete(flag, cmd as string)).toBe(want);
+  });
+
+  it('B2 items read command_complete', () => {
+    expect(parseApprovalList({ data: [item({ command_complete: false })] })[0].commandComplete).toBe(false);
+    expect(parseApprovalList({ data: [item({ command_complete: true, command: '' })] })[0].commandComplete).toBe(false);
+    expect(parseApprovalList({ data: [item({ command: '', description: 'Update the app' })] })[0].commandComplete).toBe(false);
+  });
+
+  const base = (approval: Record<string, unknown>, text = 'Approval needed: x') =>
+    parseCard({
+      id: 'c_ap_2',
+      kind: 'approval',
+      author: 'bridge',
+      fallback: { text },
+      approval,
+      actions: [{ id: 'once', label: 'Allow once', action: { type: 'approve', approval: 'run_1', approval_id: AID, choice: 'once' } }],
+    })!;
+
+  it('a command rebuilt from fallback text is display-only, even when it looks complete', () => {
+    const m = approvalFromCard(
+      base({}, 'Approval needed: Update — then restart — systemctl restart frigate. Answer it in an app that supports approvals; unanswered means denied.'),
+      's1',
+      null,
+    )!;
+    expect(m.command).toBe('then restart — systemctl restart frigate');
+    expect(m.commandComplete).toBe(false);
+  });
+
+  it('a structured card command follows the same rule (flag, else the fail-closed length check)', () => {
+    const card = base({ command: 'ls', description: '' });
+    // cards.ts keeps command/description; with no flag, a short command is complete.
+    expect(approvalFromCard(card, 's1', null)!.commandComplete).toBe(true);
+    const flagged = { ...card, approval: { ...card.approval!, commandComplete: false } } as typeof card;
+    expect(approvalFromCard(flagged, 's1', null)!.commandComplete).toBe(false);
+    const raw = { ...card, approval: { ...card.approval!, command_complete: false } } as typeof card;
+    expect(approvalFromCard(raw, 's1', null)!.commandComplete).toBe(false);
+  });
+});
+
+describe('approvalActions (F1: the one rule)', () => {
+  const ok = { canAnswer: true, health: health(false) };
+  it.each([
+    ['valid command', model(), { once: true, deny: true }],
+    ['description only', model({ command: '', description: 'Update the application', commandComplete: false }), { once: false, deny: true }],
+    ['whitespace command', model({ command: '   ', commandComplete: true }), { once: false, deny: true }],
+    ['missing command', model({ command: '', commandComplete: false }), { once: false, deny: true }],
+    ['truncated command', model({ command: 'x'.repeat(COMMAND_LIMIT), commandComplete: false }), { once: false, deny: true }],
+    ['fallback-derived', model({ commandComplete: false }), { once: false, deny: true }],
+  ])('%s', (_n, m, want) => {
+    const a = approvalActions(m, ok);
+    expect({ once: a.once, deny: a.deny }).toEqual(want);
+    expect(a.reason).toBe(want.once ? null : APPROVAL_ACTION_COPY.incomplete);
+  });
+
+  it('nothing while it can’t be answered; nothing at all when unbound', () => {
+    expect(approvalActions(model(), { canAnswer: false, health: health(false) })).toMatchObject({ once: false, deny: false, always: false });
+    const unbound = { ...health(true), approvals: { bound: false, reason: null } };
+    expect(approvalActions(model(), { canAnswer: true, health: unbound })).toEqual({
+      once: false,
+      deny: false,
+      always: false,
+      reason: APPROVAL_ACTION_COPY.unbound,
+    });
+    expect(approvalActions(model({ approvalId: 'short' }), ok).deny).toBe(false);
+  });
+
+  it('Always needs admin and a complete, safe command', () => {
+    expect(approvalActions(model(), { canAnswer: true, health: health(true) }).always).toBe(true);
+    expect(approvalActions(model(), { canAnswer: true, health: health(false) }).always).toBe(false);
+    expect(approvalActions(model({ commandComplete: false }), { canAnswer: true, health: health(true) }).always).toBe(false);
+    expect(alwaysEligibility(model({ commandComplete: false }), health(true))).toEqual({ ok: false, reason: 'incomplete_command' });
+  });
+
+  it('alwaysAllow refuses an incomplete command before any request', async () => {
+    const request = jest.fn();
+    const err = await alwaysAllow({ request }, model({ commandComplete: false })).catch((e) => e);
+    expect(err).toBeInstanceOf(AlwaysError);
+    expect(err.reason).toBe('not_eligible');
+    expect(request).not.toHaveBeenCalled();
   });
 });

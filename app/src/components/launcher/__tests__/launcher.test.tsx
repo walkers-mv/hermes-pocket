@@ -531,11 +531,11 @@ describe('validateVoiceApproval (R1/R2/R4)', () => {
     height: 120,
     buttons: [],
     artifactId: null,
-    approval: { runId: 'run_1', approvalId: VALID_APR_ID, expiresAt: null },
+    approval: { runId: 'run_1', approvalId: VALID_APR_ID, expiresAt: null, command: 'systemctl restart frigate', description: 'Restart service' },
     ...overrides,
   });
 
-  it('accepts bound once and deny when command/description is present', () => {
+  it('accepts bound once and deny with a complete structured command', () => {
     expect(validateVoiceApproval(baseCard(), 's1', 'once')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
     expect(validateVoiceApproval(baseCard(), 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
   });
@@ -552,8 +552,25 @@ describe('validateVoiceApproval (R1/R2/R4)', () => {
     ).toEqual({ ok: false, reason: 'unbound' });
   });
 
+  it.each([
+    ['description only', { command: '', description: 'Update the application' }],
+    ['whitespace command', { command: '   ', description: '' }],
+    ['command the bridge marks cut', { command: 'rm -rf /tmp/a', description: '', commandComplete: false }],
+    ['older bridge, command at the 4000 limit', { command: 'x'.repeat(4000), description: '' }],
+  ])('F1/F2: refuses once for %s, still allows deny', (_n, fields) => {
+    const card = baseCard({ approval: { runId: 'run_1', approvalId: VALID_APR_ID, expiresAt: null, ...fields } });
+    expect(validateVoiceApproval(card, 's1', 'once')).toEqual({ ok: false, reason: 'blind_approve' });
+    expect(validateVoiceApproval(card, 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
+  });
+
+  it('F2: a command only in the fallback text is display-only: once refused, deny allowed', () => {
+    const legacy = baseCard({ approval: { runId: 'run_1', approvalId: VALID_APR_ID, expiresAt: null } });
+    expect(validateVoiceApproval(legacy, 's1', 'once')).toEqual({ ok: false, reason: 'blind_approve' });
+    expect(validateVoiceApproval(legacy, 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
+  });
+
   it('R4: refuses blind approve (once) when command and description are empty, while still allowing deny', () => {
-    const empty = baseCard({ text: '' });
+    const empty = baseCard({ text: '', approval: { runId: 'run_1', approvalId: VALID_APR_ID, expiresAt: null } });
     expect(validateVoiceApproval(empty, 's1', 'once')).toEqual({ ok: false, reason: 'blind_approve' });
     expect(validateVoiceApproval(empty, 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
   });

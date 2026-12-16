@@ -240,7 +240,7 @@ describe('InboxClient', () => {
     expect(pendingFor({ approvalId: AP }, list)).toMatchObject({ command: 'rm -rf build', description: 'recursive delete' });
     expect(pendingFor({ approvalId: 'run_1:1' }, list)).toBeNull(); // never another approval of the run
     expect(pendingFor({ approvalId: null }, list)).toBeNull();
-    expect(pendingFor({ approvalId: AP }, [{ approvalId: AP, command: ' ', description: '', expiresAt: null }])).toBeNull();
+    expect(pendingFor({ approvalId: AP }, [{ approvalId: AP, command: ' ', description: '', expiresAt: null, commandComplete: false }])).toBeNull();
     expect(() => parsePendingApprovals({})).toThrow();
   });
 });

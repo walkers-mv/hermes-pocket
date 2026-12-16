@@ -38,15 +38,15 @@ const approval = (over: Partial<InboxItem> = {}) => item('approval', { sessionId
 
 describe('inbox → ApprovalCard model', () => {
   it('uses only the fetched command for this approval id (R4), never the notification’s', () => {
-    const m = approvalModelFor(approval(), { approvalId: AP, command: 'rm -rf build', description: 'recursive delete', expiresAt: 1_500, trigger: null });
+    const m = approvalModelFor(approval(), { approvalId: AP, command: 'rm -rf build', description: 'recursive delete', expiresAt: 1_500, trigger: null, commandComplete: true });
     expect(m).toMatchObject({ sessionId: 's1', runId: 'run_1', approvalId: AP, command: 'rm -rf build', description: 'recursive delete', expiresAt: 1_500, answered: null });
-    const other = approvalModelFor(approval(), { approvalId: 'f'.repeat(32), command: 'git push --force', description: '', expiresAt: 1_500 });
+    const other = approvalModelFor(approval(), { approvalId: 'f'.repeat(32), command: 'git push --force', description: '', expiresAt: 1_500, commandComplete: true });
     expect(other).toMatchObject({ command: '', description: '', expiresAt: 2_000 });
     expect(approvalModelFor(approval(), null)!.command).toBe('');
   });
 
   it('keeps the earlier expiry; resolved → answered; expired → past; unroutable → null', () => {
-    expect(approvalModelFor(approval({ expiresAt: 900 }), { approvalId: AP, command: 'x', description: '', expiresAt: 5_000 })!.expiresAt).toBe(900);
+    expect(approvalModelFor(approval({ expiresAt: 900 }), { approvalId: AP, command: 'x', description: '', expiresAt: 5_000, commandComplete: true })!.expiresAt).toBe(900);
     expect(approvalModelFor(approval({ approvalState: 'resolved' }), null)!.answered).toEqual({ choice: null });
     expect(approvalModelFor(approval({ approvalState: 'expired' }), null)!.expiresAt).toBe(0);
     expect(approvalModelFor(approval({ runId: null }), null)).toBeNull();

@@ -20,8 +20,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ApprovalContext } from '@/components/MessageBubble';
 import { VoiceMode } from '@/components/VoiceMode';
+import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
-import { approvalFromCard } from '@/lib/approvals';
+import { APPROVAL_ACTION_COPY, approvalActions, approvalFromCard } from '@/lib/approvals';
 import type { Card } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
 import { postApproval } from '@/lib/chatSurface';
@@ -57,9 +58,11 @@ export function validateVoiceApproval(
   if (choice !== 'once' && choice !== 'deny') return { ok: false, reason: 'invalid_choice' };
   const model = approvalFromCard(card, sessionId, null);
   if (!model || !model.runId || !model.approvalId) return { ok: false, reason: 'unbound' };
-  if (choice === 'once' && !model.command.trim() && !model.description.trim()) {
-    return { ok: false, reason: 'blind_approve' };
-  }
+  // F1/F2: the shared rule. Once needs the whole command (a description, or a command
+  // rebuilt from fallback text, is not enough); Deny needs only the binding.
+  const actions = approvalActions(model, { canAnswer: true });
+  if (choice === 'deny' && !actions.deny) return { ok: false, reason: 'unbound' };
+  if (choice === 'once' && !actions.once) return { ok: false, reason: 'blind_approve' };
   return { ok: true, runId: model.runId, approvalId: model.approvalId };
 }
 
@@ -101,7 +104,11 @@ function SessionChatBridge({
         err = e;
         reportError(e);
       }
-      const outcome = approvalOutcome(choice, err);
+      // F1: a refused `once` (409 approval_incomplete) leaves the approval pending; don't call it answered elsewhere.
+      const outcome: ApprovalLocal =
+        err instanceof ApiError && err.serverCode === 'approval_incomplete'
+          ? { phase: 'error', message: APPROVAL_ACTION_COPY.incomplete }
+          : approvalOutcome(choice, err);
       localsRef.current = { ...localsRef.current, [card.id]: outcome };
       setApprovalLocals((m) => ({ ...m, [card.id]: outcome }));
     },

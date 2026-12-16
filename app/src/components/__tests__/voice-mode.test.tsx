@@ -37,6 +37,8 @@ const card = parseCard({
     { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef', choice: 'deny' } },
   ],
   text: 'Approval needed: Delete a folder — rm -rf x. Answer it in an app that supports approvals; unanswered means denied.',
+  // F1/F2: the bridge's structured command is what makes Approve possible; the text is display-only.
+  approval: { command: 'rm -rf x', description: 'Delete a folder', command_complete: true },
 })!;
 
 const user = (status: ChatItem['status'] = 'sent'): ChatItem => ({ id: 'u1', role: 'user', content: 'clean up', status, tools: [] });
