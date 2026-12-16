@@ -3,6 +3,7 @@
  * and the checks. /settings renders the same SettingsBody.
  */
 import { useTheme } from '@/components/theme';
+import { StartScreenSetting } from '@/components/launcher/StartScreenSetting';
 import { DevicesSection } from '@/components/you/DevicesSection';
 import { Section, SettingsBody, SettingsLink } from '@/components/you/SettingsBody';
 
@@ -20,7 +21,7 @@ export default function YouScreen() {
       beforeDevice={
         <>
           <DevicesSection />
-          {/* Integration (lead): the launcher lane's StartScreenSetting row goes here. */}
+          <StartScreenSetting />
         </>
       }
     />

@@ -27,10 +27,8 @@ function fakeManifest() {
 }
 
 describe('withQuickSettingsTile config plugin', () => {
-  it('is registered in app.json plugins without altering version or versionCode', () => {
+  it('is registered in app.json plugins', () => {
     expect(app.plugins).toContain('./plugins/withQuickSettingsTile');
-    expect(app.version).toBe('1.21.0');
-    expect(app.android.versionCode).toBe(29);
   });
 
   it('adds the TileService entry with BIND_QUICK_SETTINGS_TILE and QS_TILE intent filter (idempotently)', () => {

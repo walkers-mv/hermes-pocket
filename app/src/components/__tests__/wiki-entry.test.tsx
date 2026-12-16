@@ -6,6 +6,9 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { redirectSystemPath } from '../../app/+native-intent';
 import RootLayout from '../../app/_layout';
 
+// The launch redirect (lib/launch.ts, expo-sqlite prefs) is covered by lib/__tests__/launch.test.ts.
+jest.mock('@/lib/launch', () => ({ useStartScreenRedirect: () => ({ pending: false }) }));
+
 const mockPush = jest.fn();
 jest.mock('expo-router', () => {
   const { Text, View } = jest.requireActual('react-native');

@@ -10,14 +10,16 @@ import { useTheme } from '@/components/theme';
 import { WikiSyncHost } from '@/components/WikiSyncHost';
 import { WikiEntryButton } from '@/components/WikiTree';
 import { AppProvider, useApp } from '@/lib/AppContext';
+import { useStartScreenRedirect } from '@/lib/launch';
 // Defines the background reconcile task at module scope (a headless start has no tree).
 import '@/lib/wikiBackground';
 
 function RootStack() {
   const { ready, creds } = useApp();
   const theme = useTheme();
-  // Integration (lead): the launcher lane's useStartScreenRedirect() call goes here, before the early return.
-  if (!ready) {
+  // Open to Launcher (You tab): a cold start with no deep link or share lands on /launcher.
+  const { pending: launchPending } = useStartScreenRedirect();
+  if (!ready || launchPending) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.bg }}>
         <ActivityIndicator color={theme.textDim} />
@@ -39,6 +41,7 @@ function RootStack() {
         <Stack.Protected guard={paired}>
           {/* RD shell: the four tabs (Chats · Work · Library · You); `/` is Chats. Everything below pushes over them. */}
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Hermes' }} />
+          <Stack.Screen name="launcher" options={{ headerShown: false, title: 'Launcher' }} />
           <Stack.Screen name="session/[id]" options={{ title: '' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
           <Stack.Screen name="settings/approval-rules" options={{ title: 'Approval rules' }} />

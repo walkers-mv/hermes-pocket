@@ -33,6 +33,8 @@ const mockRequest = jest.fn(async (path: string, init: { method?: string } = {})
 const health = (admin: boolean | null) => ({ bridge: true, upstream: true, apiVersion: 1, admin, commands: null, rules: null });
 let mockApp: Record<string, unknown>;
 jest.mock('@/lib/AppContext', () => ({ useApp: () => mockApp }));
+// The launcher setting row has its own tests (components/launcher/__tests__).
+jest.mock('@/components/launcher/StartScreenSetting', () => ({ StartScreenSetting: () => null }));
 
 beforeEach(() => {
   mockPush.mockClear();
