@@ -21,6 +21,9 @@ import {
   stateFromOn,
   toolsChipLabel,
   useToolToggles,
+  decodeToggles,
+  encodeToggles,
+  type StoredToggles,
   type ToggleStore,
 } from '../toolToggles';
 import { runDurationMs, runSummaryText, runSummaryView } from '../tools';
@@ -234,7 +237,7 @@ const SETS = [
 ];
 
 describe('sticky per-chat tool narrowing', () => {
-  let saved: Record<string, string[]>;
+  let saved: Record<string, StoredToggles>;
   let prev: ToggleStore;
   beforeEach(() => {
     resetToggleMemory();
@@ -306,20 +309,96 @@ describe('sticky per-chat tool narrowing', () => {
     await h.unmount();
   });
 
-  it('R3: a C4 allowlist naming no known toolset is stored as a restriction (conflict), not all on; reset is explicit', async () => {
-    const h = await renderHook(({ all }: { all: typeof SETS | null }) => useToolToggles('s5', all, true, ['nope']), {
-      initialProps: { all: null as typeof SETS | null },
+  describe('N1: an unmatched allowlist stays a conflict until the user resolves it', () => {
+    const A = { name: 'a', label: 'A', description: null, enabled: true };
+    const B = { name: 'b', label: 'B', description: null, enabled: true };
+    const C = { name: 'c', label: 'C', description: null, enabled: true };
+    type Sets = (typeof A)[] | null;
+    const mount = (id: string, all: Sets, initialOn: string[] | null = null) =>
+      renderHook(({ all: a }: { all: Sets }) => useToolToggles(id, a, true, initialOn), { initialProps: { all } });
+    const conflicted = (r: { status: string; conflict: boolean; narrowTo?: string[]; chipLabel: string | null }) => {
+      expect(r.status).toBe('unresolved');
+      expect(r.conflict).toBe(true);
+      expect(r.narrowTo).toBeUndefined();
+      expect(r.chipLabel).toBe('pick tools');
+    };
+
+    it('initial conflict is stored as the allowlist (versioned value, same key), not as today’s names off', async () => {
+      const h = await mount('n0', null, ['x']);
+      expect(h.result.current.status).toBe('unresolved');
+      expect(h.result.current.conflict).toBe(false); // still loading
+      await h.rerender({ all: [A, B] });
+      await waitFor(() => expect(saved.n0).toEqual({ v: 2, off: [], unmatchedOn: ['x'] }));
+      conflicted(h.result.current);
+      // The switches show everything off so the user picks.
+      expect(h.result.current.toggles).toEqual({ off: ['a', 'b'] });
+      await h.unmount();
     });
-    expect(h.result.current.status).toBe('unresolved');
-    expect(h.result.current.conflict).toBe(false); // still loading
-    await h.rerender({ all: SETS });
-    await waitFor(() => expect(saved.s5).toEqual(['web', 'terminal']));
-    expect(h.result.current.status).toBe('unresolved');
-    expect(h.result.current.conflict).toBe(true);
-    await act(async () => h.result.current.reset());
-    expect(h.result.current.status).toBe('all');
-    expect(saved.s5).toEqual([]);
-    await h.unmount();
+
+    it('1. conflict → an additional toolset appears: still a conflict (C is not silently allowed)', async () => {
+      const h = await mount('n1', [A, B], ['x']);
+      await waitFor(() => expect(h.result.current.conflict).toBe(true));
+      await h.rerender({ all: [A, B, C] });
+      conflicted(h.result.current);
+      await h.unmount();
+    });
+
+    it('2. conflict → a completely replaced inventory: still a conflict (never all tools)', async () => {
+      const h = await mount('n2', [A, B], ['x']);
+      await waitFor(() => expect(h.result.current.conflict).toBe(true));
+      await h.rerender({ all: [C] });
+      conflicted(h.result.current);
+      await h.rerender({ all: [] });
+      expect(h.result.current.status).toBe('unresolved');
+      await h.unmount();
+    });
+
+    it('3. conflict → remount (memory and kv) → changed inventory: still a conflict', async () => {
+      const h = await mount('n3', [A, B], ['x']);
+      await waitFor(() => expect(h.result.current.conflict).toBe(true));
+      await h.unmount();
+      resetToggleMemory();
+      const again = await mount('n3', null);
+      expect(again.result.current.status).toBe('unresolved'); // before any list
+      await again.rerender({ all: [C] });
+      conflicted(again.result.current);
+      await again.rerender({ all: [A, B, C] });
+      conflicted(again.result.current);
+      await again.unmount();
+    });
+
+    it('4. conflict → explicit pick: an ordinary deny-list from then on', async () => {
+      const h = await mount('n4', [A, B], ['x']);
+      await waitFor(() => expect(h.result.current.conflict).toBe(true));
+      await act(async () => h.result.current.flip('b'));
+      expect(h.result.current.status).toBe('narrowed');
+      expect(h.result.current.narrowTo).toEqual(['b']);
+      expect(saved.n4).toEqual(['a']); // plain array again
+      // Ordinary deny-list semantics (owner's decision): a later toolset is allowed.
+      await h.rerender({ all: [A, B, C] });
+      expect(h.result.current.narrowTo).toEqual(['b', 'c']);
+      await h.unmount();
+    });
+
+    it('5. conflict → Use all tools: cleared, nothing stored', async () => {
+      const h = await mount('n5', [A, B], ['x']);
+      await waitFor(() => expect(h.result.current.conflict).toBe(true));
+      await act(async () => h.result.current.reset());
+      expect(h.result.current.status).toBe('all');
+      expect(h.result.current.conflict).toBe(false);
+      expect(saved.n5).toEqual([]);
+      await h.unmount();
+    });
+
+    it('decode/encode: old arrays read as before; junk is no restriction; v2 round-trips', () => {
+      expect(decodeToggles(['a'])).toEqual({ off: ['a'] });
+      expect(decodeToggles({ v: 2, off: [], unmatchedOn: ['x'] })).toEqual({ off: [], unmatchedOn: ['x'] });
+      expect(decodeToggles({ v: 2, off: ['a'], unmatchedOn: [] })).toEqual({ off: ['a'] });
+      expect(decodeToggles({ v: 9 })).toBeNull();
+      expect(decodeToggles('a')).toBeNull();
+      expect(encodeToggles({ off: ['a'] })).toEqual(['a']);
+      expect(encodeToggles({ off: [], unmatchedOn: ['x'] })).toEqual({ v: 2, off: [], unmatchedOn: ['x'] });
+    });
   });
 
   it('never switches off the last tool; hidden toggles never narrow the send', async () => {
