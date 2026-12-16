@@ -9,8 +9,10 @@
  */
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useTheme, type Theme } from '@/components/theme';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { GlassCard } from '@/components/glass';
+import { font, typography, useTheme, type Theme } from '@/components/theme';
+import { ChipButton, PrimaryButton, youText } from '@/components/you/kit';
 import {
   hasLocale,
   MIC_EXPLAIN,
@@ -85,7 +87,7 @@ export default function VoiceDiagnosticsScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: theme.bg }} contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
       <Text style={[styles.intro, { color: theme.textDim }]}>
         Checks whether this phone can recognise speech on-device (no audio leaves the phone). Nothing is recorded.
       </Text>
@@ -120,6 +122,7 @@ export default function VoiceDiagnosticsScreen() {
           disabled={state.phase === 'checking'}
           theme={theme}
           testID="voice-run"
+          primary
         />
         <Button
           label={copied ? 'Copied' : 'Copy report'}
@@ -144,11 +147,12 @@ function Results({ facts, theme }: { facts: VoiceFacts; theme: Theme }) {
   const yn = (v: boolean | null) => (v === null ? 'unknown' : v ? 'yes' : 'no');
   return (
     <View>
-      <View style={[styles.verdict, { backgroundColor: ok ? theme.surface : theme.warnBg }]} testID="voice-verdict">
+      <GlassCard style={[styles.verdict, !ok && { backgroundColor: theme.warnBg }]} testID="voice-verdict">
         <Text style={[styles.verdictCode, { color: ok ? theme.text : theme.warnText }]}>{verdict}</Text>
-        <Text style={{ color: ok ? theme.text : theme.warnText, fontSize: 14 }}>{VERDICT_TEXT[verdict]}</Text>
+        <Text style={[styles.verdictText, { color: ok ? theme.text : theme.warnText }]}>{VERDICT_TEXT[verdict]}</Text>
         <Text style={[styles.mono, { color: theme.textDim }]}>{reason}</Text>
-      </View>
+      </GlassCard>
+      <GlassCard style={styles.rows}>
       <Row label="Device" theme={theme}>{device}</Row>
       <Row label="API level" theme={theme}>{facts.apiLevel === null ? '—' : String(facts.apiLevel)}</Row>
       <Row label="Microphone permission" theme={theme}>{facts.mic}</Row>
@@ -177,6 +181,7 @@ function Results({ facts, theme }: { facts: VoiceFacts; theme: Theme }) {
           {loc.status === 'failed' ? `query_failed:${loc.code}` : 'not queried'}
         </Row>
       )}
+      </GlassCard>
     </View>
   );
 }
@@ -192,33 +197,24 @@ function Row({ label, theme, children }: { label: string; theme: Theme; children
   );
 }
 
-function Button(props: { label: string; onPress: () => void; disabled: boolean; theme: Theme; testID: string }) {
-  const { label, onPress, disabled, theme, testID } = props;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      testID={testID}
-      style={[styles.button, { backgroundColor: theme.accent, opacity: disabled ? 0.5 : 1 }]}
-    >
-      <Text style={{ color: theme.accentText, fontSize: 15, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
-  );
+function Button(props: { label: string; onPress: () => void; disabled: boolean; theme: Theme; testID: string; primary?: boolean }) {
+  const { label, onPress, disabled, testID, primary } = props;
+  const p = { label, onPress, disabled, testID, accessibilityState: { disabled } };
+  return primary ? <PrimaryButton {...p} /> : <ChipButton {...p} />;
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 40 },
-  intro: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
+  container: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
+  intro: { fontSize: 14, lineHeight: 20, ...font('400'), marginBottom: 16 },
   center: { paddingVertical: 32, alignItems: 'center' },
-  verdict: { borderRadius: 10, padding: 14, marginBottom: 12, gap: 4 },
-  verdictCode: { fontSize: 18, fontWeight: '700', letterSpacing: 0.4 },
-  mono: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 12 },
+  verdict: { marginBottom: 12, gap: 4 },
+  verdictCode: { fontSize: 18, ...font('700'), letterSpacing: 0.4 },
+  verdictText: { fontSize: 14, ...font('400') },
+  mono: { ...youText.mono, fontSize: 12 },
+  rows: { paddingVertical: 4 },
   row: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
-  rowLabel: { fontSize: 12, fontWeight: '600' },
-  rowValue: { fontSize: 15 },
-  note: { fontSize: 13, lineHeight: 18, padding: 10, borderRadius: 8, marginTop: 12 },
+  rowLabel: { ...typography.meta, fontSize: 12, ...font('600') },
+  rowValue: { ...youText.rowValue, fontSize: 15 },
+  note: { ...typography.meta, lineHeight: 18, padding: 10, borderRadius: 12, overflow: 'hidden', marginTop: 12 },
   actions: { marginTop: 20, gap: 10 },
-  button: { borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
 });

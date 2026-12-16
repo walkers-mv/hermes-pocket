@@ -3,7 +3,9 @@
  * Persists `startScreen: 'chats' | 'launcher'` via `lib/launch.ts`.
  */
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { useTheme } from '@/components/theme';
+import { GlassCard } from '@/components/glass';
+import { typography, useTheme } from '@/components/theme';
+import { SectionLabel } from '@/components/you/kit';
 import { useStartScreen } from '@/lib/launch';
 
 export type StartScreenSettingProps = {
@@ -24,11 +26,9 @@ export function StartScreenSetting({ title, testID = 'start-screen-setting' }: S
   return (
     <View style={styles.section} testID={testID}>
       {title ? (
-        <Text style={[styles.head, { color: theme.textDim }]} accessibilityRole="header">
-          {title}
-        </Text>
+        <SectionLabel>{title}</SectionLabel>
       ) : null}
-      <View style={[styles.group, { backgroundColor: theme.surface }]}>
+      <GlassCard style={styles.group}>
         <Pressable
           onPress={() => onToggle(!enabled)}
           accessibilityRole="switch"
@@ -52,27 +52,26 @@ export function StartScreenSetting({ title, testID = 'start-screen-setting' }: S
             accessible={false}
             importantForAccessibility="no-hide-descendants"
             testID="start-screen-switch"
-            trackColor={{ false: theme.border, true: theme.accent }}
+            trackColor={{ false: theme.chipBorder, true: theme.accent }}
           />
         </Pressable>
-      </View>
+      </GlassCard>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { paddingHorizontal: 16, paddingTop: 16 },
-  head: { fontSize: 11, fontWeight: '600', letterSpacing: 0.66, textTransform: 'uppercase', marginBottom: 6 },
-  group: { borderRadius: 12, overflow: 'hidden' },
+  section: { marginBottom: 22 },
+  group: { padding: 0, overflow: 'hidden' },
   row: {
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     gap: 12,
   },
   body: { flex: 1, gap: 2 },
-  label: { fontSize: 16 },
-  detail: { fontSize: 13, lineHeight: 18 },
+  label: { ...typography.rowTitle },
+  detail: { ...typography.meta, lineHeight: 18 },
 });

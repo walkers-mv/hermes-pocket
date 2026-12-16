@@ -9,7 +9,9 @@ import { Redirect, router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Sheet } from '@/components/Sheet';
-import { useTheme } from '@/components/theme';
+import { cardStyle } from '@/components/glass';
+import { font, radii, typography, useTheme } from '@/components/theme';
+import { SectionLabel } from '@/components/you/kit';
 import { useApp } from '@/lib/AppContext';
 import { useKanbanApi, type DispatchCredential } from '@/lib/kanban';
 import { claimedLine, errorCopy, heartbeatLine, reasonCopy, seenRecently, useDispatchStatus } from '@/lib/kanbanDispatch';
@@ -72,7 +74,7 @@ export default function DispatcherScreen() {
     }
     if (!s) {
       return d.error ? (
-        <Text style={{ color: theme.danger, fontSize: 14 }} testID="dispatcher-error">
+        <Text style={[styles.text, { color: theme.danger, fontSize: 14 }]} testID="dispatcher-error">
           {errorCopy(d.error, 'Couldn’t load the dispatcher status')}
         </Text>
       ) : (
@@ -83,15 +85,15 @@ export default function DispatcherScreen() {
     const hb = s.active ? heartbeatLine(s.active.lastAliveAt, now) : null;
     return (
       <>
-        <View style={[styles.card, { backgroundColor: k.card, borderColor: k.cardBorder }]}>
+        <View style={[cardStyle(theme), styles.card, { backgroundColor: k.card, borderColor: k.cardBorder }]}>
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.big, { color: theme.text }]}>Dispatch</Text>
-              <Text style={{ color: s.enabled ? k.noteLive : k.noteWarn, fontSize: 14, marginTop: 2 }} testID="dispatcher-state">
+              <Text style={[styles.state, { color: s.enabled ? k.noteLive : k.noteWarn }]} testID="dispatcher-state">
                 {s.enabled ? (leaderOk ? 'On' : 'On, but the leader is offline') : (reasonCopy(s.reason) ?? 'Off')}
               </Text>
             </View>
-            <Switch value={s.switchedOn} disabled={busy} onValueChange={(v) => void flip(v)} accessibilityLabel="Dispatch on" testID="dispatcher-switch" />
+            <Switch value={s.switchedOn} disabled={busy} onValueChange={(v) => void flip(v)} trackColor={{ false: theme.chipBorder, true: theme.accent }} accessibilityLabel="Dispatch on" testID="dispatcher-switch" />
           </View>
           {s.reasons.length > 1 ? (
             <View style={{ gap: 2 }} testID="dispatcher-reasons">
@@ -112,19 +114,19 @@ export default function DispatcherScreen() {
           {s.active ? (
             <Pressable
               onPress={() => router.push({ pathname: '/kanban/[id]', params: { id: s.active!.taskId } })}
-              style={[styles.row, { backgroundColor: k.row }]}
+              style={[styles.row, { backgroundColor: k.row, borderColor: k.cardBorder }]}
               accessibilityRole="button"
               testID="dispatcher-active"
             >
               <View style={{ flex: 1 }}>
-                <Text style={{ color: theme.text, fontSize: 15 }}>Active task {s.active.taskId}</Text>
-                <Text style={{ color: hb?.stale ? k.noteWarn : k.noteInfo, fontSize: 13, marginTop: 2 }}>
+                <Text style={[styles.text, { color: theme.text, fontSize: 15 }]}>Active task {s.active.taskId}</Text>
+                <Text style={[styles.text, { color: hb?.stale ? k.noteWarn : k.noteInfo, fontSize: 13, marginTop: 2 }]}>
                   {[claimedLine(s.active.holder, s.active.laneName), hb?.text, s.active.cancelRequested ? 'stop requested' : null]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
               </View>
-              <Text style={{ color: k.link, fontSize: 16 }}>›</Text>
+              <Text style={[styles.text, { color: k.link, fontSize: 16 }]}>›</Text>
             </Pressable>
           ) : (
             <Row label="Active task" value="none" testID="dispatcher-active-none" />
@@ -133,15 +135,15 @@ export default function DispatcherScreen() {
 
         <Section label="Allowlist">
           {s.allowlist.error ? (
-            <Text style={{ color: k.noteWarn, fontSize: 14 }} testID="allowlist-error">
+            <Text style={[styles.text, { color: k.noteWarn, fontSize: 14 }]} testID="allowlist-error">
               {s.allowlist.error}
             </Text>
           ) : null}
           {s.allowlist.repos.length === 0 && !s.allowlist.error ? <Text style={[styles.dim, { color: k.noteInfo }]}>No repos.</Text> : null}
           {s.allowlist.repos.map((r) => (
             <View key={r.name} style={[styles.row, { backgroundColor: k.row }]} testID={`allow-${r.name}`}>
-              <Text style={{ color: theme.text, fontSize: 15, flex: 1 }}>{r.name}</Text>
-              <Text style={{ color: k.noteInfo, fontSize: 13 }}>{r.merge === 'approve' ? 'merges after you approve' : 'never merges'}</Text>
+              <Text style={[styles.text, { color: theme.text, fontSize: 15, flex: 1 }]}>{r.name}</Text>
+              <Text style={[styles.text, { color: k.noteInfo, fontSize: 13 }]}>{r.merge === 'approve' ? 'merges after you approve' : 'never merges'}</Text>
             </View>
           ))}
           {s.allowlist.sha ? (
@@ -157,14 +159,14 @@ export default function DispatcherScreen() {
           {s.credentials.map((c) => (
             <View key={c.id} style={[styles.row, { backgroundColor: k.row }]} testID={`cred-${c.id}`}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: theme.text, fontSize: 15 }}>{c.name}</Text>
-                <Text style={{ color: k.noteInfo, fontSize: 13, marginTop: 2 }}>
+                <Text style={[styles.text, { color: theme.text, fontSize: 15 }]}>{c.name}</Text>
+                <Text style={[styles.text, { color: k.noteInfo, fontSize: 13, marginTop: 2 }]}>
                   {[c.scope, c.revokedAt ? `revoked ${relativeTime(c.revokedAt, now)}` : c.lastUsedAt ? `used ${relativeTime(c.lastUsedAt, now)}` : 'never used'].join(' · ')}
                 </Text>
               </View>
               {c.revokedAt ? null : (
-                <Pressable onPress={() => setRevoking(c)} style={[styles.revoke, { borderColor: theme.danger }]} accessibilityRole="button" testID={`revoke-${c.id}`}>
-                  <Text style={{ color: theme.danger, fontSize: 14, fontWeight: '500' }}>Revoke</Text>
+                <Pressable onPress={() => setRevoking(c)} style={[styles.revoke, { borderColor: theme.danger, backgroundColor: theme.surface }]} accessibilityRole="button" testID={`revoke-${c.id}`}>
+                  <Text style={[styles.revokeText, { color: theme.danger }]}>Revoke</Text>
                 </Pressable>
               )}
             </View>
@@ -175,7 +177,7 @@ export default function DispatcherScreen() {
   })();
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ title: 'Dispatcher' }} />
       <ScrollView
         contentContainerStyle={styles.body}
@@ -192,7 +194,7 @@ export default function DispatcherScreen() {
         testID="dispatcher"
       >
         {notice ? (
-          <Text style={{ color: k.noteWarn, fontSize: 13 }} testID="dispatcher-notice">
+          <Text style={[styles.text, { color: k.noteWarn, fontSize: 13 }]} testID="dispatcher-notice">
             {notice}
           </Text>
         ) : null}
@@ -200,7 +202,7 @@ export default function DispatcherScreen() {
       </ScrollView>
       <Sheet visible={revoking !== null} title={`Revoke ${revoking?.name ?? ''}?`} onClose={() => setRevoking(null)}>
         <View style={styles.sheetBody}>
-          <Text style={{ color: theme.text, fontSize: 15, lineHeight: 21 }}>
+          <Text style={[styles.text, { color: theme.text, fontSize: 15, lineHeight: 21 }]}>
             It stops working at once. A new one has to be made on the box (hermes-mobile service-token).
           </Text>
           <Pressable
@@ -209,7 +211,7 @@ export default function DispatcherScreen() {
             accessibilityRole="button"
             testID="revoke-confirm"
           >
-            <Text style={{ color: theme.onDanger, fontSize: 15, fontWeight: '500' }}>Revoke</Text>
+            <Text style={[styles.confirmText, { color: theme.onDanger }]}>Revoke</Text>
           </Pressable>
         </View>
       </Sheet>
@@ -218,10 +220,9 @@ export default function DispatcherScreen() {
 }
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
-  const theme = useTheme();
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionLabel, { color: theme.kanban.noteInfo }]}>{label}</Text>
+      <SectionLabel style={styles.sectionLabel}>{label}</SectionLabel>
       {children}
     </View>
   );
@@ -231,23 +232,28 @@ function Row({ label, value, warn, testID }: { label: string; value: string; war
   const theme = useTheme();
   const k = theme.kanban;
   return (
-    <View style={[styles.row, { backgroundColor: k.row }]} testID={testID}>
-      <Text style={{ color: theme.text, fontSize: 15, flex: 1 }}>{label}</Text>
-      <Text style={{ color: warn ? k.noteWarn : k.noteInfo, fontSize: 14 }}>{value}</Text>
+    <View style={[styles.row, { backgroundColor: k.row, borderColor: k.cardBorder }]} testID={testID}>
+      <Text style={[styles.text, { color: theme.text, fontSize: 15, flex: 1 }]}>{label}</Text>
+      <Text style={[styles.text, { color: warn ? k.noteWarn : k.noteInfo, fontSize: 14 }]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 16, gap: 16 },
-  card: { padding: 14, borderRadius: 14, borderWidth: 1, gap: 8 },
+  flex: { flex: 1 },
+  text: { ...font('400') },
+  body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32, gap: 18 },
+  card: { padding: 16, gap: 8 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  big: { fontSize: 17, fontWeight: '600' },
-  dim: { fontSize: 13, lineHeight: 18 },
-  section: { gap: 6 },
-  sectionLabel: { fontSize: 13, fontWeight: '700' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 12 },
-  revoke: { height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  big: { ...typography.rowTitle, fontSize: 17 },
+  state: { fontSize: 14, ...font('500'), marginTop: 2 },
+  dim: { ...typography.meta, lineHeight: 18 },
+  section: { gap: 8 },
+  sectionLabel: { marginBottom: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.input, borderWidth: 1 },
+  revoke: { height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  revokeText: { fontSize: 14, ...font('600') },
   sheetBody: { paddingHorizontal: 16, paddingTop: 4, gap: 10 },
-  confirm: { height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  confirm: { height: 44, borderRadius: radii.iconButton, alignItems: 'center', justifyContent: 'center' },
+  confirmText: { fontSize: 15, ...font('600') },
 });

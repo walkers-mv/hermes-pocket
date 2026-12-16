@@ -1,6 +1,8 @@
 import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useTheme } from '../theme';
+import { GlassCard } from '@/components/glass';
+import { font, typography, useTheme } from '../theme';
+import { SectionLabel } from './kit';
 
 /** A plain list row that opens a route (tab stubs, the You tab). 52dp tall. */
 export type LinkRow = { key: string; label: string; detail?: string | null; href: Href; testID?: string };
@@ -10,11 +12,9 @@ export function LinkRows({ title, rows }: { title?: string; rows: LinkRow[] }) {
   return (
     <View style={styles.section}>
       {title ? (
-        <Text style={[styles.head, { color: theme.textDim }]} accessibilityRole="header">
-          {title}
-        </Text>
+        <SectionLabel>{title}</SectionLabel>
       ) : null}
-      <View style={[styles.group, { backgroundColor: theme.surface }]}>
+      <GlassCard style={styles.group}>
         {rows.map((r, i) => (
           <Pressable
             key={r.key}
@@ -38,23 +38,22 @@ export function LinkRows({ title, rows }: { title?: string; rows: LinkRow[] }) {
                 </Text>
               ) : null}
             </View>
-            <Text style={[styles.chev, { color: theme.textDim }]} accessibilityElementsHidden importantForAccessibility="no">
+            <Text style={[styles.chev, { color: theme.link }]} accessibilityElementsHidden importantForAccessibility="no">
               ›
             </Text>
           </Pressable>
         ))}
-      </View>
+      </GlassCard>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   section: { paddingHorizontal: 16, paddingTop: 16 },
-  head: { fontSize: 11, fontWeight: '600', letterSpacing: 0.66, textTransform: 'uppercase', marginBottom: 6 },
-  group: { borderRadius: 12, overflow: 'hidden' },
-  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
-  rowBody: { flex: 1, gap: 2 },
-  label: { fontSize: 16 },
-  detail: { fontSize: 13 },
-  chev: { fontSize: 20 },
+  group: { padding: 0, overflow: 'hidden' },
+  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  rowBody: { flex: 1, gap: 3 },
+  label: { ...typography.rowTitle },
+  detail: { ...typography.meta },
+  chev: { fontSize: 20, ...font('400') },
 });

@@ -7,7 +7,8 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 import { useApp } from '@/lib/AppContext';
 import { canRevoke, fetchAgentStatus, revokeDevice, revokeErrorText, routeMissing, type Device } from '@/lib/agent';
 import { relativeTime } from '@/lib/time';
-import { useTheme } from '../theme';
+import { font, useTheme } from '../theme';
+import { youText } from './kit';
 import { Section } from './SettingsBody';
 
 const when = (s: number | null) => {
@@ -82,7 +83,7 @@ export function DevicesSection() {
               {error}
             </Text>
             <Pressable onPress={retry} accessibilityRole="button" accessibilityLabel="Load devices again" style={styles.action} testID="devices-retry">
-              <Text style={{ color: theme.link, fontWeight: '600' }}>Retry</Text>
+              <Text style={[youText.link, { color: theme.link }]}>Retry</Text>
             </Pressable>
           </View>
         ) : online ? (
@@ -117,7 +118,7 @@ export function DevicesSection() {
                   testID={`you-revoke-${d.id}`}
                   style={styles.action}
                 >
-                  <Text style={{ color: theme.danger, fontWeight: '600' }}>Revoke</Text>
+                  <Text style={[youText.link, { color: theme.danger }]}>Revoke</Text>
                 </Pressable>
               ))}
           </View>
@@ -130,8 +131,8 @@ export function DevicesSection() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, minHeight: 52 },
-  label: { fontSize: 15 },
-  dim: { fontSize: 13 },
+  label: { fontSize: 16, ...font('500') },
+  dim: { ...youText.meta },
   loading: { paddingVertical: 12 },
   action: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
 });

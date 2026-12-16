@@ -4,10 +4,12 @@
  * sheet that shows the exact diff, then a PUT with the etag (lib/approvalRules.ts).
  */
 import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Sheet } from '@/components/Sheet';
-import { useTheme, type Theme } from '@/components/theme';
+import { GlassCard } from '@/components/glass';
+import { font, radii, typography, useTheme, type Theme } from '@/components/theme';
+import { SectionLabel, youText } from '@/components/you/kit';
 import { RulesBanner } from '@/components/RulesBanner';
 import { useApp } from '@/lib/AppContext';
 import {
@@ -63,7 +65,7 @@ export default function ApprovalRulesScreen() {
 
   if (state.phase === 'loading') {
     return (
-      <Centered theme={theme}>
+      <Centered>
         <ActivityIndicator color={theme.textDim} />
         {state.notice ? <Text style={[styles.centerText, { color: theme.textDim }]}>{state.notice}</Text> : null}
       </Centered>
@@ -71,7 +73,7 @@ export default function ApprovalRulesScreen() {
   }
   if (state.phase === 'unavailable') {
     return (
-      <Centered theme={theme}>
+      <Centered>
         <RulesBanner rules={rulesHealth} />
         <Text style={[styles.centerTitle, { color: theme.text }]} testID="rules-unavailable">
           {COPY.unavailable}
@@ -82,11 +84,11 @@ export default function ApprovalRulesScreen() {
   }
   if (state.phase === 'error') {
     return (
-      <Centered theme={theme}>
+      <Centered>
         <Text style={[styles.centerTitle, { color: theme.text }]}>Couldn’t load the rules</Text>
         <Text style={[styles.centerText, { color: theme.textDim }]}>{state.message}</Text>
         <Pressable onPress={() => void reload()} accessibilityRole="button" style={styles.link}>
-          <Text style={{ color: theme.link, fontSize: 15 }}>Try again</Text>
+          <Text style={[youText.link, { color: theme.link }]}>Try again</Text>
         </Pressable>
       </Centered>
     );
@@ -99,7 +101,7 @@ export default function ApprovalRulesScreen() {
   const editable = doc.patterns.filter((p) => !p.hardline);
 
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={['bottom']} style={styles.flex}>
       <ScrollView
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
@@ -128,17 +130,17 @@ export default function ApprovalRulesScreen() {
             testID="rules-notice"
             style={[styles.note, { backgroundColor: theme.warnBg }]}
           >
-            <Text style={{ color: theme.warnText, fontSize: 13, lineHeight: 18 }}>{notice}</Text>
+            <Text style={[youText.meta, { color: theme.warnText }]}>{notice}</Text>
           </Pressable>
         ) : null}
 
-        <Section title="Mode" theme={theme}>
+        <Section title="Mode">
           <Row label="Approval mode" value={doc.mode ?? 'Not set'} theme={theme} />
           {doc.mode === 'smart' ? (
             <View style={[styles.note, { backgroundColor: theme.warnBg }]} testID="smart-banner">
-              <Text style={{ color: theme.warnText, fontSize: 13, lineHeight: 18 }}>{COPY.smartBanner}</Text>
+              <Text style={[youText.meta, { color: theme.warnText }]}>{COPY.smartBanner}</Text>
               <Pressable onPress={() => propose({ type: 'mode', mode: 'manual' })} disabled={locked} accessibilityRole="button" style={styles.link}>
-                <Text style={{ color: theme.link, fontSize: 15, fontWeight: '600' }}>{COPY.switchToManual}</Text>
+                <Text style={[youText.link, { color: theme.link }]}>{COPY.switchToManual}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -146,16 +148,16 @@ export default function ApprovalRulesScreen() {
         </Section>
 
         {suggestions.length > 0 && (
-          <Section title="Suggestions" theme={theme}>
+          <Section title="Suggestions">
             {suggestions.map((s) => (
               <View key={s.key} style={styles.suggestion} testID={`suggestion-${s.key}`}>
-                <Text style={{ color: theme.text, fontSize: 14, lineHeight: 19 }}>{suggestionText(s)}</Text>
+                <Text style={[styles.suggestionText, { color: theme.text }]}>{suggestionText(s)}</Text>
                 <View style={styles.buttons}>
                   <Pressable onPress={() => dismiss(s.key)} accessibilityRole="button" hitSlop={8}>
-                    <Text style={{ color: theme.textDim, fontSize: 15 }}>Dismiss</Text>
+                    <Text style={[youText.link, font('500'), { color: theme.textDim }]}>Dismiss</Text>
                   </Pressable>
                   <Pressable onPress={() => propose({ type: 'pattern', key: s.key, rule: 'auto' })} disabled={locked} accessibilityRole="button" hitSlop={8}>
-                    <Text style={{ color: theme.link, fontSize: 15, fontWeight: '600' }}>Accept</Text>
+                    <Text style={[youText.link, { color: theme.link }]}>Accept</Text>
                   </Pressable>
                 </View>
               </View>
@@ -163,7 +165,7 @@ export default function ApprovalRulesScreen() {
           </Section>
         )}
 
-        <Section title="Command categories" theme={theme}>
+        <Section title="Command categories">
           {editable.map((p) => (
             <PatternItem key={p.key} p={p} theme={theme} disabled={locked} onPick={(rule) => propose({ type: 'pattern', key: p.key, rule })} />
           ))}
@@ -171,7 +173,7 @@ export default function ApprovalRulesScreen() {
         </Section>
 
         {hard.length > 0 && (
-          <Section title="Always blocked" theme={theme}>
+          <Section title="Always blocked">
             <Text style={[styles.dim, { color: theme.textDim }]}>{COPY.hardline}</Text>
             {hard.map((p) => (
               <View key={p.key} style={styles.patternRow} testID={`hardline-${p.key}`} accessibilityLabel={`${p.description}, always blocked, locked`}>
@@ -182,7 +184,7 @@ export default function ApprovalRulesScreen() {
           </Section>
         )}
 
-        <Section title="Your command rules" theme={theme}>
+        <Section title="Your command rules">
           {doc.custom.length === 0 && (
             <Text style={[styles.dim, { color: theme.textDim }]}>
               None yet. A rule matches a command pattern, e.g. <Text style={styles.mono}>git status*</Text>.
@@ -205,7 +207,7 @@ export default function ApprovalRulesScreen() {
             style={styles.link}
             testID="add-custom"
           >
-            <Text style={{ color: theme.link, fontSize: 15 }}>Add a rule…</Text>
+            <Text style={[youText.link, { color: theme.link }]}>Add a rule…</Text>
           </Pressable>
         </Section>
       </ScrollView>
@@ -241,10 +243,10 @@ function ConfirmSheet({ state, onCancel, onSave }: { state: RulesState; onCancel
         ))}
         <View style={[styles.buttons, styles.sheetButtons]}>
           <Pressable onPress={onCancel} disabled={saving} accessibilityRole="button" hitSlop={8}>
-            <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
+            <Text style={[youText.link, font('500'), { color: theme.textDim }]}>Cancel</Text>
           </Pressable>
           <Pressable onPress={onSave} disabled={saving} accessibilityRole="button" hitSlop={8} testID="confirm-save">
-            {saving ? <ActivityIndicator color={theme.accent} /> : <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Save</Text>}
+            {saving ? <ActivityIndicator color={theme.link} /> : <Text style={[youText.link, { color: theme.link }]}>Save</Text>}
           </Pressable>
         </View>
       </View>
@@ -291,16 +293,16 @@ function GlobEditor({
         placeholder="git status*"
         placeholderTextColor={theme.textDim}
         testID="glob-input"
-        style={[styles.input, styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border }]}
+        style={[styles.input, styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}
       />
       <Segmented options={['auto', 'block']} value={rule} onPick={(r) => setRule(r as CustomRule)} theme={theme} />
-      {error ? <Text style={{ color: theme.danger, fontSize: 13, marginTop: 6 }}>{error}</Text> : null}
+      {error ? <Text style={[youText.meta, styles.errorText, { color: theme.danger }]}>{error}</Text> : null}
       <View style={[styles.buttons, styles.sheetButtons]}>
         <Pressable onPress={onClose} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
+          <Text style={[youText.link, font('500'), { color: theme.textDim }]}>Cancel</Text>
         </Pressable>
         <Pressable onPress={submit} accessibilityRole="button" hitSlop={8} testID="glob-done">
-          <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Review</Text>
+          <Text style={[youText.link, { color: theme.link }]}>Review</Text>
         </Pressable>
       </View>
     </Sheet>
@@ -319,15 +321,15 @@ function PatternItem({ p, theme, disabled, onPick }: { p: PatternRow; theme: The
 function CustomItem({ c, theme, disabled, onEdit, onDelete }: { c: CustomRow; theme: Theme; disabled: boolean; onEdit: () => void; onDelete: () => void }) {
   return (
     <View style={styles.customRow} testID={`custom-${c.glob}`}>
-      <Text style={[styles.mono, styles.flex, { color: theme.text, fontSize: 14 }]} numberOfLines={2}>
+      <Text style={[styles.mono, styles.flex, styles.glob, { color: theme.text }]} numberOfLines={2}>
         {c.glob}
       </Text>
-      <Text style={{ color: c.rule === 'block' ? theme.danger : theme.textDim, fontSize: 13 }}>{RULE_LABEL[c.rule]}</Text>
+      <Text style={[youText.meta, { color: c.rule === 'block' ? theme.danger : theme.textDim }]}>{RULE_LABEL[c.rule]}</Text>
       <Pressable onPress={onEdit} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Edit ${c.glob}`} hitSlop={8}>
-        <Text style={{ color: theme.link, fontSize: 14 }}>Edit</Text>
+        <Text style={[styles.inlineAction, { color: theme.link }]}>Edit</Text>
       </Pressable>
       <Pressable onPress={onDelete} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Delete ${c.glob}`} hitSlop={8}>
-        <Text style={{ color: theme.danger, fontSize: 14 }}>Delete</Text>
+        <Text style={[styles.inlineAction, { color: theme.danger }]}>Delete</Text>
       </Pressable>
     </View>
   );
@@ -349,7 +351,7 @@ function Segmented({
   label?: string;
 }) {
   return (
-    <View style={[styles.segment, { borderColor: theme.border }]} accessibilityRole="radiogroup">
+    <View style={[styles.segment, { borderColor: theme.chipBorder, backgroundColor: theme.surface }]} accessibilityRole="radiogroup">
       {options.map((o) => {
         const on = o === value;
         return (
@@ -362,7 +364,7 @@ function Segmented({
             accessibilityLabel={label ? `${label}: ${RULE_LABEL[o]}` : RULE_LABEL[o]}
             style={[styles.segmentItem, on && { backgroundColor: o === 'block' ? theme.danger : theme.accent }]}
           >
-            <Text style={{ color: on ? theme.accentText : theme.text, fontSize: 13, fontWeight: on ? '600' : '400' }}>{RULE_LABEL[o]}</Text>
+            <Text style={[styles.segmentText, on ? font('600') : font('500'), { color: on ? (o === 'block' && !theme.dark ? theme.onDanger : theme.accentText) : theme.text }]}>{RULE_LABEL[o]}</Text>
           </Pressable>
         );
       })}
@@ -370,15 +372,15 @@ function Segmented({
   );
 }
 
-function Centered({ theme, children }: { theme: Theme; children: ReactNode }) {
-  return <View style={[styles.center, { backgroundColor: theme.bg }]}>{children}</View>;
+function Centered({ children }: { children: ReactNode }) {
+  return <View style={styles.center}>{children}</View>;
 }
 
-function Section({ title, theme, children }: { title: string; theme: Theme; children: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.textDim }]}>{title.toUpperCase()}</Text>
-      <View style={[styles.card, { backgroundColor: theme.surface }]}>{children}</View>
+      <SectionLabel>{title.toUpperCase()}</SectionLabel>
+      <GlassCard style={styles.card}>{children}</GlassCard>
     </View>
   );
 }
@@ -387,36 +389,40 @@ function Row({ label, value, theme, testID }: { label: string; value: string; th
   return (
     <View style={styles.row} testID={testID}>
       <Text style={[styles.rowLabel, { color: theme.textDim }]}>{label}</Text>
-      <Text style={{ color: theme.text, fontSize: 15 }}>{value}</Text>
+      <Text style={[youText.rowValue, { color: theme.text }]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  body: { padding: 16, paddingBottom: 40 },
-  intro: { fontSize: 13, lineHeight: 18, marginBottom: 16, marginHorizontal: 4 },
+  body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
+  intro: { ...typography.meta, lineHeight: 19, marginBottom: 18, marginHorizontal: 4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
-  centerTitle: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
-  centerText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 12, fontWeight: '600', letterSpacing: 0.6, marginBottom: 6, marginLeft: 4 },
-  card: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 },
-  row: { paddingVertical: 8 },
-  rowLabel: { fontSize: 12, marginBottom: 2 },
-  note: { padding: 10, borderRadius: 8, marginVertical: 6 },
+  centerTitle: { fontSize: 17, ...font('600'), textAlign: 'center' },
+  centerText: { fontSize: 14, lineHeight: 20, ...font('400'), textAlign: 'center' },
+  section: { marginBottom: 22 },
+  card: { paddingHorizontal: 16, paddingVertical: 8 },
+  row: { paddingVertical: 8, gap: 4 },
+  rowLabel: { ...typography.meta },
+  note: { padding: 10, borderRadius: 12, marginVertical: 6 },
   link: { paddingVertical: 8 },
-  dim: { fontSize: 13, lineHeight: 18, paddingVertical: 6 },
-  mono: { fontFamily: 'monospace' },
-  suggestion: { paddingVertical: 8, gap: 6 },
+  dim: { ...typography.meta, lineHeight: 18, paddingVertical: 6 },
+  mono: { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace' },
+  glob: { fontSize: 14 },
+  suggestion: { paddingVertical: 8, gap: 8 },
+  suggestionText: { fontSize: 14, lineHeight: 20, ...font('400') },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 24 },
   sheetButtons: { marginTop: 16, marginBottom: 4 },
-  patternRow: { paddingVertical: 8, gap: 6 },
-  patternLabel: { fontSize: 15 },
-  lockedTag: { fontSize: 13, fontWeight: '600' },
+  patternRow: { paddingVertical: 10, gap: 8 },
+  patternLabel: { fontSize: 15, ...font('500') },
+  lockedTag: { fontSize: 13, ...font('600') },
   customRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  segment: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, overflow: 'hidden', alignSelf: 'flex-start' },
-  segmentItem: { paddingHorizontal: 14, paddingVertical: 6 },
-  diffLine: { fontSize: 14, lineHeight: 20, paddingVertical: 3 },
-  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, fontSize: 15, marginVertical: 8 },
+  inlineAction: { fontSize: 14, ...font('600') },
+  segment: { flexDirection: 'row', borderWidth: 1, borderRadius: radii.chip, padding: 3, gap: 3, overflow: 'hidden', alignSelf: 'flex-start' },
+  segmentItem: { paddingHorizontal: 16, minHeight: 32, borderRadius: radii.chip - 3, justifyContent: 'center' },
+  segmentText: { fontSize: 13 },
+  diffLine: { fontSize: 14, lineHeight: 20, ...font('400'), paddingVertical: 3 },
+  input: { borderWidth: 1, borderRadius: radii.input, minHeight: 48, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15, marginVertical: 8 },
+  errorText: { marginTop: 6 },
 });

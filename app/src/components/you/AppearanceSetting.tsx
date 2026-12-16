@@ -1,8 +1,10 @@
 /**
  * You → Appearance: System / Light / Dark (lib/appearance.ts).
  */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useTheme } from '@/components/theme';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { GlassCard } from '@/components/glass';
+import { font, radii, sizes, useTheme } from '@/components/theme';
+import { SectionLabel } from './kit';
 import { useAppearance, type AppearancePref } from '@/lib/appearance';
 
 const OPTIONS: { value: AppearancePref; label: string }[] = [
@@ -16,10 +18,8 @@ export function AppearanceSetting() {
   const [pref, setPref] = useAppearance();
   return (
     <View style={styles.section} testID="appearance-setting">
-      <Text style={[styles.head, { color: theme.textDim }]} accessibilityRole="header">
-        Appearance
-      </Text>
-      <View style={[styles.group, { backgroundColor: theme.surface }]} accessibilityRole="radiogroup">
+      <SectionLabel>Appearance</SectionLabel>
+      <GlassCard style={styles.group} accessibilityRole="radiogroup">
         {OPTIONS.map((o) => {
           const on = pref === o.value;
           return (
@@ -33,22 +33,21 @@ export function AppearanceSetting() {
               style={({ pressed }) => [
                 styles.opt,
                 { backgroundColor: on ? theme.accent : pressed ? theme.surfaceAlt : 'transparent' },
+                on && Platform.OS === 'ios' && { shadowColor: theme.accent, shadowOpacity: 0.45, shadowRadius: theme.glow.radius / 2, shadowOffset: { width: 0, height: 0 } },
               ]}
             >
-              <Text style={[styles.optText, { color: on ? theme.accentText : theme.text }, on && styles.bold]}>{o.label}</Text>
+              <Text style={[styles.optText, { color: on ? theme.accentText : theme.text }, on ? font('600') : font('500')]}>{o.label}</Text>
             </Pressable>
           );
         })}
-      </View>
+      </GlassCard>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { paddingHorizontal: 16, paddingTop: 16 },
-  head: { fontSize: 11, fontWeight: '600', letterSpacing: 0.66, textTransform: 'uppercase', marginBottom: 6 },
-  group: { borderRadius: 12, overflow: 'hidden', flexDirection: 'row', padding: 4, gap: 4 },
-  opt: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  section: { marginBottom: 22 },
+  group: { flexDirection: 'row', padding: 5, gap: 5, borderRadius: radii.chip + 5 },
+  opt: { flex: 1, minHeight: Math.max(44, sizes.chip), borderRadius: radii.chip, alignItems: 'center', justifyContent: 'center' },
   optText: { fontSize: 15 },
-  bold: { fontWeight: '700' },
 });

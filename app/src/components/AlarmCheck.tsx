@@ -6,8 +6,10 @@
  * Shows what the module reports (exact allowed, armed keys); never logs or sends anything.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, PermissionsAndroid, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useTheme, type Theme } from '@/components/theme';
+import { AppState, PermissionsAndroid, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { GlassCard } from '@/components/glass';
+import { font, typography, useTheme, type Theme } from '@/components/theme';
+import { ChipButton, PrimaryButton } from '@/components/you/kit';
 import { checkItems, type Alarms, type NotShown } from '@/lib/alarms';
 
 type Facts = { exact: boolean; keys: string[]; notifications: boolean | null; startup: string | null; notShown: NotShown };
@@ -100,7 +102,7 @@ export function AlarmCheck({ alarms }: { alarms: Alarms }) {
 
   if (!alarms.supported) {
     return (
-      <ScrollView style={{ backgroundColor: theme.bg }} contentContainerStyle={styles.container}>
+      <ScrollView contentContainerStyle={styles.container}>
         <Text style={[styles.note, { color: theme.warnText, backgroundColor: theme.warnBg }]} testID="alarm-unsupported">
           Local alarms need the Android app build with the alarms module.
         </Text>
@@ -109,12 +111,12 @@ export function AlarmCheck({ alarms }: { alarms: Alarms }) {
   }
 
   return (
-    <ScrollView style={{ backgroundColor: theme.bg }} contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
       <Text style={[styles.intro, { color: theme.textDim }]}>
         Arms a test reminder 2 minutes from now and a test alarm 3 minutes from now. They fire with no network. Try:
         lock the phone and wait; arm, then reboot; turn exact alarms off, arm, then turn them back on.
       </Text>
-      <Text style={[styles.note, { color: theme.textDim, backgroundColor: theme.surface }]} testID="alarm-replaces">
+      <Text style={[styles.note, { color: theme.textDim, backgroundColor: theme.surface, borderColor: theme.chipBorder, borderWidth: 1 }]} testID="alarm-replaces">
         Arming the test replaces any reminders already armed on this phone until the next sync.
       </Text>
 
@@ -134,6 +136,7 @@ export function AlarmCheck({ alarms }: { alarms: Alarms }) {
         </Text>
       ) : null}
 
+      <GlassCard style={styles.rows}>
       <Row label="Start-up check (1.11.1)" theme={theme} testID="alarm-startup">
         {facts === null ? '…' : facts.startup ? facts.startup : 'OK, no start-up error recorded'}
       </Row>
@@ -155,9 +158,10 @@ export function AlarmCheck({ alarms }: { alarms: Alarms }) {
           {`armed ${hhmmss(last.at)} · ${last.armed} armed · ${last.exact ? 'exact' : 'inexact'}`}
         </Row>
       ) : null}
+      </GlassCard>
 
       <View style={styles.actions}>
-        <Button label="Arm test (2 min + 3 min)" onPress={() => void onArm()} disabled={busy} theme={theme} testID="alarm-arm" />
+        <Button label="Arm test (2 min + 3 min)" onPress={() => void onArm()} disabled={busy} theme={theme} testID="alarm-arm" primary />
         <Button
           label="Open Alarms & reminders settings"
           onPress={() => void run(() => alarms.openExactAlarmSettings())}
@@ -207,29 +211,19 @@ function Row({ label, theme, children, testID }: { label: string; theme: Theme; 
   );
 }
 
-function Button(props: { label: string; onPress: () => void; disabled: boolean; theme: Theme; testID: string }) {
-  const { label, onPress, disabled, theme, testID } = props;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      testID={testID}
-      style={[styles.button, { backgroundColor: theme.accent, opacity: disabled ? 0.5 : 1 }]}
-    >
-      <Text style={{ color: theme.accentText, fontSize: 15, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
-  );
+function Button(props: { label: string; onPress: () => void; disabled: boolean; theme: Theme; testID: string; primary?: boolean }) {
+  const { label, onPress, disabled, testID, primary } = props;
+  const p = { label, onPress, disabled, testID, accessibilityState: { disabled } };
+  return primary ? <PrimaryButton {...p} /> : <ChipButton {...p} />;
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 40 },
-  intro: { fontSize: 14, lineHeight: 20, marginBottom: 12 },
+  container: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
+  intro: { fontSize: 14, lineHeight: 20, ...font('400'), marginBottom: 12 },
+  rows: { paddingVertical: 4 },
   row: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
-  rowLabel: { fontSize: 12, fontWeight: '600' },
-  rowValue: { fontSize: 15 },
-  note: { fontSize: 13, lineHeight: 18, padding: 10, borderRadius: 8, marginBottom: 12 },
+  rowLabel: { ...typography.meta, fontSize: 12, ...font('600') },
+  rowValue: { fontSize: 15, ...font('400') },
+  note: { ...typography.meta, lineHeight: 18, padding: 10, borderRadius: 12, overflow: 'hidden', marginBottom: 12 },
   actions: { marginTop: 20, gap: 10 },
-  button: { borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
 });

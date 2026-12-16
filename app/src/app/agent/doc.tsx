@@ -8,7 +8,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Markdown } from '@/components/Markdown';
-import { useTheme } from '@/components/theme';
+import { font, typography, useTheme } from '@/components/theme';
+import { youText } from '@/components/you/kit';
 import { DOC_FILES, DOC_TITLES, fetchAgentMemory, isDocKey, routeMissing, type AgentMemory } from '@/lib/agent';
 import { useApp } from '@/lib/AppContext';
 import { relativeTime } from '@/lib/time';
@@ -41,13 +42,13 @@ export default function AgentDocScreen() {
   const partError = mem?.errors.find((e) => e.part === key)?.message ?? null;
   const r = doc?.mtime != null ? relativeTime(doc.mtime) : null;
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={['bottom']} style={styles.flex}>
       <Stack.Screen options={{ title: DOC_TITLES[key] }} />
       {error ? (
         <View style={styles.center}>
           <Text style={[styles.dim, { color: theme.textDim }]}>{error}</Text>
           <Pressable onPress={() => (setError(null), setAttempt((n) => n + 1))} accessibilityRole="button" style={styles.button}>
-            <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
+            <Text style={[youText.link, { color: theme.link }]}>Try again</Text>
           </Pressable>
         </View>
       ) : !mem ? (
@@ -73,8 +74,8 @@ export default function AgentDocScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  content: { padding: 16, paddingBottom: 32 },
-  meta: { fontSize: 12, marginBottom: 12 },
-  dim: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
+  meta: { ...typography.meta, fontSize: 12, marginBottom: 12 },
+  dim: { fontSize: 14, lineHeight: 20, ...font('400'), textAlign: 'center' },
   button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, marginTop: 8 },
 });

@@ -13,7 +13,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { RulesBanner } from '@/components/RulesBanner';
 import { Sheet } from '@/components/Sheet';
-import { useTheme, type Theme } from '@/components/theme';
+import { GlassCard } from '@/components/glass';
+import { font, typography, useTheme, type Theme } from '@/components/theme';
+import { SectionLabel, youText } from '@/components/you/kit';
 import {
   canRevoke,
   crashRow,
@@ -107,7 +109,7 @@ export default function AgentScreen() {
   const failed = (part: string) => status?.errors.find((e) => e.part === part)?.message ?? null;
 
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={['bottom']} style={styles.flex}>
       <ConnectionBanner />
       <ScrollView
         contentContainerStyle={styles.content}
@@ -119,7 +121,7 @@ export default function AgentScreen() {
               <Text style={[styles.h, { color: theme.text }]}>Couldn’t load the Agent status</Text>
               <Text style={[styles.dim, { color: theme.textDim }]}>{error}</Text>
               <Pressable onPress={refresh} accessibilityRole="button" style={styles.button}>
-                <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
+                <Text style={[youText.link, { color: theme.link }]}>Try again</Text>
               </Pressable>
             </View>
           ) : online ? (
@@ -179,11 +181,11 @@ function StatusView({
       <View
         testID="patch-banner"
         accessibilityLabel={patches.text}
-        style={[styles.banner, { backgroundColor: patches.tone === 'bad' ? theme.danger : theme.surface }]}
+        style={[styles.banner, patches.tone === 'bad' ? { backgroundColor: theme.danger } : { backgroundColor: theme.card, borderColor: theme.cardEdge, borderWidth: 1 }]}
       >
-        <Text style={[styles.bannerText, { color: patches.tone === 'bad' ? '#FFFFFF' : toneColor(patches.tone) }]}>{patches.text}</Text>
+        <Text style={[styles.bannerText, { color: patches.tone === 'bad' ? theme.onDanger : toneColor(patches.tone) }]}>{patches.text}</Text>
         {patches.tone === 'bad' && (
-          <Text style={[styles.bannerSub, { color: '#FFFFFF' }]}>Not applied: {patches.missing.join(', ')}</Text>
+          <Text style={[styles.bannerSub, { color: theme.onDanger }]}>Not applied: {patches.missing.join(', ')}</Text>
         )}
       </View>
       {status.patches && status.patches.length > 0 && (
@@ -275,7 +277,7 @@ function StatusView({
                       testID={`revoke-${d.id}`}
                       style={styles.revoke}
                     >
-                      <Text style={{ color: theme.danger, fontWeight: '600' }}>Revoke</Text>
+                      <Text style={[youText.link, { color: theme.danger }]}>Revoke</Text>
                     </Pressable>
                   ))}
               </View>
@@ -351,10 +353,8 @@ function CrashesSection({ summary, theme }: { summary: CrashSummary; theme: Them
 function Section({ title, theme, children }: { title: string; theme: Theme; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.textDim }]} accessibilityRole="header">
-        {title.toUpperCase()}
-      </Text>
-      <View style={[styles.card, { backgroundColor: theme.surface }]}>{children}</View>
+      <SectionLabel>{title.toUpperCase()}</SectionLabel>
+      <GlassCard style={styles.card}>{children}</GlassCard>
     </View>
   );
 }
@@ -392,34 +392,34 @@ function LinkRow({ label, theme, onPress }: { label: string; theme: Theme; onPre
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.link, pressed && { backgroundColor: theme.surfaceAlt }]}>
       <Text style={[styles.value, { color: theme.text }]}>{label}</Text>
-      <Text style={{ color: theme.textDim }}>›</Text>
+      <Text style={[styles.chev, { color: theme.link }]}>›</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32 },
   center: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 8 },
-  h: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
-  dim: { fontSize: 13, lineHeight: 18 },
+  h: { fontSize: 17, ...font('600'), textAlign: 'center' },
+  dim: { ...typography.meta, lineHeight: 18 },
   button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
-  notice: { fontSize: 13, lineHeight: 18, padding: 10, borderRadius: 8, marginBottom: 12 },
-  banner: { padding: 14, borderRadius: 12, marginBottom: 8 },
-  bannerText: { fontSize: 15, fontWeight: '600' },
-  bannerSub: { fontSize: 13, marginTop: 4 },
-  section: { marginTop: 16 },
-  sectionTitle: { fontSize: 12, fontWeight: '600', marginBottom: 6, marginLeft: 4, letterSpacing: 0.5 },
-  card: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 },
-  row: { flexDirection: 'row', paddingVertical: 8, gap: 12 },
-  label: { fontSize: 15, minWidth: 96 },
+  notice: { ...typography.meta, lineHeight: 18, padding: 10, borderRadius: 12, overflow: 'hidden', marginBottom: 12 },
+  banner: { padding: 16, borderRadius: 20, marginBottom: 8 },
+  bannerText: { fontSize: 15, ...font('600') },
+  bannerSub: { fontSize: 13, ...font('400'), marginTop: 4 },
+  section: { marginTop: 20 },
+  card: { paddingHorizontal: 16, paddingVertical: 6 },
+  row: { flexDirection: 'row', paddingVertical: 9, gap: 12 },
+  label: { fontSize: 15, ...font('400'), minWidth: 96 },
   valueCol: { flex: 1, alignItems: 'flex-end' },
-  value: { fontSize: 15, textAlign: 'right' },
+  value: { fontSize: 15, ...font('500'), textAlign: 'right' },
   deviceRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 12 },
   revoke: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 8 },
   sheetList: { maxHeight: 420, paddingHorizontal: 16 },
   crashItem: { paddingVertical: 10, gap: 2 },
   left: { textAlign: 'left' },
-  mono: { fontFamily: 'monospace', fontSize: 12 },
+  mono: { ...youText.mono, fontSize: 12 },
   link: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  chev: { fontSize: 20, ...font('400') },
 });
