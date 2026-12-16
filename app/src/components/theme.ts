@@ -58,8 +58,14 @@ export type Theme = {
   glow: { color: string; radius: number };
   /** Active-tab metallic ring (ChromeRing). */
   chrome: { colors: readonly string[]; locations: readonly number[]; inner: string; shadow: string; shadowOpacity: number };
-  /** Card lift shadow (iOS only; Android elevation would paint an opaque shadow under a translucent card). */
+  /** Card lift shadow, legacy iOS shadow* form (cardStyle now uses `cardShadow`). */
   lift: { color: string; opacity: number; radius: number; offsetY: number };
+  /**
+   * Card edge + lift as a CSS box-shadow list (RN `boxShadow`, iOS and Android 9+): top inner
+   * highlight, outer hairline (light mode, so white cards don't wash into the bg) and the soft
+   * lift. Outset shadows are clipped outside the card, so nothing shows through the translucent fill.
+   */
+  cardShadow: string;
 };
 
 /** A backdrop orb. cx/cy are fractions of the window (may sit off-screen); r is a fraction of window width. */
@@ -70,6 +76,8 @@ export type RimTokens = {
   locations: readonly [number, number, ...number[]];
   start: { x: number; y: number };
   end: { x: number; y: number };
+  /** CSS gradient angle (deg) of the board's rim; RimEdge strokes along it in the box's own space. */
+  angle: number;
   fill: string;
   glow: string;
 };
@@ -124,7 +132,7 @@ const light: Theme = {
   code: 'rgba(20,24,40,0.05)',
   onDanger: '#FFFFFF',
   scrim: 'rgba(10,12,20,0.45)',
-  tabBar: 'rgba(255,255,255,0.72)',
+  tabBar: 'rgba(255,255,255,0.58)',
   tabBarBorder: 'rgba(20,24,40,0.08)',
   tabActive: '#17181B',
   tabActiveBg: '#FFFFFF',
@@ -169,7 +177,7 @@ const light: Theme = {
   card: 'rgba(255,255,255,0.64)',
   cardEdge: 'rgba(255,255,255,0.95)',
   link: '#0F7A4E',
-  dock: 'rgba(255,255,255,0.62)',
+  dock: 'rgba(255,255,255,0.5)',
   sheet: '#F7F8FB',
   blurTint: 'light',
   orbs: [
@@ -182,12 +190,14 @@ const light: Theme = {
     locations: [0, 0.3, 0.55, 1],
     start: { x: 0.75, y: 0.07 },
     end: { x: 0.25, y: 0.93 },
+    angle: 210,
     fill: 'rgba(255,255,255,0.88)',
     glow: 'rgba(63,224,160,0.28)',
   },
   glow: { color: 'rgba(60,220,150,0.45)', radius: 20 },
   chrome: { colors: CHROME_COLORS, locations: CHROME_LOCATIONS, inner: '#FFFFFF', shadow: '#000000', shadowOpacity: 0.12 },
   lift: { color: '#283250', opacity: 0.08, radius: 16, offsetY: 12 },
+  cardShadow: 'inset 0 1px 0 #FFFFFF, 0 0 0 1px rgba(20,24,40,0.07), 0 10px 28px rgba(40,50,80,0.10)',
 };
 
 const dark: Theme = {
@@ -208,7 +218,7 @@ const dark: Theme = {
   code: 'rgba(0,0,0,0.35)',
   onDanger: '#2A0A0A',
   scrim: 'rgba(0,0,0,0.6)',
-  tabBar: 'rgba(12,14,13,0.72)',
+  tabBar: 'rgba(12,14,13,0.58)',
   tabBarBorder: 'rgba(255,255,255,0.08)',
   tabActive: '#F3F6F2',
   tabActiveBg: '#121413',
@@ -253,7 +263,7 @@ const dark: Theme = {
   card: 'rgba(20,28,26,0.55)',
   cardEdge: 'rgba(255,255,255,0.09)',
   link: '#B6F08A',
-  dock: 'rgba(10,12,11,0.6)',
+  dock: 'rgba(10,12,11,0.48)',
   sheet: '#0E1311',
   blurTint: 'dark',
   orbs: [
@@ -266,12 +276,14 @@ const dark: Theme = {
     locations: [0, 0.4, 0.7, 1],
     start: { x: 0.25, y: 0.07 },
     end: { x: 0.75, y: 0.93 },
+    angle: 150,
     fill: 'rgba(12,30,27,0.82)',
     glow: 'rgba(56,214,166,0.28)',
   },
   glow: { color: 'rgba(182,240,138,0.45)', radius: 22 },
   chrome: { colors: CHROME_COLORS, locations: CHROME_LOCATIONS, inner: '#121413', shadow: '#000000', shadowOpacity: 0.5 },
   lift: { color: '#000000', opacity: 0.35, radius: 15, offsetY: 10 },
+  cardShadow: 'inset 0 1px 0 rgba(255,255,255,0.06), 0 10px 30px rgba(0,0,0,0.35)',
 };
 
 /**

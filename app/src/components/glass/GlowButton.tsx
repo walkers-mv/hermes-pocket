@@ -7,26 +7,53 @@ import { useId, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { font, useTheme } from '@/components/theme';
+import { stopProps } from './svgColor';
 
 const svgId = (raw: string) => raw.replace(/[^a-zA-Z0-9_-]/g, '');
 
-/** A soft glow `spread` px around a width x height box; absolutely positioned behind its siblings. */
-export function AccentHalo({ width, height, radius, spread = 14, color }: { width: number; height: number; radius: number; spread?: number; color?: string }) {
+/** Default halo reach past the button edge, and its cap as a share of the button's short side. */
+export const HALO_SPREAD = 10;
+export const HALO_MAX_SHARE = 0.2;
+
+/** The halo's falloff past the button edge: an eased (roughly Gaussian) curve, one smooth ring. */
+const FALLOFF: readonly [number, number][] = [
+  [0, 1],
+  [0.18, 0.62],
+  [0.4, 0.3],
+  [0.65, 0.1],
+  [1, 0],
+];
+
+/**
+ * A soft glow around a width x height box; absolutely positioned behind its siblings.
+ *
+ * Glass polish #3: the glow starts AT the button edge and falls off once, smoothly (no
+ * plateau, so no bullseye), and `spread` is capped at 20% of the box's short side (a 52dp
+ * mic glows ~10dp, so it stays inside a dock with 12dp padding). The glow token is rgba and
+ * react-native-svg ignores a stop colour's alpha, so it was being drawn fully opaque: stopProps() fixes that.
+ */
+export function AccentHalo({ width, height, radius, spread = HALO_SPREAD, color }: { width: number; height: number; radius: number; spread?: number; color?: string }) {
   const theme = useTheme();
   const id = `halo${svgId(useId())}`;
-  const w = width + spread * 2;
-  const h = height + spread * 2;
+  const s = Math.max(0, Math.min(spread, Math.round(Math.min(width, height) * HALO_MAX_SHARE)));
+  const w = width + s * 2;
+  const h = height + s * 2;
+  const c = color ?? theme.glow.color;
+  // A radial gradient over the halo box: offset 0..1 maps centre..edge on each axis, so the
+  // button edge sits at (short side / 2) / (halo short side / 2). The inside is hidden by the button.
+  const edge = Math.min(width, height) / Math.min(w, h);
   return (
-    <View pointerEvents="none" style={[styles.halo, { left: -spread, top: -spread, width: w, height: h }]} testID="accent-halo">
+    <View pointerEvents="none" style={[styles.halo, { left: -s, top: -s, width: w, height: h }]} testID="accent-halo">
       <Svg width={w} height={h}>
         <Defs>
           <RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor={color ?? theme.glow.color} stopOpacity={1} />
-            <Stop offset={String(Math.min(width, height) / Math.max(w, h))} stopColor={color ?? theme.glow.color} stopOpacity={0.9} />
-            <Stop offset="1" stopColor={color ?? theme.glow.color} stopOpacity={0} />
+            {[
+              <Stop key="c" offset="0" {...stopProps(c)} />,
+              ...FALLOFF.map(([t, o]) => <Stop key={t} offset={String(edge + (1 - edge) * t)} {...stopProps(c, o)} />),
+            ]}
           </RadialGradient>
         </Defs>
-        <Rect x={0} y={0} width={w} height={h} rx={radius + spread} fill={`url(#${id})`} />
+        <Rect x={0} y={0} width={w} height={h} rx={Math.min(radius + s, h / 2)} fill={`url(#${id})`} />
       </Svg>
     </View>
   );

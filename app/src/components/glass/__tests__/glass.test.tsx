@@ -5,7 +5,10 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet, Text } from 'react-native';
 import { THEMES, font, fonts, typography } from '@/components/theme';
-import { Backdrop, BlurBar, ChromeRing, GlassCard, GlassRoot, GlowButton, RimEdge } from '..';
+import { ANDROID_BLUR_RADIUS, ANDROID_INTENSITY } from '../BlurBar';
+import { HALO_SPREAD } from '../GlowButton';
+import { stopProps } from '../svgColor';
+import { AccentHalo, Backdrop, BlurBar, ChromeRing, GlassCard, GlassRoot, GlowButton, RimEdge, cssGradientLine, withAlpha } from '..';
 
 let mockScheme: 'light' | 'dark' = 'dark';
 jest.mock('@/lib/appearance', () => ({ useAppearance: () => [mockScheme, () => {}] }));
@@ -107,6 +110,11 @@ describe('BlurBar', () => {
     const blur = { props: mockNative['blur-bar-blur'] };
     expect(blur.props.blurMethod).toBe('dimezisBlurViewSdk31Plus');
     expect(blur.props.blurTarget).toBeTruthy();
+    // Polish #2: Android's own tint layer is intensity% x ~0.7, so a low intensity keeps it ~0.1;
+    // the reduction factor keeps the blur radius at 20px (radius = intensity / factor).
+    expect(blur.props.intensity).toBe(ANDROID_INTENSITY);
+    expect(ANDROID_INTENSITY * 0.78).toBeLessThan(12);
+    expect((blur.props.intensity as number) / (blur.props.blurReductionFactor as number)).toBeCloseTo(ANDROID_BLUR_RADIUS);
     await render(<BlurBar />);
     expect(mockNative['blur-bar-blur'].blurMethod).toBeUndefined();
   });
@@ -119,6 +127,22 @@ describe('BlurBar', () => {
     expect(blur.props.blurMethod).toBeUndefined();
     expect(blur.props.tint).toBe('light');
   });
+
+  it('bar fills stay translucent enough for the orbs to read through (polish #2)', () => {
+    for (const t of [THEMES.light, THEMES.dark]) {
+      for (const c of [t.dock, t.tabBar]) expect(stopProps(c).stopOpacity).toBeLessThanOrEqual(0.6);
+    }
+  });
+
+  it('clips blur + fill to its radius but not its children; fade sits outside on the content side', async () => {
+    await render(<BlurBar testID="bar" fade="above" style={{ borderRadius: 26, height: 60 }} />);
+    expect(flat(screen.getByTestId('bar').props.style).overflow).toBeUndefined();
+    const fade = mockNative['blur-bar-fade'];
+    expect(flat(fade.style)).toMatchObject({ position: 'absolute', bottom: '100%' });
+    expect(fade.colors).toEqual([withAlpha(THEMES.dark.bg, 0), withAlpha(THEMES.dark.bg, 0.55)]);
+    await render(<BlurBar fade="below" />);
+    expect(flat(mockNative['blur-bar-fade'].style)).toMatchObject({ top: '100%' });
+  });
 });
 
 describe('GlassCard', () => {
@@ -126,6 +150,16 @@ describe('GlassCard', () => {
     await render(<GlassCard testID="card"><Text>hi</Text></GlassCard>);
     const s = flat(screen.getByTestId('card').props.style);
     expect(s).toMatchObject({ backgroundColor: THEMES.dark.card, borderColor: THEMES.dark.cardEdge, borderRadius: 20 });
+  });
+
+  it('light: an outer hairline + soft lift via boxShadow (polish #4), on every platform', async () => {
+    mockScheme = 'light';
+    setOS('android');
+    await render(<GlassCard testID="card" />);
+    const shadow = flat(screen.getByTestId('card').props.style).boxShadow as string;
+    expect(shadow).toBe(THEMES.light.cardShadow);
+    expect(shadow).toMatch(/0 0 0 1px rgba\(20,24,40/);
+    expect(shadow).toMatch(/inset 0 1px 0 #FFFFFF/);
   });
 
   it('becomes pressable with onPress', async () => {
@@ -136,13 +170,67 @@ describe('GlassCard', () => {
   });
 });
 
-describe('RimEdge', () => {
-  it('wraps content in the rim gradient, 1.5px larger, with the rim fill on top', async () => {
+type Node = { type: string; props: Record<string, unknown>; children?: (Node | string)[] | null };
+/** Every host node of a given type in the rendered tree (react-native-svg renders RNSVG* hosts). */
+function hosts(type: string): Node[] {
+  const out: Node[] = [];
+  const walk = (n: unknown) => {
+    if (!n || typeof n === 'string') return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    const node = n as Node;
+    if (node.type === type) out.push(node);
+    node.children?.forEach(walk);
+  };
+  walk(screen.toJSON());
+  return out;
+}
+const alphaOf = (argb: number) => ((argb >>> 24) & 0xff) / 255;
+
+describe('RimEdge (polish #1: a true stroke, no interior bleed)', () => {
+  const layout = (w: number, h: number) => fireEvent(screen.getByTestId('rim'), 'layout', { nativeEvent: { layout: { width: w, height: h } } });
+
+  it('before layout the content box carries the fill; after, an SVG stroke + an exact-fill interior', async () => {
     await render(<RimEdge radius={26} testID="rim"><Text>input</Text></RimEdge>);
-    const grad = { props: mockNative['rim-gradient'] };
-    expect(grad.props.colors).toEqual(THEMES.dark.rim.colors);
-    expect(flat(grad.props.style)).toMatchObject({ borderRadius: 27.5, padding: 1.5 });
+    expect(flat(screen.getByTestId('rim-content').props.style).backgroundColor).toBe(THEMES.dark.rim.fill);
+    await layout(300, 55);
+    expect(flat(screen.getByTestId('rim-content').props.style)).toMatchObject({ backgroundColor: 'transparent', margin: 1.5, borderRadius: 26 });
+    const [interior, stroke] = hosts('RNSVGRect');
+    // Interior: inside the stroke, exactly rim.fill (rgba(12,30,27,.82)), no gradient.
+    expect(interior.props).toMatchObject({ x: 1.5, y: 1.5, width: 297, height: 52, rx: 26 });
+    expect(alphaOf((interior.props.fill as { payload: number }).payload)).toBeCloseTo(0.82, 2);
+    expect(interior.props.stroke).toBeUndefined();
+    // Rim: a 1.5 stroke, no fill.
+    expect(stroke.props).toMatchObject({ strokeWidth: 1.5, fill: null, x: 0.75, rx: 26.75 });
     expect(screen.getByText('input')).toBeTruthy();
+  });
+
+  it('gradient stops keep their alpha (react-native-svg ignores rgba alpha in stopColor)', async () => {
+    await render(<RimEdge radius={26} testID="rim" />);
+    await layout(300, 55);
+    const [grad] = hosts('RNSVGLinearGradient');
+    const g = grad.props.gradient as number[];
+    const alphas = g.filter((_, i) => i % 2 === 1).map(alphaOf);
+    expect(alphas[0]).toBe(1);
+    expect(alphas[2]).toBeCloseTo(0.15, 2);
+    expect(alphas[3]).toBeCloseTo(0.08, 2);
+  });
+
+  it('light keeps the white mid-stop', async () => {
+    mockScheme = 'light';
+    await render(<RimEdge radius={26} testID="rim" />);
+    await layout(300, 55);
+    const g = hosts('RNSVGLinearGradient')[0].props.gradient as number[];
+    expect(g[4]).toBe(0.55);
+    expect((g[5] >>> 0) & 0xffffff).toBe(0xffffff);
+    expect(alphaOf(g[5])).toBeCloseTo(0.9, 2);
+  });
+
+  it('cssGradientLine spans the CSS gradient line through the centre', () => {
+    const l = cssGradientLine(180, 100, 50); // straight down
+    expect(l.x1).toBeCloseTo(50);
+    expect(l.y1).toBeCloseTo(0);
+    expect(l.x2).toBeCloseTo(50);
+    expect(l.y2).toBeCloseTo(50);
   });
 });
 
@@ -176,7 +264,7 @@ describe('GlowButton sizing', () => {
     expect(flat(btn.props.style).height).toBeUndefined();
     await fireEvent(btn, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 200, height: 70 } } });
     const halo = flat(screen.getByTestId('accent-halo').props.style);
-    expect(halo).toMatchObject({ width: 200 + 28, height: 70 + 28 });
+    expect(halo).toMatchObject({ width: 200 + 2 * HALO_SPREAD, height: 70 + 2 * HALO_SPREAD });
   });
 
   it('an icon-only button keeps its fixed size', async () => {
@@ -187,7 +275,34 @@ describe('GlowButton sizing', () => {
       </GlowButton>,
     );
     expect(flat(screen.getByLabelText('Mic').props.style)).toMatchObject({ width: 52, height: 52 });
-    expect(flat(screen.getByTestId('accent-halo').props.style)).toMatchObject({ width: 52 + 28, height: 52 + 28 });
+    expect(flat(screen.getByTestId('accent-halo').props.style)).toMatchObject({ width: 52 + 2 * HALO_SPREAD, height: 52 + 2 * HALO_SPREAD });
+  });
+});
+
+describe('AccentHalo (polish #3)', () => {
+  const stops = () => (hosts('RNSVGRadialGradient')[0].props.gradient as number[]).reduce<[number, number][]>((acc, v, i, a) => (i % 2 ? acc : [...acc, [v, alphaOf(a[i + 1])]]), []);
+
+  it('caps the reach at 20% of the short side: a 52dp mic glows 10dp', async () => {
+    await render(<AccentHalo width={52} height={52} radius={26} spread={30} />);
+    expect(flat(screen.getByTestId('accent-halo').props.style)).toMatchObject({ left: -10, top: -10, width: 72, height: 72 });
+  });
+
+  it('one smooth falloff from the button edge, at the token alpha (not opaque), monotone to 0', async () => {
+    await render(<AccentHalo width={52} height={52} radius={26} />);
+    const s = stops().filter(([o]) => o >= 52 / 72 - 1e-6);
+    expect(s[0][0]).toBeCloseTo(52 / 72, 5);
+    expect(s[0][1]).toBeCloseTo(0.45, 2);
+    for (let i = 1; i < s.length; i++) expect(s[i][1]).toBeLessThan(s[i - 1][1]);
+    expect(s[s.length - 1]).toEqual([1, 0]);
+  });
+});
+
+describe('stopProps', () => {
+  it('splits rgba / #RRGGBBAA into rgb + opacity; hex passes through', () => {
+    expect(stopProps('rgba(182,240,138,0.45)')).toEqual({ stopColor: 'rgb(182,240,138)', stopOpacity: 0.45 });
+    expect(stopProps('rgba(182,240,138,0.5)', 0.5).stopOpacity).toBe(0.25);
+    expect(stopProps('#FFFFFF80').stopOpacity).toBeCloseTo(0.5, 2);
+    expect(stopProps('#E2F76A')).toEqual({ stopColor: '#E2F76A', stopOpacity: 1 });
   });
 });
 
