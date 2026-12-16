@@ -3,7 +3,7 @@
  * run route (R2), Always eligibility (admin, safe command, rules available), the
  * confirm-sheet flow with If-Match and 409 re-ask, and the stale/expired/offline/unbound states.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import { ApiError } from '@/lib/api';
 import type { ApprovalCardModel } from '@/lib/approvals';
@@ -12,6 +12,7 @@ import { THEMES } from '../theme';
 
 // jest renders in the light scheme.
 const theme = THEMES.light;
+const flat = (st: unknown) => StyleSheet.flatten(st as never) as Record<string, unknown>;
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
@@ -192,6 +193,28 @@ describe('answers', () => {
     expect(st).toMatchObject({ borderWidth: 1.5, borderRadius: 16, marginHorizontal: 12, padding: 12, borderColor: theme.badge });
   });
 
+  it('docked maxHeight: the card is bounded and only the command scrolls (whole command inside)', async () => {
+    const long = `systemctl restart ${'x'.repeat(2000)}`;
+    await render(<ApprovalCard model={model({ command: long })} variant="docked" maxHeight={240} />);
+    expect(flat(screen.getByTestId(T).props.style).maxHeight).toBe(240);
+    const scroll = screen.getByTestId(`${T}-command-scroll`);
+    expect(flat(scroll.props.style).flexShrink).toBe(1);
+    expect(within(scroll).getByTestId(`${T}-command`)).toHaveTextContent(long);
+    // Title and buttons stay outside the scroll; Approve rules unchanged (complete command → on).
+    expect(within(scroll).queryByTestId(`${T}-approve`)).toBeNull();
+    expect(screen.getByTestId(`${T}-approve`).props.accessibilityState).toMatchObject({ disabled: false });
+    expect(screen.getByTestId(`${T}-deny`)).toBeTruthy();
+  });
+
+  it('without maxHeight (or not docked) the command is not wrapped in a scroll', async () => {
+    await render(<ApprovalCard model={model()} variant="docked" />);
+    expect(screen.queryByTestId(`${T}-command-scroll`)).toBeNull();
+    expect(flat(screen.getByTestId(T).props.style).maxHeight).toBeUndefined();
+    await render(<ApprovalCard model={model()} variant="full" maxHeight={240} />);
+    expect(screen.queryByTestId(`${T}-command-scroll`)).toBeNull();
+    expect(flat(screen.getByTestId(T).props.style).maxHeight).toBeUndefined();
+  });
+
   it('full header is a 44dp target with the title taking the free width', async () => {
     await render(<ApprovalCard model={model()} variant="full" onOpenChat={() => undefined} />);
     expect(StyleSheet.flatten(screen.getByTestId(`${T}-header`).props.style).minHeight).toBe(44);
@@ -355,6 +378,22 @@ describe('Always (admin)', () => {
     expect(screen.getByTestId(`${T}-note`)).toHaveTextContent(/Block rule/);
     await fireEvent.press(screen.getByTestId(`${T}-make-rule`));
     expect(mockPush).toHaveBeenCalledWith('/settings/approval-rules');
+  });
+
+  it('the sheet content scrolls (whole glob inside); Cancel / Add rule sit outside the scroll, always reachable', async () => {
+    const long = `systemctl restart ${'frigate-'.repeat(20)}end`;
+    handler = (c) => (c.path === '/approval-rules' && c.method === 'GET' ? rules('e1') : null);
+    await render(<ApprovalCard model={model({ command: long })} variant="full" />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(`${T}-always`));
+    });
+    const scroll = screen.getByTestId(`${T}-always-scroll`);
+    expect(scroll.type).toBe('RCTScrollView');
+    expect(flat(scroll.props.style).maxHeight).toEqual(expect.any(Number));
+    expect(within(scroll).getByTestId(`${T}-always-glob`)).toHaveTextContent(long);
+    expect(within(scroll).queryByTestId(`${T}-always-confirm`)).toBeNull();
+    expect(within(scroll).queryByTestId(`${T}-always-cancel`)).toBeNull();
+    expect(within(screen.getByTestId(`${T}-always-sheet`)).getByTestId(`${T}-always-confirm`)).toBeTruthy();
   });
 
   it('cancel writes nothing', async () => {

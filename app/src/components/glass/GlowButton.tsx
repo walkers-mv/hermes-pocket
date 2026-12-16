@@ -3,8 +3,8 @@
  * selected filter chip). iOS: a coloured shadow. Android/web: AccentHalo, a static SVG
  * radial halo behind the button (no elevation, which can't be coloured or soft).
  */
-import { useId } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { useId, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { font, useTheme } from '@/components/theme';
 
@@ -33,7 +33,10 @@ export function AccentHalo({ width, height, radius, spread = 14, color }: { widt
 }
 
 export type GlowButtonProps = Omit<PressableProps, 'style' | 'children'> & {
-  /** Height (and width when `width` is omitted): 52 for the mic/send, 44 for icon buttons. */
+  /**
+   * Height (and width when `width` is omitted): 52 for the mic/send, 44 for icon buttons.
+   * For a text button (`grow`) it is the MINIMUM height: the label may wrap at large font sizes.
+   */
   size?: number;
   width?: number;
   /** Default: size / 2 (a circle / pill). */
@@ -44,26 +47,48 @@ export type GlowButtonProps = Omit<PressableProps, 'style' | 'children'> & {
   contentStyle?: StyleProp<ViewStyle>;
   /** Turn the glow off (e.g. while disabled it is off anyway). */
   glow?: boolean;
+  /**
+   * Text-bearing button: minHeight instead of a fixed height, vertical padding, and the halo
+   * sized from the measured layout. Default: on when `children` is a string; icon-only
+   * buttons keep their fixed size.
+   */
+  grow?: boolean;
   /** A string renders as accentText 600; anything else (an icon in theme.accentText) as is. */
   children?: React.ReactNode;
 };
 
-export function GlowButton({ size = 52, width, radius, style, contentStyle, glow = true, disabled, children, ...rest }: GlowButtonProps) {
+export function GlowButton({ size = 52, width, radius, style, contentStyle, glow = true, grow, disabled, children, onLayout, ...rest }: GlowButtonProps) {
   const theme = useTheme();
   const w = width ?? size;
   const r = radius ?? size / 2;
   const lit = glow && !disabled;
+  const growing = grow ?? typeof children === 'string';
+  // The halo follows the button's real box once laid out (a text button can be wider/taller than `size`).
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const measure = (e: LayoutChangeEvent) => {
+    onLayout?.(e);
+    if (!growing) return;
+    const { width: lw, height: lh } = e.nativeEvent.layout;
+    const next = { width: Math.round(lw), height: Math.round(lh) };
+    setBox((b) => (b && b.width === next.width && b.height === next.height ? b : next));
+  };
+  const haloW = growing && box ? box.width : w;
+  const haloH = growing && box ? box.height : size;
+  const dims: ViewStyle = growing ? { width: w, minHeight: size } : { width: w, height: size };
   const iosGlow: ViewStyle | null =
     lit && Platform.OS === 'ios' ? { shadowColor: theme.accent, shadowOpacity: 0.45, shadowRadius: theme.glow.radius / 2, shadowOffset: { width: 0, height: theme.dark ? 0 : 6 } } : null;
   return (
-    <View style={[{ width: w, height: size }, style]}>
-      {lit && Platform.OS !== 'ios' && <AccentHalo width={w} height={size} radius={r} />}
+    <View style={[dims, style]}>
+      {lit && Platform.OS !== 'ios' && <AccentHalo width={haloW} height={haloH} radius={Math.min(r, haloH / 2)} />}
       <Pressable
         {...rest}
+        onLayout={measure}
         disabled={disabled}
         style={({ pressed }) => [
           styles.button,
-          { width: w, height: size, borderRadius: r, backgroundColor: theme.accent },
+          dims,
+          growing && styles.grow,
+          { borderRadius: r, backgroundColor: theme.accent },
           iosGlow,
           pressed && styles.pressed,
           disabled && styles.disabled,
@@ -79,7 +104,8 @@ export function GlowButton({ size = 52, width, radius, style, contentStyle, glow
 const styles = StyleSheet.create({
   halo: { position: 'absolute' },
   button: { alignItems: 'center', justifyContent: 'center' },
+  grow: { paddingVertical: 10, paddingHorizontal: 16 },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.5 },
-  label: { fontSize: 15 },
+  label: { fontSize: 15, textAlign: 'center' },
 });
