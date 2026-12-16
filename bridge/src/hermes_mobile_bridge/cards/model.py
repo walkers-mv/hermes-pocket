@@ -513,9 +513,7 @@ def approval_card(session_id: str, run_id: str, index: int, req: dict,
                 "action": {"type": "approve", "approval": run_id, "approval_id": approval_id, "choice": c}}
                for c, label, style in _APPROVAL_BUTTONS
                if c in choices and (c != "once" or allow_once)] if approval_id else []
-    fallback, _ = _clip(f"Approval needed: {_clip(desc, 300)[0] or 'a command'}"
-                        + (f" — {_clip(cmd, 1200)[0]}" if cmd else "")
-                        + ". Answer it in an app that supports approvals; unanswered means denied.", MAX_STR)
+    fallback = approval_fallback(desc, cmd, whole=complete and not cmd_cut)
     card = {"v": SCHEMA, "kind": "approval", "tone": "warn", "title": "Approval needed", "body": body,
             "actions": buttons, "fallback": {"text": fallback}}
     card_id = "c_ap_" + hashlib.sha256(f"{session_id}\n{run_id}\n{index}".encode()).hexdigest()[:14]
@@ -540,8 +538,29 @@ def approval_card(session_id: str, run_id: str, index: int, req: dict,
     return out
 
 
-APPROVAL_CMD_SHOWN = 1800   # chars of the command in the card body (MAX_STR 2048)
+# FIX2-R1: ONE presentation limit for the command, in the body AND the fallback text
+# (card.text): a command is either shown whole in both, or in neither claims to be.
+APPROVAL_CMD_SHOWN = 1800   # chars of the command shown on a card (MAX_STR 2048)
 APPROVAL_DESC_SHOWN = 600
+_FB_HEAD, _FB_SEP = "Approval needed: ", " — "
+_FB_TAIL = ". Answer it in an app that supports approvals; unanswered means denied."
+_FB_NOT_SHOWN = (". The full command can't be shown here: open the app to see it, or deny it. "
+                 "Unanswered means denied.")
+
+
+def approval_fallback(desc: str, cmd: str, *, whole: bool) -> str:
+    """The approval card's fallback text (the app's card.text). With `whole` (complete
+    and within APPROVAL_CMD_SHOWN) it holds the ENTIRE command, never a clipped one: the
+    description is what gets shortened to stay within MAX_STR. Otherwise it carries no
+    command text at all and says so."""
+    if cmd and whole:
+        room = MAX_STR - len(_FB_HEAD) - len(_FB_SEP) - len(cmd) - len(_FB_TAIL)
+        what = _clip(desc, max(room, 1))[0] if desc else "a command"
+        out = f"{_FB_HEAD}{what}{_FB_SEP}{cmd}{_FB_TAIL}"
+        assert len(out) <= MAX_STR  # APPROVAL_CMD_SHOWN leaves room by construction
+        return out
+    what = _clip(desc, 300)[0] or "a command"
+    return f"{_FB_HEAD}{what}{_FB_NOT_SHOWN if cmd else _FB_TAIL}"
 
 
 def _clip(text: str, limit: int) -> tuple[str, bool]:
