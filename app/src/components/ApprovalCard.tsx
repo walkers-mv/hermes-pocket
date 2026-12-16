@@ -1,0 +1,507 @@
+/**
+ * RD-C1: the one approval card (Chats Pulse, Inbox: `full`; Work row: `compact`;
+ * Chat dock: `docked`). It owns the network:
+ *   - Approve / Deny → postApproval once|deny, bound to model.approvalId (R1, R2)
+ *   - admin "Always" (PLAN.md §0) → confirm sheet with the exact glob → alwaysAllow()
+ *     (custom Auto rule via PUT /approval-rules with If-Match, then `once`)
+ * States: pending (countdown) · sending · answered · stale (409 approval_stale →
+ * "Answered elsewhere") · expired · offline · unbound (`/health` approvals.bound
+ * false → no buttons, explained). Approve is never enabled without a command or
+ * description to show (R4). Never logs the command.
+ */
+import { router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ApiError } from '@/lib/api';
+import { useApp } from '@/lib/AppContext';
+import {
+  alwaysAllow,
+  AlwaysError,
+  alwaysEligibility,
+  loadRulesForAlways,
+  type ApprovalCardModel,
+  type ApprovalTrigger,
+} from '@/lib/approvals';
+import type { RulesDoc } from '@/lib/approvalRules';
+import { postApproval } from '@/lib/chatSurface';
+import { approvalOutcome, approvalView, canAnswer, formatCountdown, type ApprovalLocal, type ApprovalView } from '@/lib/inbox';
+import { Sheet } from './Sheet';
+import { useTheme } from './theme';
+
+export type { ApprovalCardModel, ApprovalTrigger };
+
+export type ApprovalCardProps = {
+  model: ApprovalCardModel;
+  /** Pulse/Inbox full, Work row compact ("Review"), Chat docked. */
+  variant: 'full' | 'compact' | 'docked';
+  /** Header tap / "Review". */
+  onOpenChat?: () => void;
+  /** After a successful answer, for list refresh. */
+  onAnswered?: (choice: 'once' | 'deny' | 'always') => void;
+  testID?: string;
+};
+
+export const APPROVAL_COPY = {
+  unbound:
+    'This box can’t take answers from the phone yet (Hermes needs the approval-binding patch). Answer it on the box; unanswered means denied.',
+  offline: 'Offline: answer when you’re back online.',
+  noContent: 'Hermes didn’t say what this approves, so it can’t be approved from here. Open the chat or answer it on the box.',
+  stale: 'Answered elsewhere',
+  expired: 'Expired: unanswered, so Hermes denied it',
+  alwaysTitle: 'Always allow this command?',
+  alwaysBody:
+    'Adds an Auto rule for exactly this command. It applies to all future commands that match, in every chat and job, until you remove it in Approval rules. Then this one is approved once.',
+  rulesChanged: 'The rules changed on the box since you opened this. Check the rule again.',
+  rulesUnavailable: 'Rules can’t be edited from the phone on this box, so “Always” isn’t available. Approve once, or make a rule on the box.',
+  notEligible: 'This command can’t become a rule as it is (or a Block rule already names it). Approve once, or edit the rules.',
+  ruleSavedStale: 'Rule saved. This approval was already answered elsewhere.',
+};
+
+/** Boxes where GET /approval-rules said 501/403: "Always" stays hidden for this app run. */
+const rulesUnavailableFor = new WeakSet<object>();
+
+const RESOLVED: Record<string, string> = { once: 'Approved once', deny: 'Denied', always: 'Approved · rule saved' };
+
+function statusLine(view: ApprovalView, always: boolean): string {
+  switch (view.status) {
+    case 'pending':
+      return view.error ?? (view.secondsLeft === null ? 'Hermes is waiting for you.' : `Expires in ${formatCountdown(view.secondsLeft)}`);
+    case 'sending':
+      return 'Sending…';
+    case 'resolved':
+      return view.choice ? RESOLVED[always && view.choice === 'once' ? 'always' : view.choice] : 'Answered';
+    case 'expired':
+      return APPROVAL_COPY.expired;
+    case 'closed':
+      return APPROVAL_COPY.stale;
+  }
+}
+
+type AlwaysState =
+  | { phase: 'idle' }
+  | { phase: 'loading' }
+  | { phase: 'confirm'; doc: RulesDoc; glob: string; notice: string | null }
+  | { phase: 'saving'; doc: RulesDoc; glob: string };
+
+export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = `approval-card-${model.approvalId}` }: ApprovalCardProps) {
+  const theme = useTheme();
+  const { client, conn, health, reportError } = useApp();
+  const [local, setLocal] = useState<ApprovalLocal>({ phase: 'idle' });
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  const [always, setAlways] = useState<AlwaysState>({ phase: 'idle' });
+  const [viaAlways, setViaAlways] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  /** A Block rule already names this command (found when Always loaded the rules). */
+  const [ruleConflict, setRuleConflict] = useState(false);
+  const [, bump] = useState(0);
+
+  // One card instance may be handed the next approval (the chat dock): start clean for
+  // it during render, and drop any async result that belongs to the previous one.
+  const [forId, setForId] = useState(model.approvalId);
+  if (forId !== model.approvalId) {
+    setForId(model.approvalId);
+    setLocal({ phase: 'idle' });
+    setAlways({ phase: 'idle' });
+    setViaAlways(false);
+    setNote(null);
+    setRuleConflict(false);
+  }
+  const currentId = useRef<string | null>(model.approvalId);
+  useEffect(() => {
+    currentId.current = model.approvalId;
+    return () => {
+      currentId.current = null;
+    };
+  }, [model.approvalId]);
+  const stale = (id: string) => currentId.current !== id;
+
+  const answeredElsewhere = !!model.answered && local.phase !== 'answered';
+  const view: ApprovalView = answeredElsewhere
+    ? { status: 'resolved', choice: model.answered?.choice === 'once' || model.answered?.choice === 'deny' ? model.answered.choice : null }
+    : approvalView({ approvalState: null, expiresAt: model.expiresAt }, local, now);
+
+  const ticking = model.expiresAt !== null && (view.status === 'pending' || view.status === 'sending');
+  useEffect(() => {
+    if (!ticking) return;
+    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(t);
+  }, [ticking]);
+
+  const h = health && health !== 'error' ? health : null;
+  const unbound = h?.approvals?.bound === false;
+  const offline = conn !== 'ok';
+  const hasContent = !!(model.command.trim() || model.description.trim());
+  // Approve/Deny/Always are off while the Always flow is loading rules, confirming or saving.
+  const open = canAnswer(view) && !offline && !unbound && !!client && always.phase === 'idle';
+  const done = view.status === 'resolved' || view.status === 'expired' || view.status === 'closed';
+  const rulesKnownUnavailable = !!client && rulesUnavailableFor.has(client);
+  const eligibility = alwaysEligibility(model, health, rulesKnownUnavailable ? 'unavailable' : undefined);
+  const showButtons = !done && !unbound;
+  const showAlways = showButtons && eligibility.ok && hasContent;
+  const showMakeRule = showButtons && ((!eligibility.ok && eligibility.reason === 'unsafe_command') || (ruleConflict && h?.admin === true));
+
+  const answer = async (choice: 'once' | 'deny') => {
+    if (!client || !open || (choice === 'once' && !hasContent)) return;
+    const id = model.approvalId;
+    setNote(null);
+    setLocal({ phase: 'sending', choice });
+    try {
+      await postApproval(client, model.sessionId, model.runId, id, choice);
+      if (stale(id)) return;
+      setLocal(approvalOutcome(choice, null));
+      onAnswered?.(choice);
+    } catch (e) {
+      if (stale(id)) return;
+      if (e instanceof ApiError && e.serverCode === 'approval_binding_unavailable') {
+        setLocal({ phase: 'error', message: APPROVAL_COPY.unbound });
+        return;
+      }
+      if (!(e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 410))) reportError(e);
+      setLocal(approvalOutcome(choice, e));
+    }
+  };
+
+  const startAlways = async () => {
+    if (!client || !open || !eligibility.ok) return;
+    const id = model.approvalId;
+    setNote(null);
+    setAlways({ phase: 'loading' });
+    try {
+      const doc = await loadRulesForAlways(client);
+      if (stale(id)) return;
+      const el = alwaysEligibility(model, health, doc);
+      if (!el.ok) {
+        setAlways({ phase: 'idle' });
+        setRuleConflict(true);
+        setNote(APPROVAL_COPY.notEligible);
+        return;
+      }
+      setAlways({ phase: 'confirm', doc, glob: el.glob, notice: null });
+    } catch (e) {
+      if (stale(id)) return;
+      setAlways({ phase: 'idle' });
+      if (e instanceof AlwaysError && e.reason === 'rules_unavailable') {
+        rulesUnavailableFor.add(client);
+        bump((n) => n + 1);
+        setNote(APPROVAL_COPY.rulesUnavailable);
+      } else {
+        reportError(e);
+        setNote(e instanceof ApiError && e.code === 'network' ? 'Couldn’t reach your box. Try again.' : 'Couldn’t load the rules. Try again.');
+      }
+    }
+  };
+
+  const confirmAlways = async () => {
+    if (always.phase !== 'confirm' || !client) return;
+    const { doc, glob } = always;
+    const id = model.approvalId;
+    setAlways({ phase: 'saving', doc, glob });
+    setLocal({ phase: 'sending', choice: 'once' });
+    try {
+      await alwaysAllow(client, model, { etag: doc.etag });
+      if (stale(id)) return;
+      setAlways({ phase: 'idle' });
+      setViaAlways(true);
+      setLocal(approvalOutcome('once', null));
+      onAnswered?.('always');
+    } catch (e) {
+      if (stale(id)) return;
+      setLocal({ phase: 'idle' });
+      if (e instanceof AlwaysError) {
+        if (e.reason === 'rules_changed') {
+          let fresh = e.doc;
+          if (!fresh) {
+            try {
+              fresh = await loadRulesForAlways(client);
+            } catch {
+              fresh = null;
+            }
+            if (stale(id)) return;
+          }
+          if (fresh) {
+            setAlways({ phase: 'confirm', doc: fresh, glob, notice: APPROVAL_COPY.rulesChanged });
+            return;
+          }
+          setAlways({ phase: 'idle' });
+          setNote(APPROVAL_COPY.rulesChanged);
+          return;
+        }
+        setAlways({ phase: 'idle' });
+        if (e.reason === 'rules_unavailable') {
+          rulesUnavailableFor.add(client);
+          setNote(APPROVAL_COPY.rulesUnavailable);
+        } else {
+          setRuleConflict(true);
+          setNote(APPROVAL_COPY.notEligible);
+        }
+        return;
+      }
+      // The rule went in (or failed for another reason); the answer is what failed.
+      setAlways({ phase: 'idle' });
+      const out = approvalOutcome('once', e);
+      if (out.phase === 'gone') setNote(APPROVAL_COPY.ruleSavedStale);
+      else reportError(e);
+      setLocal(out);
+    }
+  };
+
+  const title = model.description.trim() || 'Run a shell command';
+  const statusText = unbound && !done ? APPROVAL_COPY.unbound : offline && !done ? APPROVAL_COPY.offline : !hasContent && !done ? APPROVAL_COPY.noContent : statusLine(view, viaAlways);
+  // Green only for an approval; Denied / unknown stay neutral.
+  const approved = view.status === 'resolved' && view.choice === 'once';
+  const statusColor = (view.status === 'pending' && view.error) || (unbound && !done) ? theme.danger : approved ? theme.successText : theme.textDim;
+  const countdown = view.status === 'pending' && view.secondsLeft !== null ? formatCountdown(view.secondsLeft) : null;
+  // A quiet pending card has no footer: `full` shows its countdown in the header; `docked`
+  // keeps the footer only to carry a countdown.
+  const quietPending = view.status === 'pending' && !view.error && !offline && !unbound && hasContent;
+  const showStatus = !(quietPending && (variant === 'full' || countdown === null));
+  const sendingChoice = view.status === 'sending' ? view.choice : null;
+
+  if (variant === 'compact') {
+    const compactTitle = model.description.trim() || 'Approve shell command';
+    return (
+      <View testID={testID} style={[styles.compact, { borderBottomColor: theme.border }]} accessibilityLiveRegion="polite">
+        <View style={[styles.dot, { backgroundColor: done ? theme.textDim : theme.badge }]} />
+        <View style={styles.compactBody}>
+          <Text style={[styles.compactTitle, { color: theme.text }]} numberOfLines={1}>
+            {compactTitle}
+          </Text>
+          {model.command.trim() ? (
+            <Text style={[styles.monoSmall, { color: theme.textDim }]} numberOfLines={1}>
+              {model.command}
+            </Text>
+          ) : (
+            <Text style={[styles.statusSmall, { color: theme.textDim }]} numberOfLines={1}>
+              Open the chat to see what it runs
+            </Text>
+          )}
+          {(done || unbound) && (
+            <Text testID={`${testID}-status`} style={[styles.statusSmall, { color: statusColor }]} numberOfLines={2}>
+              {statusText}
+            </Text>
+          )}
+        </View>
+        {onOpenChat && (
+          <Pressable
+            onPress={onOpenChat}
+            accessibilityRole="button"
+            accessibilityLabel={`Review approval: ${compactTitle}`}
+            testID={`${testID}-review`}
+            style={({ pressed }) => [styles.review, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
+          >
+            <Text style={[styles.reviewText, { color: theme.accentText }]}>Review</Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  }
+
+  const Header = variant === 'full' ? (
+    <Pressable
+      onPress={onOpenChat}
+      disabled={!onOpenChat}
+      accessibilityRole={onOpenChat ? 'button' : 'text'}
+      accessibilityLabel={
+        onOpenChat
+          ? `Open chat${model.sessionTitle ? ` ${model.sessionTitle}` : ''}${countdown ? `, expires in ${countdown}` : ''}`
+          : undefined
+      }
+      testID={`${testID}-header`}
+      style={[styles.headerRow, onOpenChat && styles.headerTap]}
+    >
+      <Text style={[styles.headerText, styles.headerTitle, { color: theme.textDim }]} numberOfLines={1}>
+        {model.sessionTitle ? `Approval · “${model.sessionTitle}”` : 'Approval'}
+      </Text>
+      {countdown && (
+        <Text testID={`${testID}-countdown`} style={[styles.headerText, { color: theme.textDim }]}>
+          {countdown}
+        </Text>
+      )}
+    </Pressable>
+  ) : null;
+
+  return (
+    <View
+      testID={testID}
+      accessibilityLiveRegion="polite"
+      style={[
+        variant === 'full' ? styles.full : styles.docked,
+        // Docked owns the attention look (A2 wireframe): badge border while it needs you.
+        { borderColor: variant === 'docked' && !done ? theme.badge : theme.chipBorder, backgroundColor: theme.bg },
+      ]}
+    >
+      {Header}
+      <View style={styles.titleRow}>
+        <Text style={[styles.title, { color: theme.text }]} numberOfLines={3}>
+          {variant === 'docked' && !model.description.trim() ? 'Run a shell command?' : title}
+        </Text>
+        {model.trigger?.label ? (
+          <Text testID={`${testID}-rule`} accessibilityLabel={`Rule: ${model.trigger.label}`} style={[styles.rule, { color: theme.textDim }]} numberOfLines={1}>
+            {model.trigger.label}
+          </Text>
+        ) : null}
+      </View>
+      {!!model.command.trim() && (
+        <Text selectable testID={`${testID}-command`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface }]}>
+          {model.command}
+        </Text>
+      )}
+      {showButtons && (
+        <View style={styles.buttons}>
+          <Btn
+            label="Deny"
+            testID={`${testID}-deny`}
+            enabled={open}
+            busy={sendingChoice === 'deny'}
+            onPress={() => void answer('deny')}
+            kind="outline"
+          />
+          {showAlways && (
+            <Btn
+              label="Always"
+              testID={`${testID}-always`}
+              enabled={open && always.phase === 'idle'}
+              busy={always.phase === 'loading' || always.phase === 'saving'}
+              onPress={() => void startAlways()}
+              kind="outline"
+              a11y="Always allow this command (adds a rule)"
+            />
+          )}
+          <Btn
+            label="Approve"
+            testID={`${testID}-approve`}
+            enabled={open && hasContent}
+            busy={sendingChoice === 'once'}
+            onPress={() => void answer('once')}
+            kind="primary"
+            a11y={hasContent ? 'Approve once' : 'Approve (unavailable: nothing to show)'}
+          />
+        </View>
+      )}
+      {showStatus && (
+        <Text testID={`${testID}-status`} style={[styles.status, { color: statusColor }]}>
+          {statusText}
+        </Text>
+      )}
+      {note && (
+        <Text testID={`${testID}-note`} style={[styles.status, { color: theme.textDim }]}>
+          {note}
+        </Text>
+      )}
+      {showMakeRule && (
+        <Pressable
+          onPress={() => router.push('/settings/approval-rules')}
+          accessibilityRole="link"
+          accessibilityLabel="Make a rule in Approval rules"
+          testID={`${testID}-make-rule`}
+          style={styles.makeRule}
+        >
+          <Text style={{ color: theme.accent, fontSize: 13 }}>Make a rule…</Text>
+        </Pressable>
+      )}
+      <Sheet
+        visible={always.phase === 'confirm' || always.phase === 'saving'}
+        title={APPROVAL_COPY.alwaysTitle}
+        onClose={() => always.phase === 'confirm' && setAlways({ phase: 'idle' })}
+      >
+        {(always.phase === 'confirm' || always.phase === 'saving') && (
+          <View style={styles.sheetBody} testID={`${testID}-always-sheet`}>
+            {always.phase === 'confirm' && always.notice && (
+              <Text testID={`${testID}-always-notice`} style={[styles.notice, { backgroundColor: theme.warnBg, color: theme.warnText }]}>
+                {always.notice}
+              </Text>
+            )}
+            <Text style={[styles.sheetLabel, { color: theme.textDim }]}>New rule · Auto</Text>
+            <Text selectable testID={`${testID}-always-glob`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface }]}>
+              {always.glob}
+            </Text>
+            <Text style={[styles.sheetText, { color: theme.text }]}>{APPROVAL_COPY.alwaysBody}</Text>
+            <View style={styles.buttons}>
+              <Btn label="Cancel" testID={`${testID}-always-cancel`} enabled={always.phase === 'confirm'} onPress={() => setAlways({ phase: 'idle' })} kind="outline" />
+              <Btn
+                label="Add rule & approve"
+                testID={`${testID}-always-confirm`}
+                enabled={always.phase === 'confirm'}
+                busy={always.phase === 'saving'}
+                onPress={() => void confirmAlways()}
+                kind="primary"
+              />
+            </View>
+          </View>
+        )}
+      </Sheet>
+    </View>
+  );
+}
+
+function Btn({
+  label,
+  testID,
+  enabled,
+  busy = false,
+  onPress,
+  kind,
+  a11y,
+}: {
+  label: string;
+  testID: string;
+  enabled: boolean;
+  busy?: boolean;
+  onPress: () => void;
+  kind: 'primary' | 'outline';
+  a11y?: string;
+}) {
+  const theme = useTheme();
+  const primary = kind === 'primary';
+  const fg = primary ? theme.accentText : theme.text;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!enabled}
+      accessibilityRole="button"
+      accessibilityLabel={a11y ?? label}
+      accessibilityState={{ disabled: !enabled, busy }}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.btn,
+        primary ? { flex: 1.3, backgroundColor: theme.accent } : { flex: 1, borderWidth: 1.5, borderColor: theme.chipBorder },
+        { opacity: !enabled && !busy ? 0.45 : pressed ? 0.75 : 1 },
+      ]}
+    >
+      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[styles.btnText, { color: fg }, primary && styles.btnPrimary]}>{label}</Text>}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  full: { borderWidth: 1.5, borderRadius: 14, padding: 14, gap: 10 },
+  docked: { marginHorizontal: 12, borderWidth: 1.5, borderRadius: 16, padding: 12, gap: 8 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, minHeight: 20 },
+  // A tappable header is a full 44dp target (the card's own padding absorbs the extra).
+  headerTap: { minHeight: 44, marginVertical: -10 },
+  headerTitle: { flex: 1 },
+  headerText: { fontSize: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { flex: 1, fontSize: 15, fontWeight: '600' },
+  rule: { fontSize: 12, maxWidth: '50%' },
+  mono: { fontFamily: 'monospace', fontSize: 12, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  monoSmall: { fontFamily: 'monospace', fontSize: 11 },
+  buttons: { flexDirection: 'row', gap: 8 },
+  btn: { minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  btnText: { fontSize: 14 },
+  btnPrimary: { fontWeight: '600' },
+  status: { fontSize: 12 },
+  statusSmall: { fontSize: 11 },
+  makeRule: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  compact: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  compactBody: { flex: 1, minWidth: 0, gap: 2 },
+  compactTitle: { fontSize: 14, fontWeight: '500' },
+  review: { height: 44, minWidth: 64, borderRadius: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  reviewText: { fontSize: 13, fontWeight: '600' },
+  // Sheet already pads 16 on each side.
+  sheetBody: { gap: 10, paddingTop: 4 },
+  sheetLabel: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6 },
+  sheetText: { fontSize: 14, lineHeight: 20 },
+  notice: { fontSize: 13, borderRadius: 8, padding: 10 },
+});

@@ -4,7 +4,7 @@
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '@/lib/api';
-import SessionsScreen from '../../app/index';
+import SessionsScreen from '../../app/(tabs)/index';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => {
@@ -129,18 +129,6 @@ it('chips fetch that filter; From cron shows the cron run', async () => {
   expect(await screen.findByText('Brief · 07:00')).toBeTruthy();
   expect(screen.queryByText('Garden plan')).toBeNull();
   expect(calls.some((c) => c.path === '/sessions?limit=100&offset=0&filter=cron')).toBe(true);
-});
-
-it('header menu: the drawer carries the unread count on Notifications and opens /inbox; Scheduled opens /jobs', async () => {
-  await render(<SessionsScreen />);
-  await screen.findByText('Garden plan');
-  await waitFor(() => expect(calls.some((c) => c.path === '/notifications?limit=50')).toBe(true));
-  await fireEvent.press(screen.getByTestId('header-menu'));
-  expect(await screen.findByTestId('inbox-badge')).toHaveTextContent('2');
-  await fireEvent.press(screen.getByTestId('drawer-notifications'));
-  await fireEvent.press(screen.getByTestId('header-menu'));
-  await fireEvent.press(await screen.findByTestId('drawer-scheduled'));
-  expect(mockPush.mock.calls).toEqual([['/inbox'], ['/jobs']]);
 });
 
 it('long-press keeps rename/delete and adds pin/archive (a sheet: Android Alert caps at 3 buttons)', async () => {

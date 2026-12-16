@@ -92,6 +92,11 @@ describe('shortcuts', () => {
     expect(routeForEntryPath('shortcut/inbox')).toBe('/inbox');
     expect(routeForEntryPath('hermes://shortcut/scheduled')).toBe('/jobs');
     expect(routeForEntryPath('hermes://shortcut/rm-rf')).toBe('/');
+    // RD shell: the Work tab, and the launcher lane's screen (with voice=1 for the mic).
+    expect(routeForEntryPath('hermes://shortcut/work')).toBe('/work');
+    expect(routeForEntryPath('hermes://shortcut/launcher')).toBe('/launcher');
+    expect(routeForEntryPath('hermes://shortcut/voice')).toBe('/launcher?voice=1');
+    expect(routeForEntryPath('hermes://shortcut/voice?x=1')).toBe('/launcher?voice=1');
     expect(routeForEntryPath('hermes://session/abc')).toBeNull();
   });
   it('+native-intent: shortcuts first, notification links unchanged', () => {

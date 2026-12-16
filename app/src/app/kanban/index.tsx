@@ -4,19 +4,17 @@
  * cards newest first. Polls every POLL_MS while focused. Everything shown is
  * what the bridge returned; optimistic moves come from the shared overlay.
  */
-import { Redirect, router, Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Redirect, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { MenuIcon } from '@/components/DrawerIcons';
-import { ChevronDownIcon, LaneTabs, MoreIcon, TaskCard } from '@/components/KanbanParts';
-import { MainDrawer } from '@/components/MainDrawer';
+import { BackIcon, ChevronDownIcon, LaneTabs, MoreIcon, TaskCard } from '@/components/KanbanParts';
 import { Sheet } from '@/components/Sheet';
 import { useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
-import { badgeText, ChatListApi, useUnreadCount } from '@/lib/chatlist';
 import {
+  isLane,
   laneLabel,
   LANES,
   overlayStore,
@@ -49,11 +47,9 @@ export default function KanbanBoardScreen() {
   const theme = useTheme();
   const k = theme.kanban;
   const insets = useSafeAreaInsets();
-  const { reportError, client, conn } = useApp();
+  const { reportError } = useApp();
   const api = useKanbanApi();
   useOverlayVersion();
-  // Notifications unread badge: the same source and cadence as the chat list.
-  const chatApi = useMemo(() => (client ? new ChatListApi(client) : null), [client]);
   const [focused, setFocused] = useState(true);
   useFocusEffect(
     useCallback(() => {
@@ -61,23 +57,23 @@ export default function KanbanBoardScreen() {
       return () => setFocused(false);
     }, []),
   );
-  const { unread } = useUnreadCount(chatApi, conn === 'ok' && focused);
   const dispatch = useDispatchStatus(api, focused);
-  const badge = badgeText(unread);
 
   const [summary, setSummary] = useState<BoardSummary | null>(null);
-  const [lane, setLaneState] = useState<LaneId | null>(null);
+  // RD worklib: the Work tab's lane tiles open /kanban?lane=<id>; anything else → the board's default lane.
+  const { lane: laneParam } = useLocalSearchParams<{ lane?: string }>();
+  const [initialLane] = useState<LaneId | null>(() => (isLane(laneParam) ? laneParam : null));
+  const [lane, setLaneState] = useState<LaneId | null>(initialLane);
   const [page, setPage] = useState<LaneState | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 503 native_kanban_unavailable on the last poll: the board shows that state, not an error line. */
   const [unavailable, setUnavailable] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [boardsOpen, setBoardsOpen] = useState(false);
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const laneRef = useRef<LaneId | null>(null);
+  const laneRef = useRef<LaneId | null>(initialLane);
   const pageRef = useRef<LaneState | null>(null);
   /** Start tick of the newest poll whose answer is on screen. */
   const appliedRef = useRef(0);
@@ -174,15 +170,15 @@ export default function KanbanBoardScreen() {
     <View style={[styles.flex, { backgroundColor: theme.bg }]}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={[styles.header, { paddingTop: 28 + insets.top }]}>
+        {/* RD shell: the board is reached from the Work tab; Back returns there (or to Work on a cold deep link). */}
         <Pressable
-          onPress={() => setDrawerOpen(true)}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/work'))}
           style={styles.menu}
           accessibilityRole="button"
-          accessibilityLabel={badge ? `Open menu, ${badge} unread` : 'Open menu'}
-          testID="kanban-menu"
+          accessibilityLabel="Back"
+          testID="kanban-back"
         >
-          <MenuIcon color={theme.text} />
-          {badge && <View style={[styles.menuDot, { backgroundColor: theme.danger }]} testID="menu-unread-dot" />}
+          <BackIcon color={theme.text} />
         </Pressable>
         <Text style={[styles.title, { color: theme.text }]} accessibilityRole="header">
           Kanban
@@ -260,7 +256,6 @@ export default function KanbanBoardScreen() {
       >
         <Text style={[styles.fabText, { color: k.onPrimary }]}>New task</Text>
       </Pressable>
-      <MainDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} badge={badge} active="kanban" />
       <Sheet visible={boardsOpen} title="Boards" onClose={() => setBoardsOpen(false)}>
         {(boards ?? (summary ? [summary.board] : [])).map((b) => (
           <View key={b.id} style={[styles.boardRow, { borderTopColor: theme.border }]}>
@@ -435,7 +430,6 @@ const styles = StyleSheet.create({
   pad: { padding: 16 },
   header: { paddingRight: 16, paddingBottom: 8, paddingLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
   menu: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  menuDot: { position: 'absolute', top: 11, right: 10, width: 9, height: 9, borderRadius: 4.5 },
   title: { flex: 1, fontSize: 24, fontWeight: '700' },
   switcher: { height: 40, paddingLeft: 14, paddingRight: 12, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6 },
   switcherText: { fontSize: 15, fontWeight: '500' },

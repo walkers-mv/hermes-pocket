@@ -24,6 +24,21 @@ export type Theme = {
   drawerActive: string;
   drawerActiveText: string;
   scrim: string;
+  /** RD-C6 bottom tab bar (redesign wireframes C1-Work `:root`). */
+  tabBar: string;
+  tabBarBorder: string;
+  /** Active tab label/icon (`--at`) and the pill behind its icon (`--as`). */
+  tabActive: string;
+  tabActiveBg: string;
+  tabInactive: string;
+  /** Attention dot / count (`--pn`) and its text (`--pi`): the Work tab dot, Needs-you markers. */
+  badge: string;
+  onBadge: string;
+  /** Positive state (`--gb` / `--gt`): answered approvals, running lane. */
+  successBg: string;
+  successText: string;
+  /** Outline chips and secondary buttons (`--bd`). */
+  chipBorder: string;
   /** Kanban board + task detail (docs/design/kanban-spec.md). */
   kanban: KanbanTokens;
 };
@@ -78,6 +93,16 @@ const light: Theme = {
   drawerActive: '#E9EDFB',
   drawerActiveText: '#2B44B0',
   scrim: 'rgba(0,0,0,0.6)',
+  tabBar: '#FFFFFF',
+  tabBarBorder: '#D6D4D0',
+  tabActive: '#2B44B0',
+  tabActiveBg: '#E9EDFB',
+  tabInactive: '#615F5A',
+  badge: '#C2410C',
+  onBadge: '#FFFFFF',
+  successBg: '#E3F4EC',
+  successText: '#1F6B47',
+  chipBorder: '#D6D4D0',
   kanban: {
     tab: '#EBEAE7',
     tabText: '#1C1B1A',
@@ -135,6 +160,16 @@ const dark: Theme = {
   drawerActive: '#263056',
   drawerActiveText: '#C9D4FF',
   scrim: 'rgba(0,0,0,0.6)',
+  tabBar: '#141413',
+  tabBarBorder: '#3A3936',
+  tabActive: '#C9D4FF',
+  tabActiveBg: '#263056',
+  tabInactive: '#A6A49F',
+  badge: '#F2A65A',
+  onBadge: '#1C1208',
+  successBg: '#17332A',
+  successText: '#7FD4A8',
+  chipBorder: '#3A3936',
   // Kanban values are the design handoff's dark rendering (docs/design/kanban-spec.md).
   kanban: {
     tab: '#1F1F1F',
@@ -173,3 +208,6 @@ const dark: Theme = {
 export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? dark : light;
 }
+
+/** Both palettes, for tests that assert a token (the app reads useTheme()). */
+export const THEMES = { light, dark } as const;

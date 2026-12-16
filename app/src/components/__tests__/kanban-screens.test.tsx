@@ -11,11 +11,13 @@ import { decisionPatch, overlayStore, parseTask } from '../../lib/kanban';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+let mockCanGoBack = true;
+const mockReplace = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
-    router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), dismissTo: jest.fn() },
+    router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), dismissTo: jest.fn(), canGoBack: () => mockCanGoBack, replace: (...a: unknown[]) => mockReplace(...a) },
     Stack: { Screen: () => null },
     Redirect: () => null,
     useLocalSearchParams: () => mockParams,
@@ -130,6 +132,23 @@ describe('board', () => {
     expect(within(card).getByText('1m')).toBeTruthy();
   });
 
+  it('?lane=<id> (Work tab tiles) opens that lane instead of the default', async () => {
+    mockParams = { lane: 'blocked' };
+    handler = boardServer({ running: [task()], blocked: [task({ id: 'k_b', lane: 'blocked', title: 'Blocked fixture' })] });
+    await render(<KanbanBoardScreen />);
+    await screen.findByText('Blocked fixture');
+    expect(screen.getByTestId('lane-tab-blocked').props.accessibilityState).toEqual({ selected: true });
+    expect(calls.some((c) => lanePath('running').test(c.path))).toBe(false);
+  });
+
+  it.each([['bogus'], ['']])('an unknown lane param (%p) falls back to the default lane', async (lane) => {
+    mockParams = { lane };
+    handler = boardServer({ running: [task()] });
+    await render(<KanbanBoardScreen />);
+    await screen.findByText('Fixture task one');
+    expect(screen.getByTestId('lane-tab-running').props.accessibilityState).toEqual({ selected: true });
+  });
+
   it('switching lanes fetches that lane and shows its cards', async () => {
     handler = boardServer({ running: [task()], todo: [task({ id: 'k_todo', lane: 'todo', title: 'Todo fixture', assignee: '@ops', note: 'fixture note', note_kind: 'warn' })] });
     await render(<KanbanBoardScreen />);
@@ -181,30 +200,18 @@ describe('board', () => {
     );
   });
 
-  it('the drawer opened from the board shows the Notifications unread badge (chat list source), Kanban active', async () => {
-    mockUnread = 3;
+  it('no drawer: the header has Back, which goes back (or to the Work tab on a cold deep link)', async () => {
     handler = boardServer({ running: [] });
     await render(<KanbanBoardScreen />);
     await screen.findByText('No tasks in Running');
-    await waitFor(() => expect(screen.getByTestId('menu-unread-dot')).toBeTruthy());
-    expect(mockRequest).toHaveBeenCalledWith(expect.stringMatching(/^\/notifications\?limit=/), expect.anything());
-    expect(screen.getByTestId('kanban-menu').props.accessibilityLabel).toBe('Open menu, 3 unread');
-    await fireEvent.press(screen.getByTestId('kanban-menu'));
-    expect(screen.getByTestId('inbox-badge')).toHaveTextContent('3');
-    expect(screen.getByTestId('drawer-notifications').props.accessibilityLabel).toBe('Notifications, 3 unread');
-    expect(screen.getByTestId('drawer-kanban').props.accessibilityState).toEqual({ selected: true });
-  });
-
-  it('no badge or dot when nothing is unread', async () => {
-    handler = boardServer({ running: [] });
-    await render(<KanbanBoardScreen />);
-    await screen.findByText('No tasks in Running');
-    await waitFor(() => expect(mockRequest).toHaveBeenCalled());
-    await act(async () => {});
-    expect(screen.queryByTestId('menu-unread-dot')).toBeNull();
-    await fireEvent.press(screen.getByTestId('kanban-menu'));
-    expect(screen.queryByTestId('inbox-badge')).toBeNull();
-    expect(screen.getByTestId('drawer-notifications').props.accessibilityLabel).toBe('Notifications');
+    expect(screen.queryByTestId('kanban-menu')).toBeNull();
+    expect(screen.queryByTestId('drawer-modal')).toBeNull();
+    mockCanGoBack = true;
+    await fireEvent.press(screen.getByTestId('kanban-back'));
+    expect(mockBack).toHaveBeenCalled();
+    mockCanGoBack = false;
+    await fireEvent.press(screen.getByTestId('kanban-back'));
+    expect(mockReplace).toHaveBeenCalledWith('/work');
   });
 
   it('a card tap opens the task detail', async () => {

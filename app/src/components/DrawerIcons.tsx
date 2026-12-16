@@ -100,3 +100,27 @@ export const SettingsIcon = (p: IconProps) => (
     <Circle cx={16} cy={18} r={2} />
   </Icon>
 );
+
+/** RD shell tabs (redesign wireframes C1-Work nav): Work = calendar board, You = person. */
+export const WorkIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Rect x={4} y={5} width={16} height={15} rx={2} />
+    <Path d="M4 10h16" />
+    <Path d="M9 3v4" />
+    <Path d="M15 3v4" />
+  </Icon>
+);
+
+export const LibraryTabIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2z" />
+    <Path d="M4 20a2 2 0 0 0 2 2h14v-4" />
+  </Icon>
+);
+
+export const YouIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Circle cx={12} cy={8} r={4} />
+    <Path d="M4 21a8 8 0 0 1 16 0" />
+  </Icon>
+);
