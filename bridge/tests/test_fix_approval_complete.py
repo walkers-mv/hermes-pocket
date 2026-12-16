@@ -254,3 +254,53 @@ def test_r1_fixture_for_the_app_is_current():
     test_fix_approval_complete as t; json.dump(t.r1_fixture(), open(t.FIXTURE,'w'), indent=1, ensure_ascii=False)"
     """
     assert json.loads(FIXTURE.read_text()) == r1_fixture()
+
+
+# ------------------------------------------------------------------ fix round 3: N2
+# Every bound approval offers Deny, whatever upstream `choices` says; once stays gated.
+N2_CHOICES = {"missing": None, "empty": [], "once-only": ["once"], "deny-only": ["deny"],
+              "not-a-list": "once", "usual": ["once", "session", "always", "deny"]}
+
+
+@pytest.mark.parametrize("label", list(N2_CHOICES))
+@pytest.mark.parametrize("cmd,whole", [("ls -la", True), ("", False), ("   ", False), (cmd_of(MAX + 1), False),
+                                       (cmd_of(1801), False)],
+                         ids=["complete", "empty", "blank", "over-limit", "too-long-to-show"])
+def test_n2_bound_approval_always_offers_deny(label, cmd, whole):
+    req = {"command": cmd, "description": "do a thing"}
+    if N2_CHOICES[label] is not None:
+        req["choices"] = N2_CHOICES[label]
+    card = approval_card("s1", RUNS_ID, 1, req, expires_at=100, approval_id=APPROVAL_ID)
+    got = choices(card)
+    assert "deny" in got
+    once_offered = label in ("missing", "once-only", "not-a-list", "usual")  # not-a-list -> the default pair
+    assert ("once" in got) is (whole and once_offered)
+    assert all(b["action"]["approval_id"] == APPROVAL_ID for b in card["actions"])
+
+
+@pytest.mark.parametrize("label", list(N2_CHOICES))
+def test_n2_fallback_card_keeps_deny(label, monkeypatch):
+    real = card_model.validate
+    calls = []
+
+    def flaky(card, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise card_model.CardError("too_big")
+        return real(card, **kw)
+    monkeypatch.setattr(card_model, "validate", flaky)
+    req = {"command": "ls"}
+    if N2_CHOICES[label] is not None:
+        req["choices"] = N2_CHOICES[label]
+    card = approval_card("s1", RUNS_ID, 1, req, expires_at=100, approval_id=APPROVAL_ID)
+    assert choices(card) == ["deny"]
+
+
+async def test_n2_deny_route_works_when_upstream_offered_no_deny(client, fake, pair_device):
+    token = await pair_device()
+    t = await live_run(client, fake, token, approval_request(choices=["once"]))
+    r = await client.post(URL, headers=auth(token), json={"choice": "deny", "approval_id": APPROVAL_ID})
+    assert r.status_code == 200
+    evs = sse_events((await asyncio.wait_for(t, 2)).text)
+    [card] = [e["data"]["card"] for e in evs if e["event"] == "card"]
+    assert [b["action"]["choice"] for b in card["actions"]] == ["once", "deny"]

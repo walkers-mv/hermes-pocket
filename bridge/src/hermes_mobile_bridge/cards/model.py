@@ -512,7 +512,9 @@ def approval_card(session_id: str, run_id: str, index: int, req: dict,
     buttons = [{"id": c, "label": label, "style": style,
                 "action": {"type": "approve", "approval": run_id, "approval_id": approval_id, "choice": c}}
                for c, label, style in _APPROVAL_BUTTONS
-               if c in choices and (c != "once" or allow_once)] if approval_id else []
+               # FIX3-N2: Deny for every bound approval, whatever `choices` says (missing,
+               # empty, once-only); Allow once only if offered AND the command is shown whole.
+               if c == "deny" or (c in choices and allow_once)] if approval_id else []
     fallback = approval_fallback(desc, cmd, whole=complete and not cmd_cut)
     card = {"v": SCHEMA, "kind": "approval", "tone": "warn", "title": "Approval needed", "body": body,
             "actions": buttons, "fallback": {"text": fallback}}
