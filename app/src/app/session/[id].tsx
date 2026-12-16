@@ -72,7 +72,7 @@ import {
 import { fetchRuns, runDurations } from '@/lib/runs';
 import { useSavedPrompts } from '@/lib/savedPrompts';
 import { takeShare } from '@/lib/share';
-import { parseToolsetsParam, toolTogglesVisible, useToolToggles } from '@/lib/toolToggles';
+import { forgetToolToggles, parseToolsetsParam, toolTogglesVisible, useToolToggles } from '@/lib/toolToggles';
 import { useChat } from '@/lib/useChat';
 import { temporaryFromParams, useTemporaryLeave } from '@/lib/temporary';
 
@@ -141,6 +141,7 @@ export default function ChatScreen() {
     sessionId: id,
     forget: () => {
       cache.forgetSession(id);
+      forgetToolToggles(id);
       outbox.dropSession(id);
     },
     onError: (m) => Alert.alert('Chat not deleted', m),

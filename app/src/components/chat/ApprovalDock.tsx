@@ -7,14 +7,13 @@
  * one-line record (MessageBubble).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { approvalFromCard } from '@/lib/approvals';
 import type { Card } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
 import { pendingApproval } from '@/voice/approval';
 import { ApprovalCard } from '../ApprovalCard';
 import type { ApprovalContext } from '../MessageBubble';
-import { useTheme } from '../theme';
 
 export type Docked = { card: Card; itemId: string };
 
@@ -51,11 +50,11 @@ export function ApprovalDock({
   sessionTitle: string | null;
   onAnswered: (card: Card, choice: 'once' | 'deny' | 'always') => void;
 }) {
-  const theme = useTheme();
   const model = useMemo(() => (docked ? approvalFromCard(docked.card, sessionId, sessionTitle) : null), [docked, sessionId, sessionTitle]);
   if (!docked || !model) return null;
   return (
-    <View testID="approval-dock" style={[styles.dock, { borderColor: theme.badge, backgroundColor: theme.bg }]}>
+    // Position only: the shared card's `docked` variant draws the wireframe's border, margin and radius.
+    <View testID="approval-dock">
       <ApprovalCard
         key={model.approvalId}
         model={model}
@@ -66,7 +65,3 @@ export function ApprovalDock({
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  dock: { marginHorizontal: 12, marginBottom: 6, borderWidth: 1.5, borderRadius: 16, overflow: 'hidden' },
-});

@@ -176,6 +176,16 @@ const sqliteStore: ToggleStore = {
   },
 };
 
+/** Drop a chat's stored narrowing (the chat was deleted). Best-effort. */
+export function forgetToolToggles(sessionId: string): void {
+  memory.delete(sessionId);
+  try {
+    kv()?.runSync('DELETE FROM kv WHERE k = ?', [KEY(sessionId)]);
+  } catch {
+    // best-effort
+  }
+}
+
 let store: ToggleStore = sqliteStore;
 /** Tests: swap the store (returns the previous one). */
 export function setToggleStore(s: ToggleStore | null): ToggleStore {

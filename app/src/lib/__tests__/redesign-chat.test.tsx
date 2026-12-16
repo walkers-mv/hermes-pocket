@@ -363,3 +363,16 @@ describe('useChat: opened and noQueue', () => {
     expect(mockApp.outbox.forSession('s1').map((e) => e.text)).toEqual(['plain']);
   });
 });
+
+describe('forgetToolToggles', () => {
+  it('deletes the chat’s key from the cache kv table and its memory copy', () => {
+    const runSync = jest.fn();
+    const sqlite = jest.requireMock('expo-sqlite') as { openDatabaseSync: jest.Mock };
+    sqlite.openDatabaseSync.mockReturnValue({ execSync: jest.fn(), runSync, getFirstSync: jest.fn(() => null) });
+    jest.isolateModules(() => {
+      const tt = jest.requireActual('../toolToggles') as typeof import('../toolToggles');
+      tt.forgetToolToggles('s1');
+    });
+    expect(runSync).toHaveBeenCalledWith('DELETE FROM kv WHERE k = ?', ['tools-off:v1:s1']);
+  });
+});
