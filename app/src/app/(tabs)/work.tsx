@@ -324,13 +324,14 @@ export default function WorkScreen() {
                   <EmptyLine text={online ? 'Loading the Inbox…' : offlineText('The Inbox loads')} testID="work-inbox-loading" />
                 )
               ) : inboxList.length === 0 ? (
-                <EmptyLine text={view === 'inbox' ? 'Your Inbox is empty.' : 'Nothing new.'} />
+                <EmptyLine text={view === 'inbox' ? 'Your Inbox is empty.' : 'Nothing new.'} divided />
               ) : null}
-              <View style={[styles.cards, inboxList.length > 0 && styles.cardsFilled]}>
+              <View>
                 {inboxList.map((item) => (
                   <InboxCard
                     key={item.eventId}
                     item={item}
+                    row
                     onPress={() => openInbox(item)}
                     onOpenChat={item.sessionId ? () => router.push({ pathname: '/session/[id]', params: { id: item.sessionId! } }) : undefined}
                     onAnswered={() => {
@@ -438,7 +439,5 @@ const styles = StyleSheet.create({
   newJobText: { fontSize: 15, ...font('500') },
   content: { paddingTop: 10, paddingBottom: 32 },
   inboxPanel: { paddingHorizontal: 16, paddingVertical: 4 },
-  cards: { gap: 10 },
-  cardsFilled: { paddingTop: 12, paddingBottom: 4 },
   hint: { ...typography.meta, paddingHorizontal: 20, marginBottom: 12 },
 });

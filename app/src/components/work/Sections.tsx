@@ -59,10 +59,11 @@ export function MoreRow({ label, onPress, testID }: { label: string; onPress: ()
   );
 }
 
-export function EmptyLine({ text, testID }: { text: string; testID?: string }) {
+/** `divided`: a hairline under it (a row in a panel, e.g. Work's Inbox). */
+export function EmptyLine({ text, testID, divided }: { text: string; testID?: string; divided?: boolean }) {
   const theme = useTheme();
   return (
-    <Text testID={testID} style={[styles.empty, { color: theme.textDim }]}>
+    <Text testID={testID} style={[styles.empty, { color: theme.textDim }, divided && [styles.divided, { borderBottomColor: theme.border }]]}>
       {text}
     </Text>
   );
@@ -288,6 +289,7 @@ const styles = StyleSheet.create({
   moreText: { fontSize: 16, ...font('600') },
   moreChev: { fontSize: 20, ...font('400') },
   empty: { ...typography.body, paddingVertical: 12 },
+  divided: { paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   retry: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   snackWrap: { position: 'absolute', left: 20, right: 20, bottom: 16 },

@@ -48,6 +48,13 @@ function when(createdAt: number | null): string {
     : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+/** The unread dot's fill, by severity: danger for a failed job, amber for alerts and approvals, accent for briefs/finished runs. */
+function dotColor(item: InboxItem, theme: Theme): string {
+  if (item.kind === 'job_failed') return theme.danger;
+  if (item.kind === 'alert' || item.kind === 'approval') return theme.badge;
+  return theme.accent;
+}
+
 function kindColor(item: InboxItem, theme: Theme): string {
   return item.kind === 'approval' || item.kind === 'job_failed' || item.kind === 'alert' ? theme.danger : theme.link;
 }
@@ -66,17 +73,20 @@ type CardProps = {
   renderBody?: (body: string) => ReactNode;
   /** The list: a visible Dismiss button (swipe still works too). */
   onDismiss?: () => void;
+  /** Inside a panel that is already the card (Work's Inbox rim): a hairline-divided row, no card chrome. */
+  row?: boolean;
 };
 
-export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, onDismiss }: CardProps) {
+export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, onDismiss, row = false }: CardProps) {
   const expanded = !!renderBody;
   const theme = useTheme();
   const unread = item.readAt === null;
   const body = item.kind === 'approval' ? null : item.body;
+  const chrome = row ? [styles.row, { borderBottomColor: theme.border }] : [cardStyle(theme), styles.card];
   const content = (
     <>
       <View style={styles.headRow}>
-        {unread ? <View testID="unread-dot" style={[styles.dot, { backgroundColor: theme.accent }]} /> : null}
+        {unread ? <View testID="unread-dot" style={[styles.dot, { backgroundColor: dotColor(item, theme) }]} /> : null}
         <Text style={[styles.kind, { color: kindColor(item, theme) }]}>{KIND_LABEL[item.kind]}</Text>
         <Text style={[styles.when, { color: theme.textDim }]}>{when(item.createdAt)}</Text>
       </View>
@@ -105,7 +115,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
             testID={`inbox-card-${item.eventId}-dismiss`}
             style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.chipBorder, backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]}
           >
-            <Text style={[styles.dismissText, { color: theme.textDim }]}>Dismiss</Text>
+            <Text style={[styles.dismissText, { color: theme.text }]}>Dismiss</Text>
           </Pressable>
         </View>
       ) : null}
@@ -118,7 +128,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
     const head = (
       <>
         <View style={styles.headRow}>
-          {unread ? <View testID="unread-dot" style={[styles.dot, { backgroundColor: theme.accent }]} /> : null}
+          {unread ? <View testID="unread-dot" style={[styles.dot, { backgroundColor: dotColor(item, theme) }]} /> : null}
           <Text style={[styles.kind, { color: kindColor(item, theme) }]}>{KIND_LABEL[item.kind]}</Text>
           <Text style={[styles.when, { color: theme.textDim }]}>{when(item.createdAt)}</Text>
         </View>
@@ -128,7 +138,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
       </>
     );
     return (
-      <View testID={`inbox-card-${item.eventId}`} style={styles.approvalItem}>
+      <View testID={`inbox-card-${item.eventId}`} style={[styles.approvalItem, row && [styles.row, { borderBottomColor: theme.border }]]}>
         {onPress ? (
           <Pressable
             testID={`inbox-card-${item.eventId}-open`}
@@ -153,7 +163,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
               testID={`inbox-card-${item.eventId}-dismiss`}
               style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.chipBorder, backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]}
             >
-              <Text style={[styles.dismissText, { color: theme.textDim }]}>Dismiss</Text>
+              <Text style={[styles.dismissText, { color: theme.text }]}>Dismiss</Text>
             </Pressable>
           </View>
         ) : null}
@@ -164,7 +174,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
   // accessible "button" that groups its children, which hides markdown links from screen readers.
   if (!onPress) {
     return (
-      <View testID={`inbox-card-${item.eventId}`} style={[cardStyle(theme), styles.card]}>
+      <View testID={`inbox-card-${item.eventId}`} style={chrome}>
         {content}
       </View>
     );
@@ -180,8 +190,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
       }}
       onPress={onPress}
       style={({ pressed }) => [
-        cardStyle(theme),
-        styles.card,
+        ...chrome,
         { opacity: pressed ? 0.85 : 1 },
       ]}
     >
@@ -319,6 +328,7 @@ export function SwipeToDismiss({ onDismiss, children, label }: { onDismiss: () =
 const styles = StyleSheet.create({
   // Glass card (cardStyle: theme.card fill, cardEdge, radius 20) with the boards' padding.
   card: { padding: 16 },
+  row: { paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   headRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
   kind: { fontSize: 11, ...font('600'), textTransform: 'uppercase', letterSpacing: 1.1, flex: 1 },

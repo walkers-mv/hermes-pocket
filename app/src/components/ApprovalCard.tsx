@@ -12,7 +12,7 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import {
@@ -31,7 +31,8 @@ import { approvalOutcome, approvalView, canAnswer, formatCountdown, type Approva
 import { cardStyle } from './glass';
 import { Sheet } from './Sheet';
 import { font, radii, useTheme } from './theme';
-import { ChipButton, PrimaryButton, StatusDot, youText } from './you/kit';
+import { ChipButton, PrimaryButton, youText } from './you/kit';
+import { GlowWrap } from './work/FilterChips';
 
 export type { ApprovalCardModel, ApprovalTrigger };
 
@@ -295,7 +296,8 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, maxHeight
     const compactTitle = model.description.trim() || 'Approve shell command';
     return (
       <View testID={testID} style={[styles.compact, { borderBottomColor: theme.border }]} accessibilityLiveRegion="polite">
-        <StatusDot color={done ? theme.textDim : theme.badge} />
+        {/* A crisp dot like the Work tab's other rows (no halo). */}
+        <View style={[styles.compactDot, { backgroundColor: done ? theme.textDim : theme.badge }]} />
         <View style={styles.compactBody}>
           <Text style={[styles.compactTitle, { color: theme.text }]} numberOfLines={1}>
             {compactTitle}
@@ -316,15 +318,17 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, maxHeight
           )}
         </View>
         {onOpenChat && (
-          <Pressable
-            onPress={onOpenChat}
-            accessibilityRole="button"
-            accessibilityLabel={`Review approval: ${compactTitle}`}
-            testID={`${testID}-review`}
-            style={({ pressed }) => [styles.review, { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 }]}
-          >
-            <Text style={[styles.reviewText, { color: theme.accentText }]}>Review</Text>
-          </Pressable>
+          <GlowWrap lit radius={radii.iconButton} spread={6}>
+            <Pressable
+              onPress={onOpenChat}
+              accessibilityRole="button"
+              accessibilityLabel={`Review approval: ${compactTitle}`}
+              testID={`${testID}-review`}
+              style={({ pressed }) => [styles.review, { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 }, styles.reviewGlow, { shadowColor: theme.accent }]}
+            >
+              <Text style={[styles.reviewText, { color: theme.accentText }]}>Review</Text>
+            </Pressable>
+          </GlowWrap>
         )}
       </View>
     );
@@ -529,6 +533,9 @@ const styles = StyleSheet.create({
   compact: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   compactBody: { flex: 1, minWidth: 0, gap: 2 },
   compactTitle: { fontSize: 14, ...font('500') },
+  compactDot: { width: 8, height: 8, borderRadius: 4 },
+  // Subtle accent glow: iOS shadow here; elsewhere GlowWrap's halo (elevation can't be coloured).
+  reviewGlow: Platform.OS === 'ios' ? { shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } } : {},
   review: { height: 44, minWidth: 64, borderRadius: radii.iconButton, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   reviewText: { fontSize: 13, ...font('600') },
   // Sheet already pads 16 on each side.

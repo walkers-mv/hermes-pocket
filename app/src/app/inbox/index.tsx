@@ -10,7 +10,7 @@ import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { InboxCard, SwipeToDismiss } from '@/components/inbox/InboxCard';
 import { useInboxClient } from '@/components/inbox/useInboxClient';
 import { font, radii, sizes, typography, useTheme } from '@/components/theme';
-import { glassChip, glassChipText } from '@/components/work/FilterChips';
+import { FadingChipRow, glassChip, glassChipText, GlowWrap } from '@/components/work/FilterChips';
 import { useApp } from '@/lib/AppContext';
 import {
   applyFilter,
@@ -149,31 +149,30 @@ export default function InboxScreen() {
     <View style={styles.flex}>
       <Stack.Screen options={{ title: 'Inbox' }} />
       <ConnectionBanner />
-      <View style={styles.chips} accessibilityRole="tablist">
+      <FadingChipRow contentStyle={styles.chips}>
         {FILTERS.map((f) => {
           const active = f.key === filter;
           const n = counts[f.key];
           return (
-            <Pressable
-              key={f.key}
-              testID={`chip-${f.key}`}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`${f.label}${n ? `, ${n} unread` : ''}`}
-              onPress={() => setFilter(f.key)}
-              style={[
-                styles.chip,
-                glassChip(theme, active),
-              ]}
-            >
-              <Text style={[styles.chipText, glassChipText(theme, active)]}>
-                {f.label}
-                {n ? ` · ${n}` : ''}
-              </Text>
-            </Pressable>
+            <GlowWrap key={f.key} lit={active}>
+              <Pressable
+                testID={`chip-${f.key}`}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`${f.label}${n ? `, ${n} unread` : ''}`}
+                onPress={() => setFilter(f.key)}
+                hitSlop={{ top: 4, bottom: 4 }}
+                style={[styles.chip, glassChip(theme, active)]}
+              >
+                <Text style={[styles.chipText, glassChipText(theme, active)]}>
+                  {f.label}
+                  {n ? ` · ${n}` : ''}
+                </Text>
+              </Pressable>
+            </GlowWrap>
           );
         })}
-      </View>
+      </FadingChipRow>
       {content}
     </View>
   );
@@ -181,8 +180,9 @@ export default function InboxScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 },
-  chip: { borderWidth: 1, borderRadius: radii.chip, height: sizes.chip, paddingHorizontal: 16, justifyContent: 'center' },
+  // One scrolling row (FadingChipRow) like Work/Library; padding leaves room for hitSlop and glow.
+  chips: { paddingTop: 12, paddingBottom: 10 },
+  chip: { borderWidth: 1, borderRadius: radii.chip, height: sizes.chip, paddingHorizontal: 14, justifyContent: 'center' },
   chipText: { fontSize: 15, ...font('400') },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   list: { paddingBottom: 24 },
