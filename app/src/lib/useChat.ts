@@ -37,7 +37,7 @@
  * or while anything is queued, a reply-to send is queued in the outbox WITH its
  * reply_to, and the flush sends it as a normal turn bound to that message.
  */
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ApiError, type SendExtras } from './api';
 import { useApp } from './AppContext';
 import { cache } from './cache';
@@ -72,6 +72,15 @@ export const STEER_QUEUED_NOTICE = 'Turn ended, message queued';
 export const STEER_UNSUPPORTED_NOTICE = 'This box can’t steer a running turn yet, message queued';
 /** Chip text: the first 60 characters of a steer. */
 export const steerPreview = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text);
+
+/**
+ * RD-A2: options for send(). `noQueue`: this chat has a sticky tool narrowing, which
+ * the outbox can't carry, so the text must never be queued (that would run it with
+ * every tool on). It steers the live run, or comes back to the composer with a notice.
+ */
+export type SendOptions = { noQueue?: boolean };
+export const NARROWED_NOT_QUEUED_NOTICE = 'Not sent: this chat uses fewer tools, and a queued message can’t keep that. It’s back in the composer.';
+export const NARROWED_TURN_ENDED_NOTICE = 'The turn ended before your steer. Your message is back in the composer; send it now.';
 
 /** 409 codes for a turn_id the bridge already knows and won't start again. */
 const NOT_RESENT = new Set(['turn_uncertain', 'turn_failed']);
@@ -406,7 +415,7 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
 
   /** STEER: add `text` to the running turn; queue it if the run is gone; never drop it. */
   const steer = useCallback(
-    async (text: string) => {
+    async (text: string, noQueue = false) => {
       if (!client) return;
       const aimedAt = liveRef.current; // the stream of the run this steer is for
       try {
@@ -415,8 +424,13 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
       } catch (e) {
         const code = e instanceof ApiError ? e.serverCode : null;
         if (code !== null && STEER_TO_QUEUE.has(code)) {
-          enqueue(text);
-          hooksRef.current.onNotice?.(STEER_QUEUED_NOTICE);
+          if (noQueue) {
+            hooksRef.current.onRestoreDraft?.(text);
+            hooksRef.current.onNotice?.(NARROWED_TURN_ENDED_NOTICE);
+          } else {
+            enqueue(text);
+            hooksRef.current.onNotice?.(STEER_QUEUED_NOTICE);
+          }
           if (code === 'no_active_run' && aimedAt && liveRef.current === aimedAt) {
             // The bridge has no run in flight, so no terminal event is coming on the
             // stream we still hold for it (a half-open socket the read watchdog hasn't
@@ -438,16 +452,21 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
   );
 
   const send = useCallback(
-    (raw: string) => {
+    (raw: string, opts: SendOptions = {}) => {
       const text = raw.trim();
       if (!text) return;
+      const keep = () => {
+        hooksRef.current.onRestoreDraft?.(text);
+        hooksRef.current.onNotice?.(NARROWED_NOT_QUEUED_NOTICE);
+      };
       // Messages already waiting go first: never steer (or send) ahead of them.
       const queuedAhead = outbox.forSession(sessionId).length > 0;
       if (conn === 'ok' && runningRef.current && !stoppingRef.current && client && !queuedAhead) {
         if (canSteer) {
-          void steer(text);
+          void steer(text, opts.noQueue === true);
           return;
         }
+        if (opts.noQueue) return keep();
         enqueue(text);
         hooksRef.current.onNotice?.(STEER_UNSUPPORTED_NOTICE);
         return;
@@ -457,6 +476,8 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
         turnIdsRef.current.set(localId, newTurnId());
         dispatch({ type: 'send', localId, text, queued: false });
         void run(localId, text, false);
+      } else if (opts.noQueue) {
+        keep();
       } else {
         enqueue(text);
       }
@@ -726,10 +747,19 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
   const attachedFor = useRef<string | null>(null);
   const hintRef = useRef(hooks.attachHint ?? null);
   const online = conn === 'ok';
+  /**
+   * RD-A2 (C4): the attach-on-open check for this chat is over (a live run was
+   * attached, or there was none). Until then a send would be taken for a steer, so
+   * the screen's send-on-open waits for this.
+   */
+  const [opened, setOpened] = useState<string | null>(null);
   useEffect(() => {
     if (!client || !online || attachedFor.current === sessionId) return;
     attachedFor.current = sessionId;
-    if (runningRef.current) return; // a send already owns the stream
+    if (runningRef.current) {
+      setOpened(sessionId);
+      return; // a send already owns the stream
+    }
     runningRef.current = true; // hold the outbox until we know
     const hint = hintRef.current;
     hintRef.current = null;
@@ -745,9 +775,11 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
       }
       if (!target || !mounted.current) {
         runningRef.current = false;
+        if (mounted.current) setOpened(sessionId);
         touchOutbox(); // re-run the outbox flush we held back
         return;
       }
+      setOpened(sessionId);
       await resumeRun(target, true);
       touchOutbox();
     })();
@@ -760,5 +792,19 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
     if (next) void run(next.localId, next.text, true);
   }, [conn, state.busy, outbox, sessionId, run, outboxVersion]);
 
-  return { state, send, sendWith, stop, retry, retryStream, refresh, retryLast, regenerate, editResend, instruct };
+  return {
+    state,
+    send,
+    sendWith,
+    stop,
+    retry,
+    retryStream,
+    refresh,
+    retryLast,
+    regenerate,
+    editResend,
+    instruct,
+    /** RD-A2: the open-time run check is done for this chat (see `opened`). */
+    opened: opened === sessionId,
+  };
 }

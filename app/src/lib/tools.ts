@@ -127,3 +127,76 @@ export function visibleToolRows(
   if (showAll || tools.length <= limit + 1) return { rows: all, hidden: 0 };
   return { rows: all.slice(tools.length - limit), hidden: tools.length - limit };
 }
+
+// ------------------------------------------------------------ RD-A2 run summary
+
+/** One dot per tool call: finished, failed, the live one (accent), or in flight while the stream is paused. */
+export type RunDot = 'done' | 'failed' | 'live' | 'held';
+
+export type RunSummaryView = {
+  state: ToolStripState;
+  count: number;
+  failed: number;
+  /** Server time (epoch s) the first tool started; null when history has no timings. */
+  startedAt: number | null;
+  /** First start → last end, when every bound is known; null otherwise (or while running). */
+  durationMs: number | null;
+  dots: RunDot[];
+  /** Calls beyond the dots shown. */
+  more: number;
+};
+
+/**
+ * Whole-run tool time: the first tool's start to the last tool's end (Hermes's own
+ * duration when it sent one). Null while anything runs or when a bound is missing
+ * (history rows carry names only).
+ */
+export function runDurationMs(tools: ToolActivity[]): number | null {
+  if (tools.length === 0 || tools.some((t) => t.status === 'running')) return null;
+  let start: number | null = null;
+  let end: number | null = null;
+  for (const t of tools) {
+    if (t.startedAt === null) return null;
+    const ms = toolDurationMs(t);
+    const stop = ms !== null ? t.startedAt + ms / 1000 : t.endedAt;
+    if (stop === null) return null;
+    start = start === null ? t.startedAt : Math.min(start, t.startedAt);
+    end = end === null ? stop : Math.max(end, stop);
+  }
+  return start === null || end === null ? null : Math.max(0, Math.round((end - start) * 1000));
+}
+
+export function runSummaryView(item: Pick<ChatItem, 'tools' | 'status' | 'reconnecting'>, maxDots = 12): RunSummaryView {
+  const { tools } = item;
+  const state = toolStripState(item);
+  const shown = tools.slice(Math.max(0, tools.length - maxDots));
+  const dots = shown.map((t): RunDot =>
+    t.status === 'failed' ? 'failed' : t.status === 'running' ? (state === 'running' ? 'live' : 'held') : 'done',
+  );
+  const starts = tools.map((t) => t.startedAt).filter((s): s is number => s !== null);
+  return {
+    state,
+    count: tools.length,
+    failed: tools.filter((t) => t.status === 'failed').length,
+    startedAt: starts.length ? Math.min(...starts) : null,
+    durationMs: runDurationMs(tools),
+    dots,
+    more: tools.length - shown.length,
+  };
+}
+
+const toolCount = (n: number) => `${n} tool${n === 1 ? '' : 's'}`;
+
+/**
+ * The summary line. `elapsed` is the ticking text while running (the component
+ * owns the clock). `durationMs` overrides the computed one (B6 run record).
+ *   running: "Working 12s · 3 tools"   paused: "Paused · 3 tools"
+ *   done:    "Worked 42s · 4 tools"    no timings: "Used 4 tools"   (+ " · 1 failed")
+ */
+export function runSummaryText(view: RunSummaryView, opts: { elapsed?: string; durationMs?: number | null } = {}): string {
+  const failed = view.failed ? ` · ${view.failed} failed` : '';
+  if (view.state === 'running') return `Working${opts.elapsed ? ` ${opts.elapsed}` : ''} · ${toolCount(view.count)}${failed}`;
+  if (view.state === 'paused') return `Paused · ${toolCount(view.count)}${failed}`;
+  const d = opts.durationMs ?? view.durationMs;
+  return d !== null && d !== undefined ? `Worked ${formatDuration(d)} · ${toolCount(view.count)}${failed}` : `Used ${toolCount(view.count)}${failed}`;
+}

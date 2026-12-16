@@ -60,7 +60,7 @@ describe('approval cards', () => {
 
   it('a bridge approval card keeps only once and deny: never session or always', () => {
     const c = parseCard(approvalWire())!;
-    expect(c.approval).toEqual({ runId: 'run_abc', approvalId: AP1, expiresAt: null });
+    expect(c.approval).toEqual({ runId: 'run_abc', approvalId: AP1, expiresAt: null, trigger: null });
     expect(c.buttons.map((b) => b.id)).toEqual(['once', 'deny']);
     expect(approvalButtons(c)).toEqual([
       { id: 'once', label: 'Approve once', choice: 'once' },

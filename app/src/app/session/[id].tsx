@@ -1,12 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Composer } from '@/components/Composer';
 import { ModelSheet, PromptsSheet, SkillsSheet, UsageSheet } from '@/components/CommandSheets';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { ContextMeter, ContextSheet, ToolScopeBadges, ToolScopeSheet } from '@/components/ContextMeter';
+import { ApprovalCard } from '@/components/ApprovalCard';
+import { ApprovalDock, useDockedApproval } from '@/components/chat/ApprovalDock';
+import { HeaderChips } from '@/components/chat/HeaderChips';
+import { ToolsSheet } from '@/components/chat/ToolsSheet';
+import { ContextSheet } from '@/components/ContextMeter';
 import {
   EditSheet,
   MessageActionSheet,
@@ -65,8 +69,10 @@ import {
   usePendingAnswers,
   useQuote,
 } from '@/lib/reactions';
+import { fetchRuns, runDurations } from '@/lib/runs';
 import { useSavedPrompts } from '@/lib/savedPrompts';
 import { takeShare } from '@/lib/share';
+import { forgetToolToggles, parseToolsetsParam, toolTogglesVisible, useToolToggles } from '@/lib/toolToggles';
 import { useChat } from '@/lib/useChat';
 import { temporaryFromParams, useTemporaryLeave } from '@/lib/temporary';
 
@@ -74,6 +80,14 @@ type SheetName = 'model' | 'skills' | 'usage' | 'prompts' | 'menu' | 'context' |
 
 /** An older bridge without the W2 route: hide the feature quietly instead of reporting an error. */
 const missingRoute = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501);
+
+/**
+ * C4 (send=1): drafts already sent on open, by "<session>\n<draft>", so a remount
+ * (or a param that outlives router.setParams) never sends twice.
+ */
+const sentOnOpen = new Set<string>();
+/** Tests only. */
+export const __resetSentOnOpen = () => sentOnOpen.clear();
 
 const openChat = (id: string, title: string | null, how: 'push' | 'replace', draft?: string | null) => {
   const params = { id, title: title ?? '', ...(draft ? { draft } : {}) };
@@ -91,6 +105,8 @@ export default function ChatScreen() {
     temporary: tempParam,
     expiresAt: expiresParam,
     share: shareKey,
+    send: sendParam,
+    toolsets: toolsetsParam,
   } = useLocalSearchParams<{
     id: string;
     title?: string;
@@ -101,10 +117,21 @@ export default function ChatScreen() {
     expiresAt?: string;
     /** W3b share target: one-time key for text (→ draft) and files (→ composer uploads). */
     share?: string;
+    /** C4: '1' = send `draft` once on open (the Chats tab's composer), instead of prefilling it. */
+    send?: string;
+    /** C4: comma-separated toolsets that are on (this chat's sticky narrowing). */
+    toolsets?: string;
   }>();
   const theme = useTheme();
   const [shared] = useState(() => takeShare(shareKey));
-  const [draft, setDraft] = useState(() => shared?.text ?? initialDraft ?? '');
+  // C4: a draft to send on open is not prefilled; it goes out once the chat is ready.
+  const [autoSend] = useState(() => {
+    const text = sendParam === '1' && typeof initialDraft === 'string' ? initialDraft.trim() : '';
+    const key = `${id}\n${text}`;
+    if (!text || sentOnOpen.has(key)) return null;
+    return { key, text, toolsets: parseToolsetsParam(toolsetsParam) };
+  });
+  const [draft, setDraft] = useState(() => shared?.text ?? (sendParam === '1' ? '' : initialDraft) ?? '');
   const { client, conn, health, reportError, outbox } = useApp();
   // W3 temporary chat: banner + confirm-and-delete on leaving.
   const temp = useMemo(() => temporaryFromParams(id, tempParam, expiresParam), [id, tempParam, expiresParam]);
@@ -114,6 +141,7 @@ export default function ChatScreen() {
     sessionId: id,
     forget: () => {
       cache.forgetSession(id);
+      forgetToolToggles(id);
       outbox.dropSession(id);
     },
     onError: (m) => Alert.alert('Chat not deleted', m),
@@ -128,7 +156,7 @@ export default function ChatScreen() {
     [title],
   );
   const [notice, setNotice] = useState<string | null>(null);
-  const { state, send, sendWith, stop, retry, retryStream, refresh, retryLast, regenerate, editResend, instruct } = useChat(id, {
+  const { state, send, sendWith, stop, retry, retryStream, refresh, retryLast, regenerate, editResend, instruct, opened } = useChat(id, {
     onRotated: followRotation,
     // Text handed back (a refused /retry, a failed steer) goes in front of anything typed since.
     onRestoreDraft: (t) => setDraft((cur) => (cur.trim() ? `${t}\n${cur}` : t)),
@@ -150,6 +178,9 @@ export default function ChatScreen() {
   // W2-A1 header data: context meter (refreshed after each reply) and tool scope.
   const [context, setContext] = useState<ContextInfo | null>(null);
   const [toolsets, setToolsets] = useState<Toolset[] | null>(null);
+  const online = conn === 'ok' || conn === 'degraded';
+  /** Bumped when the model sheet closes, so the model chip shows the new model. */
+  const [ctxNonce, setCtxNonce] = useState(0);
   useEffect(() => {
     if (!client || state.busy) return;
     let cancelled = false;
@@ -163,9 +194,11 @@ export default function ChatScreen() {
     return () => {
       cancelled = true;
     };
-  }, [client, id, state.busy, reportError]);
+  }, [client, id, state.busy, reportError, ctxNonce, online]);
+  const haveToolsets = toolsets !== null;
   useEffect(() => {
-    if (!client) return;
+    // Again after a reconnect when the first try failed (opened offline).
+    if (!client || haveToolsets || !online) return;
     let cancelled = false;
     fetchToolsets(client).then(
       (t) => !cancelled && setToolsets(t),
@@ -176,8 +209,38 @@ export default function ChatScreen() {
     return () => {
       cancelled = true;
     };
-  }, [client, reportError]);
+  }, [client, reportError, haveToolsets, online]);
   const { prompts, add: addPrompt, remove: removePrompt } = useSavedPrompts();
+
+  // RD-A2 tools chip: this chat's sticky narrowing (D4), sent with every new turn.
+  const togglable = toolTogglesVisible(health);
+  const tools = useToolToggles(id, toolsets, togglable, autoSend?.toolsets ?? null);
+  const narrowTo = tools.narrowTo;
+
+  // RD-B6 (optional): whole-run durations for reloaded replies; quietly off on an older bridge.
+  const [durations, setDurations] = useState<Record<string, number>>({});
+  const runsSupported = useRef(true);
+  const settledCount = state.busy ? null : state.items.length;
+  const itemsRef = useRef(state.items);
+  useEffect(() => {
+    itemsRef.current = state.items;
+  }, [state.items]);
+  useEffect(() => {
+    if (!client || settledCount === null || !runsSupported.current) return;
+    if (!itemsRef.current.some((it) => it.role === 'assistant' && it.tools.length > 0 && it.tools[0].startedAt === null)) return;
+    let live = true;
+    fetchRuns(client, id).then(
+      (runs) => {
+        if (!live) return;
+        if (runs === 'unsupported') runsSupported.current = false;
+        else setDurations(runDurations(itemsRef.current, runs));
+      },
+      () => {}, // optional decoration: no error surface
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, id, settledCount]);
 
   const query = paletteQuery(draft);
   const entries = useMemo(() => (query === null ? [] : paletteEntries(query, health, prompts)), [query, health, prompts]);
@@ -261,7 +324,7 @@ export default function ChatScreen() {
           setSheet(name);
           return;
         case 'cancel':
-          // STEER: the Stop button's old job, through the same stop() (no second cancel path).
+          // The composer's Stop and /cancel share one path: stop().
           if (!state.busy) setNotice('Nothing is running');
           else stop();
           return;
@@ -401,6 +464,7 @@ export default function ChatScreen() {
     [client, id, approvalLocals, reportError],
   );
   const allCards = useMemo(() => state.items.flatMap((it) => it.cards ?? []), [state.items]);
+  // Voice mode and the dock read this; the list gets `listApprovals` (adds the dock).
   const approvals: ApprovalContext = useMemo(
     () => ({
       locals: approvalLocals,
@@ -413,6 +477,32 @@ export default function ChatScreen() {
     }),
     [approvalLocals, state.approvalAnswers, state.approvalAnswersById, state.busy, state.runId, allCards, answerApproval],
   );
+  // RD-A2 dock: the newest waiting approval sits above the composer, out of the list.
+  const docked = useDockedApproval(state.items, approvals);
+  const [alwaysIds, setAlwaysIds] = useState<Record<string, true>>({});
+  const onDockAnswered = useCallback((card: Card, choice: 'once' | 'deny' | 'always') => {
+    // The shared card already posted; record it so the card leaves the dock for a record line.
+    setApprovalLocals((m) => ({ ...m, [card.id]: { phase: 'answered', choice: choice === 'deny' ? 'deny' : 'once' } }));
+    if (choice === 'always') setAlwaysIds((m) => ({ ...m, [card.id]: true }));
+  }, []);
+  const listApprovals: ApprovalContext = useMemo(
+    () => ({
+      ...approvals,
+      list: {
+        sessionId: id,
+        sessionTitle: title || null,
+        dockedId: docked?.card.id ?? null,
+        always: alwaysIds,
+        onAnswered: onDockAnswered,
+        renderWaiting: (card, model) => (
+          <ApprovalCard model={model} variant="full" testID={`approval-inline-${card.id}`} onAnswered={(c) => onDockAnswered(card, c)} />
+        ),
+      },
+    }),
+    [approvals, id, title, docked, alwaysIds, onDockAnswered],
+  );
+  // FlatList cells repaint on `data` or this: reactions/replies, the dock (answered → record), B6 durations.
+  const cellExtra = useMemo(() => ({ rxExtra, listApprovals, durations }), [rxExtra, listApprovals, durations]);
 
   // Card buttons: a closed set of data-only actions (no code from the card runs).
   const onCardAction = useCallback(
@@ -455,7 +545,8 @@ export default function ChatScreen() {
   // Inverted list keeps the newest message pinned to the bottom while streaming.
   const data = useMemo(() => state.items.slice().reverse(), [state.items]);
   /** A command in progress, or a /cancel waiting for the bridge to confirm. */
-  const status = working ?? (state.stopping ? 'Cancelling…' : null);
+  // One "Stopping…" while a Stop waits: the reply's own line (MessageBubble) and the Stop button's spinner.
+  const status = working;
 
   const submit = () => {
     if (!draft.trim()) return;
@@ -464,10 +555,30 @@ export default function ChatScreen() {
       runCommand(cmd);
       return;
     }
-    send(draft);
+    // A narrowed chat's text is never queued (the outbox can't keep the narrowing).
+    send(draft, narrowTo ? { noQueue: true } : undefined);
     setDraft('');
     setNotice(null);
   };
+
+  // C4: send the Chats tab's draft once, when the open-time run check is done
+  // (before that a send would be taken for a steer). Offline: the outbox has it.
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (!autoSend || autoSent.current) return;
+    if (!opened && conn === 'ok') return;
+    autoSent.current = true;
+    sentOnOpen.add(autoSend.key);
+    router.setParams({ send: undefined, draft: undefined, toolsets: undefined });
+    if (autoSend.toolsets) {
+      if (!sendWith(autoSend.text, { toolsets: autoSend.toolsets })) {
+        // One-time fallback for a send the chat refused (offline): hand the text to the composer.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setDraft(autoSend.text);
+        setNotice('Not sent yet: it’s in the composer. Send it when you’re back online.');
+      }
+    } else send(autoSend.text);
+  }, [autoSend, opened, conn, send, sendWith]);
 
   return (
     <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
@@ -476,26 +587,25 @@ export default function ChatScreen() {
           title: title || 'Chat',
           headerRight: () => (
             <View style={styles.headerRight}>
-              <ContextMeter context={context} onPress={() => setSheet('context')} />
               <Pressable
                 onPress={() => {
                   speech.stop();
                   setVoiceOpen(true);
                 }}
-                hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Voice mode"
                 testID="voice-mode-open"
+                style={styles.headerButton}
               >
                 <VoiceModeIcon color={theme.text} />
               </Pressable>
               {temp.temporary && (
-                <Pressable onPress={requestClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close temporary chat" testID="temporary-close">
+                <Pressable onPress={requestClose} accessibilityRole="button" accessibilityLabel="Close temporary chat" testID="temporary-close" style={styles.headerButton}>
                   <Text style={[styles.closeText, { color: theme.danger }]}>Close</Text>
                 </Pressable>
               )}
               {canFork && (
-                <Pressable onPress={() => setSheet('menu')} hitSlop={12} accessibilityRole="button" accessibilityLabel="Chat menu">
+                <Pressable onPress={() => setSheet('menu')} accessibilityRole="button" accessibilityLabel="Chat menu" testID="chat-menu" style={styles.headerButton}>
                   <Text style={[styles.menuDots, { color: theme.text }]}>⋯</Text>
                 </Pressable>
               )}
@@ -503,15 +613,23 @@ export default function ChatScreen() {
           ),
         }}
       />
+      <HeaderChips
+        model={context?.model ?? null}
+        onModel={client && commandStatus(health, 'model').available ? () => setSheet('model') : undefined}
+        toolsLabel={tools.chipLabel}
+        toolsNarrowed={!!narrowTo}
+        onTools={() => setSheet('tools')}
+        context={context}
+        onContext={() => setSheet('context')}
+      />
       <ConnectionBanner />
       {temp.temporary && <TemporaryBanner expiresAt={temp.expiresAt} />}
-      <ToolScopeBadges toolsets={toolsets} onPress={() => setSheet('tools')} />
       {state.busy && <StreamKeepAwake />}
       <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={90}>
         <FlatList
           inverted
           data={data}
-          extraData={rxExtra}
+          extraData={cellExtra}
           keyExtractor={(it) => it.id}
           renderItem={({ item }) => (
             <MessageBubble
@@ -527,10 +645,12 @@ export default function ChatScreen() {
                   ? setActionsFor
                   : undefined
               }
-              approvals={approvals}
+              approvals={listApprovals}
               onReact={canReact ? onReact : undefined}
               reaction={reactionFor(item)}
               replyLine={replyLineFor[item.id] ?? null}
+              runDurationMs={durations[item.id] ?? null}
+              onTrace={setTraceFor}
             />
           )}
           // STEER: the inverted list's header sits below the newest item, i.e. after the live reply.
@@ -555,12 +675,16 @@ export default function ChatScreen() {
             )}
           </View>
         )}
+        <ApprovalDock docked={docked} sessionId={id} sessionTitle={title || null} onAnswered={onDockAnswered} />
         {query !== null && <SlashPalette entries={entries} onPick={pick} />}
         <Composer
           sessionId={id}
           draft={draft}
           onChangeDraft={setDraft}
           busy={state.busy}
+          onStop={stop}
+          stopping={!!state.stopping}
+          toolsets={narrowTo}
           onSubmit={submit}
           sendWith={sendWith}
           initialFiles={shared?.files}
@@ -571,7 +695,16 @@ export default function ChatScreen() {
       </KeyboardAvoidingView>
       {client && (
         <>
-          <ModelSheet visible={sheet === 'model'} onClose={() => setSheet(null)} client={client} sessionId={id} onError={reportError} />
+          <ModelSheet
+            visible={sheet === 'model'}
+            onClose={() => {
+              setSheet(null);
+              setCtxNonce((n) => n + 1);
+            }}
+            client={client}
+            sessionId={id}
+            onError={reportError}
+          />
           <SkillsSheet visible={sheet === 'skills'} onClose={() => setSheet(null)} client={client} onError={reportError} />
           <UsageSheet visible={sheet === 'usage'} onClose={() => setSheet(null)} client={client} sessionId={id} onError={reportError} />
         </>
@@ -636,7 +769,16 @@ export default function ChatScreen() {
         context={context}
         onCompress={commandStatus(health, 'compress').available ? () => runCommand('compress') : undefined}
       />
-      <ToolScopeSheet visible={sheet === 'tools'} onClose={() => setSheet(null)} toolsets={toolsets} />
+      <ToolsSheet
+        visible={sheet === 'tools'}
+        onClose={() => setSheet(null)}
+        togglable={togglable}
+        scope={toolsets}
+        toolsets={tools.toolsets}
+        toggles={tools.toggles}
+        onFlip={tools.flip}
+        onReset={tools.reset}
+      />
       {voiceOpen && (
         <VoiceMode
           items={state.items}
@@ -657,7 +799,8 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', marginTop: 48, fontSize: 15 },
   closeText: { fontSize: 15, fontWeight: '600' },
   menuDots: { fontSize: 24, fontWeight: '700', paddingHorizontal: 4 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerRight: { flexDirection: 'row', alignItems: 'center' },
+  headerButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   noticeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 6 },
   notice: { flex: 1, fontSize: 13, lineHeight: 18 },
 });

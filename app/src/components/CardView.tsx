@@ -25,6 +25,7 @@ import type { GestureResponderEvent } from 'react-native';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import {
+  artifactTitle,
   FRAME_TAP_DELAY_MS,
   heightFromNav,
   isTap,
@@ -57,6 +58,7 @@ type Props = {
 
 function CardViewImpl({ card, baseUrl, online, onAction, approval }: Props) {
   if (card.approval) return <ApprovalCard card={card} online={online} approval={approval} />;
+  if (card.kind === 'artifact' && card.artifactId) return <ArtifactRow card={card} artifactId={card.artifactId} onAction={onAction} />;
   return <PageCard card={card} baseUrl={baseUrl} online={online} onAction={onAction} />;
 }
 
@@ -145,6 +147,40 @@ function PageCard({ card, baseUrl, online, onAction }: Omit<Props, 'approval'>) 
         containerStyle={{ backgroundColor: theme.bg }}
       />
     </View>
+  );
+}
+
+/**
+ * RD-A2 (wireframe pin 3): a bridge artifact card as one native row: title,
+ * "Artifact · opens full screen", ›. Tapping opens /artifact/[id] (the screen's
+ * open_artifact handler, as before). Works offline too (the viewer says so).
+ */
+function ArtifactRow({ card, artifactId, onAction }: { card: Card; artifactId: string; onAction: (a: CardAction) => void }) {
+  const theme = useTheme();
+  const title = artifactTitle(card);
+  return (
+    <Pressable
+      testID={`artifact-row-${card.id}`}
+      onPress={() => onAction({ type: 'open_artifact', artifact: artifactId })}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. Artifact, opens full screen`}
+      style={({ pressed }) => [styles.artifact, { backgroundColor: theme.surface, opacity: pressed ? 0.75 : 1 }]}
+    >
+      <View style={[styles.artifactThumb, { backgroundColor: theme.surfaceAlt }]}>
+        {/* A page glyph, not an empty box that reads as a failed image (thumbnails deferred, D2). */}
+        <View style={[styles.artifactPage, { borderColor: theme.textDim }]}>
+          <View style={[styles.artifactLine, { backgroundColor: theme.textDim }]} />
+          <View style={[styles.artifactLine, styles.artifactLineShort, { backgroundColor: theme.textDim }]} />
+        </View>
+      </View>
+      <View style={styles.artifactBody}>
+        <Text style={[styles.artifactTitle, { color: theme.text }]} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text style={[styles.artifactSub, { color: theme.textDim }]}>Artifact · opens full screen</Text>
+      </View>
+      <Text style={[styles.artifactChevron, { color: theme.textDim }]}>›</Text>
+    </Pressable>
   );
 }
 
@@ -269,4 +305,13 @@ const styles = StyleSheet.create({
   buttonText: { fontSize: 14, fontWeight: '600' },
   approvalTitle: { fontSize: 13, fontWeight: '700', marginBottom: 4 },
   approvalStatus: { fontSize: 12, marginTop: 8 },
+  artifact: { marginTop: 8, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  artifactThumb: { width: 44, height: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  artifactPage: { width: 18, height: 22, borderWidth: 1.5, borderRadius: 3, paddingHorizontal: 3, paddingTop: 5, gap: 3 },
+  artifactLine: { height: 1.5, borderRadius: 1 },
+  artifactLineShort: { width: '60%' },
+  artifactBody: { flex: 1, minWidth: 0, gap: 2 },
+  artifactTitle: { fontSize: 13, fontWeight: '600' },
+  artifactSub: { fontSize: 12 },
+  artifactChevron: { fontSize: 20 },
 });

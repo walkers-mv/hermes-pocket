@@ -1,7 +1,8 @@
 /**
  * The chat composer (W2-A2): text input, send, the + menu (Photo, Camera,
- * File, Tools), attachment chips with upload progress / retry / remove, and the
- * S4 per-message tool toggles.
+ * File), attachment chips with upload progress / retry / remove. The S4 tool
+ * narrowing moved to the chat header's tools chip (RD-A2); this composer only
+ * carries it: `toolsets` goes with every new turn it sends.
  *
  * Privacy: Photo uses the system photo picker (Android 13+ PickVisualMedia, no
  * storage permission); Camera asks for CAMERA only, when tapped; File uses the
@@ -12,13 +13,17 @@
  * (on-device only). It never sends; RECORD_AUDIO is asked on the first tap only, after
  * an explanation (D14).
  *
- * STEER: there is no Stop control. While a turn runs the send button stays a send
- * button and the screen's submit steers the turn; cancelling is the typed /cancel.
+ * RD-A2 (wireframe pin 5): while a run is live the input says "Steer the run, or /
+ * for commands" and the main button is Stop (onStop: the screen's stop(), POST
+ * /sessions/{id}/cancel, no confirm; "Stopping…" until the bridge confirms). With
+ * text typed a Steer button appears next to Stop: the screen's submit steers the
+ * turn. A steer never carries reply_to (RX-FWD: a quoted send is queued, never
+ * steered, by useChat) and never the toolsets (the run already has them).
  */
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { Alert, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '@/lib/AppContext';
 import { ApiError, type SendExtras } from '@/lib/api';
 import { exactCommand } from '@/lib/commands';
@@ -41,29 +46,24 @@ import {
   type PickedFile,
   type Uploader,
 } from '@/lib/attachments';
-import {
-  allOn,
-  fetchToolsets,
-  isOn,
-  toggle,
-  toggleSummary,
-  toolsetsForSend,
-  toolTogglesVisible,
-  type ToggleState,
-  type Toolset,
-} from '@/lib/toolToggles';
 import { runNoticeAction, usePushToTalk } from '@/voice/ptt';
 import { MicIcon } from './MicIcon';
-import { MenuSheet, Sheet, type MenuItem } from './Sheet';
+import { MenuSheet, type MenuItem } from './Sheet';
 import { useTheme } from './theme';
 
 type Props = {
   sessionId: string;
   draft: string;
   onChangeDraft: (text: string) => void;
-  /** A turn is running: submitting steers it (the screen's onSubmit decides). */
+  /** A turn is running: submitting steers it (the screen's onSubmit decides); the main button is Stop. */
   busy: boolean;
-  /** The screen's normal submit (slash commands, outbox): used when there are no attachments or narrowed tools. */
+  /** RD-A2: stop the running turn (shown while busy). */
+  onStop?: () => void;
+  /** Stop was tapped and the bridge hasn't confirmed yet. */
+  stopping?: boolean;
+  /** RD-A2: this chat's sticky tool narrowing (toolsetsForSend); sent with every new turn, never with a steer. */
+  toolsets?: string[];
+  /** The screen's normal submit (slash commands, outbox, steer): used when there are no attachments or narrowed tools (or while busy). */
   onSubmit: () => void;
   /** useChat().sendWith: returns the local id, or null if it can't send now. */
   sendWith: (text: string, extra: SendExtras) => string | null;
@@ -120,6 +120,9 @@ export function Composer({
   draft,
   onChangeDraft,
   busy,
+  onStop,
+  stopping = false,
+  toolsets: narrowing,
   onSubmit,
   sendWith,
   uploader,
@@ -142,7 +145,6 @@ export function Composer({
   }, [list]);
   const aborts = useRef(new Map<string, AbortController>());
   const [menu, setMenu] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const ptt = usePushToTalk(draft, onChangeDraft);
   const listening = ptt.phase === 'listening';
@@ -151,25 +153,6 @@ export function Composer({
   useEffect(() => {
     setThumbClient(client ?? null);
   }, [client]);
-
-  // ---- S4 tool toggles: hidden unless the bridge says they work.
-  const togglesVisible = toolTogglesVisible(health);
-  const [toolsets, setToolsets] = useState<Toolset[]>([]);
-  const [toggles, setToggles] = useState<ToggleState>(allOn);
-  useEffect(() => {
-    if (!togglesVisible || !client) return;
-    let live = true;
-    fetchToolsets(client)
-      .then((t) => live && setToolsets(t))
-      .catch((e) => {
-        reportError(e);
-        if (live) setToolsets([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, [togglesVisible, client, reportError]);
-  const summary = togglesVisible ? toggleSummary(toggles, toolsets) : null;
 
   // ---- uploads
   const upload = useCallback(
@@ -318,23 +301,18 @@ export function Composer({
     }
   };
 
-  const canTools = togglesVisible && toolsets.length > 1;
-  const hasMenu = room > 0 || canTools;
+  const hasMenu = room > 0;
   const menuItems: MenuItem[] = [
-    ...(room > 0
-      ? [
-          { label: 'Photo', onPress: () => afterSheet(() => void pickPhoto()) },
-          { label: 'Camera', onPress: () => afterSheet(() => void pickCamera()) },
-          { label: 'File', onPress: () => afterSheet(() => void pickFile()) },
-        ]
-      : []),
-    ...(canTools ? [{ label: 'Tools for the next message…', onPress: () => afterSheet(() => setToolsOpen(true)) }] : []),
+    { label: 'Photo', onPress: () => afterSheet(() => void pickPhoto()) },
+    { label: 'Camera', onPress: () => afterSheet(() => void pickCamera()) },
+    { label: 'File', onPress: () => afterSheet(() => void pickFile()) },
   ];
 
   // ---- send
-  const narrowTo = toolsetsForSend(toggles, toolsets, togglesVisible);
-  const plan = planSend(list, draft, narrowTo);
+  // A steer joins the running turn, which already has its tools: the narrowing goes with new turns only.
+  const plan = planSend(list, draft, busy ? undefined : narrowing);
   const canSend = plan.kind !== 'blocked';
+  const hasInput = draft.trim().length > 0 || list.length > 0;
 
   const submit = () => {
     ptt.cancel(); // a send ends dictation; no late partial lands in the cleared box
@@ -346,7 +324,6 @@ export function Composer({
     if (exactCommand(draft) || (plan.kind === 'plain' && !quote)) {
       if (!draft.trim()) return;
       onSubmit();
-      setToggles(allOn);
       return;
     }
     // RX: a reply always carries reply_to, so it takes sendWith. RX-FWD: while busy or behind
@@ -358,17 +335,19 @@ export function Composer({
     const localId = sendWith(text, extra);
     if (!localId) {
       setNotice(
-        quote
-          ? 'Can’t send a reply while offline or while Hermes is replying. It’s kept here.'
-          : 'Can’t send attachments while offline or while Hermes is replying. They’re kept here.',
+        extra.attachments?.length
+          ? 'Can’t send attachments while offline or while Hermes is replying. They’re kept here.'
+          : quote
+            ? 'Can’t send a reply while offline or while Hermes is replying. It’s kept here.'
+            : // Only the chat's tool narrowing made this an extras send.
+              'Can’t send while offline: this chat uses fewer tools, and a queued message can’t keep that. It’s kept here.',
       );
       return;
     }
     if (quote) onQuoteSent?.(localId);
     rememberSent(localId, list);
     dispatch({ type: 'clear' });
-    setToggles(allOn); // the narrowing is for one message only
-    onChangeDraft('');
+    onChangeDraft(''); // RD-A2: the tool narrowing stays (sticky per chat)
     setNotice(null);
   };
 
@@ -414,16 +393,6 @@ export function Composer({
           ))}
         </ScrollView>
       )}
-      {summary && (
-        <View style={styles.toolsRow}>
-          <Pressable onPress={() => setToolsOpen(true)} accessibilityRole="button" accessibilityLabel={`${summary}. Change`}>
-            <Text style={[styles.toolsText, { color: theme.accent }]}>{summary} · next message only</Text>
-          </Pressable>
-          <Pressable onPress={() => setToggles(allOn)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Use all tools">
-            <Text style={[styles.toolsText, { color: theme.textDim }]}>Reset</Text>
-          </Pressable>
-        </View>
-      )}
       <View style={styles.row}>
         {hasMenu && (
           <Pressable
@@ -438,14 +407,15 @@ export function Composer({
         <TextInput
           value={draft}
           onChangeText={onChangeDraft}
-          placeholder={listening ? 'Listening…' : 'Message Hermes, or / for commands'}
+          placeholder={listening ? 'Listening…' : busy ? 'Steer the run, or / for commands' : 'Message Hermes, or / for commands'}
           placeholderTextColor={theme.textDim}
           multiline
           editable={!listening}
           style={[styles.input, { backgroundColor: theme.surface, color: theme.text }]}
           accessibilityLabel="Message"
         />
-        {Platform.OS === 'android' && (
+        {/* Busy with text, the row holds + · input · Steer · Stop: the mic steps aside unless it's listening. */}
+        {Platform.OS === 'android' && (!(busy && hasInput) || listening) && (
           <Pressable
             onPress={ptt.toggle}
             testID="composer-mic"
@@ -460,43 +430,40 @@ export function Composer({
             {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.bg }]} /> : <MicIcon color={theme.text} />}
           </Pressable>
         )}
-        <Pressable
-          onPress={submit}
-          disabled={!canSend}
-          testID="composer-send"
-          accessibilityRole="button"
-          accessibilityLabel={busy ? 'Send (steers the running turn)' : 'Send'}
-          accessibilityState={{ disabled: !canSend }}
-          style={({ pressed }) => [styles.button, { backgroundColor: theme.accent, opacity: !canSend ? 0.35 : pressed ? 0.7 : 1 }]}
-        >
-          <Text style={[styles.sendArrow, { color: theme.accentText }]}>↑</Text>
-        </Pressable>
+        {(!busy || hasInput) && (
+          <Pressable
+            onPress={submit}
+            disabled={!canSend || (busy && stopping)}
+            testID="composer-send"
+            accessibilityRole="button"
+            accessibilityLabel={busy ? 'Steer (sends into the running turn)' : 'Send'}
+            accessibilityState={{ disabled: !canSend || (busy && stopping) }}
+            style={({ pressed }) => [
+              styles.button,
+              busy ? { backgroundColor: theme.surface, borderWidth: 1.5, borderColor: theme.accent } : { backgroundColor: theme.accent },
+              { opacity: !canSend || (busy && stopping) ? 0.35 : pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Text style={[styles.sendArrow, { color: busy ? theme.accent : theme.accentText }]}>↑</Text>
+          </Pressable>
+        )}
+        {busy && onStop && (
+          <Pressable
+            onPress={() => {
+              if (!stopping) onStop();
+            }}
+            disabled={stopping}
+            testID="composer-stop"
+            accessibilityRole="button"
+            accessibilityLabel={stopping ? 'Stopping…' : 'Stop run'}
+            accessibilityState={{ disabled: stopping, busy: stopping }}
+            style={({ pressed }) => [styles.button, { backgroundColor: theme.text, opacity: pressed ? 0.7 : 1 }]}
+          >
+            {stopping ? <ActivityIndicator size="small" color={theme.bg} /> : <View style={[styles.stopSquare, { backgroundColor: theme.bg }]} />}
+          </Pressable>
+        )}
       </View>
       <MenuSheet visible={menu} title="Add" onClose={() => setMenu(false)} items={menuItems} />
-      <Sheet visible={toolsOpen} title="Tools for the next message" onClose={() => setToolsOpen(false)}>
-        <Text style={[styles.sheetHint, { color: theme.textDim }]}>
-          Switch off tools Hermes shouldn’t use for your next message. Everything is back on after it’s sent.
-        </Text>
-        <ScrollView>
-          {toolsets.map((t) => (
-            <View key={t.name} style={[styles.toolRow, { borderTopColor: theme.border }]}>
-              <View style={styles.flex}>
-                <Text style={{ color: theme.text, fontSize: 16 }}>{t.label}</Text>
-                {t.description && (
-                  <Text style={{ color: theme.textDim, fontSize: 13 }} numberOfLines={2}>
-                    {t.description}
-                  </Text>
-                )}
-              </View>
-              <Switch
-                value={isOn(toggles, t.name)}
-                onValueChange={() => setToggles((s) => toggle(s, toolsets, t.name))}
-                accessibilityLabel={t.label}
-              />
-            </View>
-          ))}
-        </ScrollView>
-      </Sheet>
     </View>
   );
 }
@@ -552,7 +519,6 @@ function Chip({ a, onRemove, onRetry }: { a: Attachment; onRemove: () => void; o
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   quote: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 3, borderRadius: 8, paddingLeft: 10, gap: 6 },
@@ -561,8 +527,8 @@ const styles = StyleSheet.create({
   quoteText: { fontSize: 13, lineHeight: 18 },
   quoteCancel: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   quoteX: { fontSize: 22 },
-  input: { flex: 1, maxHeight: 140, borderRadius: 20, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 16 },
-  button: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, minHeight: 44, maxHeight: 140, borderRadius: 22, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 16 },
+  button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   plus: { fontSize: 24, fontWeight: '400', marginTop: -2 },
   sendArrow: { fontSize: 20, fontWeight: '700', marginTop: -2 },
   stopSquare: { width: 14, height: 14, borderRadius: 2 },
@@ -577,8 +543,5 @@ const styles = StyleSheet.create({
   noticeRow: { paddingHorizontal: 4 },
   notice: { fontSize: 13, lineHeight: 18 },
   voiceActions: { flexDirection: 'row', gap: 16, paddingTop: 2 },
-  toolsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
   toolsText: { fontSize: 13, fontWeight: '600' },
-  sheetHint: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
-  toolRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
 });

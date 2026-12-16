@@ -323,60 +323,94 @@ describe('attachments', () => {
   });
 });
 
-describe('S4 tool toggles', () => {
-  const toolsets = {
-    data: [
-      { name: 'web', label: 'Web', description: 'Search', enabled: true },
-      { name: 'terminal', label: 'Terminal', description: 'Shell', enabled: true },
-      { name: 'off', label: 'Off', description: '', enabled: false },
-    ],
-  };
-
-  it('hidden unless /health commands.tool_toggles.available: no menu item, no /toolsets fetch', async () => {
-    mockApp.health = parseHealth({ commands: { tool_toggles: { available: false, reason: 'not live' } } });
+describe('S4 tool narrowing (RD-A2: set in the header chip, carried here)', () => {
+  it('no tools item in the + menu any more; no /toolsets fetch from the composer', async () => {
+    mockApp.health = parseHealth({ commands: { tool_toggles: { available: true } } });
     await setup({ draft: 'hi' });
     await fireEvent.press(screen.getByLabelText('Add attachment'));
     expect(await screen.findByText('Photo')).toBeTruthy();
     expect(screen.queryByText('Tools for the next message…')).toBeNull();
+    expect(screen.queryByText(/next message only/)).toBeNull();
     expect(mockRequest).not.toHaveBeenCalledWith('/toolsets');
   });
 
-  it('narrowing sends toolsets once, then resets; untouched sends omit the field', async () => {
-    mockApp.health = parseHealth({ commands: { tool_toggles: { available: true } } });
-    mockRequest.mockImplementation(async (path: string) => (path === '/toolsets' ? toolsets : null));
-    const { props } = await setup({ draft: 'hi' });
-    await waitFor(() => expect(mockRequest).toHaveBeenCalledWith('/toolsets'));
-
-    // Untouched: the plain path, no toolsets field anywhere.
+  it('a narrowed chat sends its toolsets with every new turn (sticky, never reset by a send)', async () => {
+    const { props } = await setup({ draft: 'hi', toolsets: ['web'] });
     await fireEvent.press(screen.getByLabelText('Send'));
-    expect(props.onSubmit).toHaveBeenCalledTimes(1);
-    expect(props.sendWith).not.toHaveBeenCalled();
-
-    await openMenuAndPick('Tools for the next message…');
-    await fireEvent(screen.getByLabelText('Terminal'), 'valueChange', false);
-    expect(screen.getByText('Tools: 1 of 2 · next message only')).toBeTruthy();
-    expect(screen.queryByLabelText('Off')).toBeNull(); // disabled toolsets are not offered
-
     await fireEvent.press(screen.getByLabelText('Send'));
-    expect(props.sendWith).toHaveBeenCalledWith('hi', { toolsets: ['web'] });
-    expect(screen.queryByText(/Tools: 1 of 2/)).toBeNull(); // reset after the send
-
-    await fireEvent.press(screen.getByLabelText('Send'));
-    expect(props.sendWith).toHaveBeenCalledTimes(1);
-    expect(props.onSubmit).toHaveBeenCalledTimes(2);
+    expect(props.sendWith).toHaveBeenNthCalledWith(1, 'hi', { toolsets: ['web'] });
+    expect(props.sendWith).toHaveBeenNthCalledWith(2, 'hi', { toolsets: ['web'] });
+    expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
-  it('Reset puts every tool back on', async () => {
-    mockApp.health = parseHealth({ commands: { tool_toggles: { available: true } } });
-    mockRequest.mockImplementation(async (path: string) => (path === '/toolsets' ? toolsets : null));
+  it('untouched (no narrowing): the plain path, no toolsets field', async () => {
     const { props } = await setup({ draft: 'hi' });
-    await waitFor(() => expect(mockRequest).toHaveBeenCalledWith('/toolsets'));
-    await openMenuAndPick('Tools for the next message…');
-    await fireEvent(screen.getByLabelText('Web'), 'valueChange', false);
-    await fireEvent.press(screen.getByLabelText('Use all tools'));
     await fireEvent.press(screen.getByLabelText('Send'));
-    expect(props.sendWith).not.toHaveBeenCalled();
     expect(props.onSubmit).toHaveBeenCalledTimes(1);
+    expect(props.sendWith).not.toHaveBeenCalled();
+  });
+
+  it('while busy a narrowed chat still steers through onSubmit (a steer never carries toolsets)', async () => {
+    const { props } = await setup({ draft: 'only the bedroom', toolsets: ['web'], busy: true, onStop: jest.fn() });
+    await fireEvent.press(screen.getByTestId('composer-send'));
+    expect(props.onSubmit).toHaveBeenCalledTimes(1);
+    expect(props.sendWith).not.toHaveBeenCalled();
+  });
+});
+
+describe('RD-A2 busy composer: Stop / Steer', () => {
+  it('idle: placeholder "Message Hermes…", Send, no Stop', async () => {
+    await setup({ draft: '' , onStop: jest.fn() });
+    expect(screen.getByLabelText('Message').props.placeholder).toBe('Message Hermes, or / for commands');
+    expect(screen.getByTestId('composer-send').props.accessibilityLabel).toBe('Send');
+    expect(screen.queryByTestId('composer-stop')).toBeNull();
+  });
+
+  it('busy and empty: "Steer the run…", the main button is Stop (no confirm), no steer button', async () => {
+    const onStop = jest.fn();
+    await setup({ draft: '', busy: true, onStop });
+    expect(screen.getByLabelText('Message').props.placeholder).toBe('Steer the run, or / for commands');
+    expect(screen.queryByTestId('composer-send')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Stop run'));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('busy with text: Steer appears next to Stop and submits', async () => {
+    const onStop = jest.fn();
+    const { props } = await setup({ draft: 'also the attic', busy: true, onStop });
+    expect(screen.getByTestId('composer-stop')).toBeTruthy();
+    expect(screen.getByTestId('composer-send').props.accessibilityLabel).toBe('Steer (sends into the running turn)');
+    await fireEvent.press(screen.getByTestId('composer-send'));
+    expect(props.onSubmit).toHaveBeenCalledTimes(1);
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('stopping: Stop says "Stopping…" (no extra line), is disabled, and Steer is off too', async () => {
+    const onStop = jest.fn();
+    const { props } = await setup({ draft: 'more', busy: true, onStop, stopping: true });
+    expect(screen.queryByText('Stopping…')).toBeNull();
+    await fireEvent.press(screen.getByTestId('composer-send'));
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    const stop = screen.getByTestId('composer-stop');
+    expect(stop.props.accessibilityLabel).toBe('Stopping…');
+    await fireEvent.press(stop);
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it('offline with only the chat’s narrowing: the notice is about tools, not attachments', async () => {
+    const { props } = await setup({ draft: 'hi', toolsets: ['web'], sendWith: jest.fn(() => null) });
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(props.sendWith).toHaveBeenCalledWith('hi', { toolsets: ['web'] });
+    expect(screen.getByText(/this chat uses fewer tools/)).toBeTruthy();
+    expect(screen.queryByText(/attachments/)).toBeNull();
+  });
+
+  it('RX-FWD: a quoted send while busy goes through sendWith with reply_to (useChat queues it, never steers)', async () => {
+    const quote = { messageId: 7, role: 'assistant' as const, snippet: 'earlier' };
+    const { props } = await setup({ draft: 'yes', busy: true, onStop: jest.fn(), quote });
+    await fireEvent.press(screen.getByTestId('composer-send'));
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    expect(props.sendWith).toHaveBeenCalledWith('yes', { replyTo: { messageId: 7, snippet: 'earlier' } });
   });
 });
 

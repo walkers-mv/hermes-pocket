@@ -6,9 +6,14 @@
  * - Choices are the ENABLED toolsets from GET /toolsets ({data:[{name,label,description,enabled}]}).
  * - Default all on. The send body carries `toolsets: [names]` only when the user
  *   narrowed the set; otherwise the field is omitted.
- * - The narrowing resets after each send (no sticky surprises).
+ * - RD (redesign A2, decision D4): the narrowing is sticky PER CHAT on this phone
+ *   (stored by session id in the app's cache database, never on the box) and is
+ *   still sent on every turn exactly as toolsetsForSend says. The control lives in
+ *   the chat header's tools chip, not in the composer.
  * - At least one toolset stays on (an empty set is a 400 on the box).
  */
+import type * as SQLite from 'expo-sqlite';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BridgeClient } from './api';
 import { commandStatus } from './commands';
 import type { Health } from './protocol';
@@ -78,4 +83,174 @@ export function toggleSummary(s: ToggleState, all: Toolset[]): string | null {
   if (!narrowed(s, all)) return null;
   const on = all.filter((t) => isOn(s, t.name)).length;
   return `Tools: ${on} of ${all.length}`;
+}
+
+/** Header chip text: "all tools" until narrowed, then "<n> tools" (n = on). Null hides the chip (no list yet). */
+export function toolsChipLabel(s: ToggleState, all: Toolset[], visible: boolean): string | null {
+  if (all.length === 0) return null;
+  if (!visible || !narrowed(s, all)) return 'all tools';
+  const on = all.filter((t) => isOn(s, t.name)).length;
+  return `${on} tool${on === 1 ? '' : 's'}`;
+}
+
+/** Only the names that still exist; drops a stale name the box no longer offers. */
+export function liveOff(s: ToggleState, all: Toolset[]): ToggleState {
+  const names = new Set(all.map((t) => t.name));
+  const off = s.off.filter((n) => names.has(n));
+  if (all.length && off.length >= all.length) return allOn; // never all off
+  return off.length === s.off.length ? s : { off };
+}
+
+/**
+ * C4: the home composer's `toolsets` param names the toolsets that are ON. Turned
+ * into this chat's sticky state once the list is known; null when it would leave
+ * nothing on or names nothing known (then all stay on).
+ */
+export function stateFromOn(on: string[], all: Toolset[]): ToggleState | null {
+  const keep = new Set(on);
+  if (!all.some((t) => keep.has(t.name))) return null;
+  return { off: all.filter((t) => !keep.has(t.name)).map((t) => t.name) };
+}
+
+/** C4 `toolsets` param: comma-separated names; empty/garbage → null. */
+export function parseToolsetsParam(raw: unknown): string[] | null {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const names = raw
+    .split(',')
+    .map((n) => n.trim())
+    .filter((n) => /^[A-Za-z0-9_.:-]{1,64}$/.test(n));
+  return names.length ? [...new Set(names)] : null;
+}
+
+// ------------------------------------------------------------ per-chat store
+
+/** Where a chat's narrowing lives. Tests inject a fake with setToggleStore. */
+export type ToggleStore = { load(sessionId: string): string[] | null; save(sessionId: string, off: string[]): void };
+
+const memory = new Map<string, string[]>();
+const KEY = (id: string) => `tools-off:v1:${id}`;
+let db: SQLite.SQLiteDatabase | null = null;
+
+/**
+ * The app cache's kv table (same database and table as lib/cache.ts, so an unpair's
+ * cache.clear() wipes it too). Holds toolset names only, never message text.
+ */
+function kv(): SQLite.SQLiteDatabase | null {
+  try {
+    if (!db) {
+      // Required lazily: screens and tests that never toggle don't load the native module.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { openDatabaseSync } = require('expo-sqlite') as typeof SQLite;
+      db = openDatabaseSync('hermes-cache.db');
+      db?.execSync('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY NOT NULL, v TEXT NOT NULL);');
+    }
+    return db ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const sqliteStore: ToggleStore = {
+  load(sessionId) {
+    if (memory.has(sessionId)) return memory.get(sessionId) ?? null;
+    try {
+      const row = kv()?.getFirstSync<{ v: string }>('SELECT v FROM kv WHERE k = ?', [KEY(sessionId)]);
+      const v: unknown = row ? JSON.parse(row.v) : null;
+      const off = Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : null;
+      if (off) memory.set(sessionId, off);
+      return off;
+    } catch {
+      return null;
+    }
+  },
+  save(sessionId, off) {
+    memory.set(sessionId, off);
+    try {
+      const d = kv();
+      if (!d) return;
+      if (off.length === 0) d.runSync('DELETE FROM kv WHERE k = ?', [KEY(sessionId)]);
+      else d.runSync('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', [KEY(sessionId), JSON.stringify(off)]);
+    } catch {
+      // best-effort, like the rest of the cache
+    }
+  },
+};
+
+/** Drop a chat's stored narrowing (the chat was deleted). Best-effort. */
+export function forgetToolToggles(sessionId: string): void {
+  memory.delete(sessionId);
+  try {
+    kv()?.runSync('DELETE FROM kv WHERE k = ?', [KEY(sessionId)]);
+  } catch {
+    // best-effort
+  }
+}
+
+let store: ToggleStore = sqliteStore;
+/** Tests: swap the store (returns the previous one). */
+export function setToggleStore(s: ToggleStore | null): ToggleStore {
+  const prev = store;
+  store = s ?? sqliteStore;
+  return prev;
+}
+/** Tests: forget the in-memory copies. */
+export function resetToggleMemory(): void {
+  memory.clear();
+}
+
+/**
+ * A chat's sticky tool narrowing. `all` = the box's toolsets (GET /toolsets; only
+ * the enabled ones can be toggled). `initialOn` = C4's `toolsets` param, applied
+ * once when the list arrives (and stored). Returns what the header chip, the tools
+ * sheet and the send path need.
+ */
+export function useToolToggles(
+  sessionId: string,
+  all: { name: string; label: string; description: string | null; enabled?: boolean }[] | null,
+  visible: boolean,
+  initialOn: string[] | null = null,
+) {
+  const enabled: Toolset[] = useMemo(
+    () => (all ?? []).filter((t) => t.enabled !== false).map((t) => ({ name: t.name, label: t.label, description: t.description })),
+    [all],
+  );
+  const [raw, setRaw] = useState<ToggleState>(() => ({ off: store.load(sessionId) ?? [] }));
+  const loadedFor = useRef(sessionId);
+  useEffect(() => {
+    if (loadedFor.current === sessionId) return;
+    loadedFor.current = sessionId;
+    setRaw({ off: store.load(sessionId) ?? [] });
+  }, [sessionId]);
+
+  const pendingOn = useRef(initialOn);
+  useEffect(() => {
+    const on = pendingOn.current;
+    if (!on || enabled.length === 0) return;
+    pendingOn.current = null;
+    const next = stateFromOn(on, enabled);
+    if (next) {
+      store.save(sessionId, next.off);
+      setRaw(next);
+    }
+  }, [enabled, sessionId]);
+
+  const toggles = useMemo(() => (enabled.length ? liveOff(raw, enabled) : raw), [raw, enabled]);
+  const set = useCallback(
+    (next: ToggleState) => {
+      store.save(sessionId, next.off);
+      setRaw(next);
+    },
+    [sessionId],
+  );
+  const flip = useCallback((name: string) => set(toggle(toggles, enabled, name)), [set, toggles, enabled]);
+  const reset = useCallback(() => set(allOn), [set]);
+  return {
+    toolsets: enabled,
+    toggles,
+    flip,
+    reset,
+    /** The per-turn `toolsets` send field (undefined = omit). */
+    narrowTo: toolsetsForSend(toggles, enabled, visible),
+    chipLabel: toolsChipLabel(toggles, enabled, visible),
+  };
 }
