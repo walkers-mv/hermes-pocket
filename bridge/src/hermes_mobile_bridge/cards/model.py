@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
+from ..approval_binding import DESCRIPTION_MAX, command_of
 from .templates import Registry, TemplateError
 
 SCHEMA = 1
@@ -483,36 +484,71 @@ def approval_card(session_id: str, run_id: str, index: int, req: dict,
     """
     choices = req.get("choices") if isinstance(req.get("choices"), list) else ["once", "deny"]
     desc = req.get("description") if isinstance(req.get("description"), str) else ""
-    cmd = req.get("command") if isinstance(req.get("command"), str) else ""
+    cmd, complete = command_of(req)
+    # FIX-F3: presentation fits the card schema whatever Hermes sent (MAX_STR per string,
+    # MAX_CARD_BYTES per card); completeness (FIX-F2) is decided separately, above.
+    shown_cmd, cmd_cut = _clip(cmd, APPROVAL_CMD_SHOWN)
+    shown_desc, _ = _clip(desc, APPROVAL_DESC_SHOWN)
+    # Only a command shown whole on this card may get an Allow button here: older apps
+    # render the body as is. Newer apps read `approval` (full command + command_complete).
+    allow_once = complete and not cmd_cut
+    if not approval_id:
+        note = ("Hermes is waiting, but this box can't take phone answers for it (Hermes needs the "
+                "approval-binding patch). Answer it on the box; unanswered means denied.")
+    elif not complete:
+        note = ("The full command isn't available, so it can't be approved from the phone. "
+                "Deny it, or answer on the box. Unanswered means denied.")
+    elif cmd_cut:
+        note = ("The command is too long to show in full here. Open it in the app to approve, or deny it. "
+                "Unanswered means denied.")
+    else:
+        note = "Hermes is waiting. If nobody answers in time, it's denied."
     body: list[dict] = []
-    if desc:
-        body.append({"type": "text", "text": desc, "style": "body"})
-    if cmd:
-        body.append({"type": "text", "text": cmd, "style": "mono"})
-    body.append({"type": "text", "style": "caption",
-                 "text": "Hermes is waiting. If nobody answers in time, it's denied." if approval_id else
-                 "Hermes is waiting, but this box can't take phone answers for it (Hermes needs the "
-                 "approval-binding patch). Answer it on the box; unanswered means denied."})
-    card = {
-        "v": SCHEMA, "kind": "approval", "tone": "warn", "title": "Approval needed",
-        "body": body,
-        "actions": [{"id": c, "label": label, "style": style,
-                     "action": {"type": "approve", "approval": run_id, "approval_id": approval_id, "choice": c}}
-                    for c, label, style in _APPROVAL_BUTTONS if c in choices] if approval_id else [],
-        "fallback": {"text": f"Approval needed: {desc or 'a command'}"
-                             + (f" — {cmd}" if cmd else "")
-                             + ". Answer it in an app that supports approvals; unanswered means denied."},
-    }
+    if shown_desc:
+        body.append({"type": "text", "text": shown_desc, "style": "body"})
+    if shown_cmd:
+        body.append({"type": "text", "text": shown_cmd, "style": "mono"})
+    body.append({"type": "text", "style": "caption", "text": note})
+    buttons = [{"id": c, "label": label, "style": style,
+                "action": {"type": "approve", "approval": run_id, "approval_id": approval_id, "choice": c}}
+               for c, label, style in _APPROVAL_BUTTONS
+               if c in choices and (c != "once" or allow_once)] if approval_id else []
+    fallback, _ = _clip(f"Approval needed: {_clip(desc, 300)[0] or 'a command'}"
+                        + (f" — {_clip(cmd, 1200)[0]}" if cmd else "")
+                        + ". Answer it in an app that supports approvals; unanswered means denied.", MAX_STR)
+    card = {"v": SCHEMA, "kind": "approval", "tone": "warn", "title": "Approval needed", "body": body,
+            "actions": buttons, "fallback": {"text": fallback}}
     card_id = "c_ap_" + hashlib.sha256(f"{session_id}\n{run_id}\n{index}".encode()).hexdigest()[:14]
-    out = validate(card, author="bridge", card_id=card_id)
+    try:
+        out = validate(card, author="bridge", card_id=card_id)
+    except CardError:
+        # FIX-F3: never into the relay. A bare card that still lets the user deny.
+        out = validate({"v": SCHEMA, "kind": "approval", "tone": "warn", "title": "Approval needed",
+                        "body": [{"type": "text", "style": "caption",
+                                  "text": "This approval can't be shown on the phone. Deny it, or answer on "
+                                          "the box. Unanswered means denied."}],
+                        "actions": [b for b in buttons if b["id"] == "deny"],
+                        "fallback": {"text": "Approval needed. Answer it on the box; unanswered means denied."}},
+                       author="bridge", card_id=card_id)
     out["author"] = "bridge"
     if isinstance(expires_at, int):
         out["expires_at"] = expires_at
-    out["approval"] = {"run_id": run_id, "approval_id": approval_id, "command": cmd[:4000],
-                       "description": desc[:4000],
+    out["approval"] = {"run_id": run_id, "approval_id": approval_id, "command": cmd, "command_complete": complete,
+                       "description": desc[:DESCRIPTION_MAX],
                        "expires_at": expires_at if isinstance(expires_at, int) else None,
                        "trigger": trigger}
     return out
+
+
+APPROVAL_CMD_SHOWN = 1800   # chars of the command in the card body (MAX_STR 2048)
+APPROVAL_DESC_SHOWN = 600
+
+
+def _clip(text: str, limit: int) -> tuple[str, bool]:
+    """(text cut to `limit` chars with an ellipsis, was it cut). Display only."""
+    if len(text) <= limit:
+        return text, False
+    return text[:limit - 1] + "…", True
 
 
 # ------------------------------------------------------------ downgrade

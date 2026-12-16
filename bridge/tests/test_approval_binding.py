@@ -183,7 +183,7 @@ async def test_pending_read_is_scoped_and_bound(client, fake, pair_device):
     [a] = got["data"]
     assert a["approval_id"] == APPROVAL_ID and a["command"] == "rm -rf build"
     assert a["description"] == "recursive delete" and isinstance(a["expires_at"], int)
-    assert set(a) == {"approval_id", "command", "description", "expires_at", "trigger"}  # RD-B3
+    assert set(a) == {"approval_id", "command", "command_complete", "description", "expires_at", "trigger"}
     assert (await client.get(URL, headers=auth(guest))).status_code == 404
     assert (await client.get(URL)).status_code == 401
     assert (await client.get("/sessions/s1/runs/bad id/approval", headers=auth(token))).status_code in (400, 404)

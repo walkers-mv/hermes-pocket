@@ -638,7 +638,7 @@ def build(ctx: Ctx) -> APIRouter:
             item = binding.public(e, binding.trigger(e, rules))
             out.append({"approval_id": item["approval_id"], "session_id": r.session_id, "run_id": r.run_id,
                         "session_title": r.session_title, "command": item["command"],
-                        "description": item["description"], "expires_at": item["expires_at"],
+                        "command_complete": item["command_complete"], "description": item["description"], "expires_at": item["expires_at"],
                         "trigger": item["trigger"]})
         return True, out
 
@@ -684,6 +684,12 @@ def build(ctx: Ctx) -> APIRouter:
         if entry is None:
             log.info("approval refused session=%s run=%s reason=stale", session_id, run_id)
             return _err(409, "approval_stale", "that approval is no longer waiting (answered, expired or unknown)")
+        if choice == "once" and not entry.get("command_complete"):
+            # R4 / FIX-F1/F2: nobody can have seen the exact command (none, blank, or cut by a
+            # limit), so it can't be approved from the phone. Deny stays possible.
+            log.info("approval refused session=%s run=%s reason=incomplete", session_id, run_id)
+            return _err(409, "approval_incomplete",
+                        "the full command of this approval isn't available, so it can only be denied here")
         try:
             r = await upstream.request("POST", Upstream.run_path(p.profile, run_id, "/approval"),
                                        json={"choice": choice, "approval_id": aid})
@@ -1222,12 +1228,18 @@ def build(ctx: Ctx) -> APIRouter:
                             # Never raises into the relay: a failure only loses the notification.
                             approval_detached(p, session_id, run.run_id, req)
                         if pipeline.caps:
-                            entry = run.approvals.get(aid) if aid else binding.pending_entry(
-                                req, approval_id="", index=index, expires_at=expires)
-                            card = approval_card(session_id, run.run_id or "", index, req, expires_at=expires,
-                                                 approval_id=aid, trigger=binding.trigger(entry, rules_now(p)))
-                            run.append(_card_event(session_id, run.run_id, req.get("message_id"), seq,
-                                                   pipeline.deliver(card)))
+                            # FIX-F3: a card that can't be built is lost, never the run: the
+                            # approval stays pending (GET .../approval, /approvals, Inbox).
+                            try:
+                                entry = run.approvals.get(aid) if aid else binding.pending_entry(
+                                    req, approval_id="", index=index, expires_at=expires)
+                                card = approval_card(session_id, run.run_id or "", index, req, expires_at=expires,
+                                                     approval_id=aid, trigger=binding.trigger(entry, rules_now(p)))
+                                run.append(_card_event(session_id, run.run_id, req.get("message_id"), seq,
+                                                       pipeline.deliver(card)))
+                            except Exception as exc:  # noqa: BLE001
+                                log.warning("approval card_failed session=%s run=%s kind=%s", session_id,
+                                            run.run_id, type(exc).__name__)
                         continue
                     if ev.event == "approval.responded" and run.run_id:
                         # R1: with an id, exactly that approval is done (else: unknown which).

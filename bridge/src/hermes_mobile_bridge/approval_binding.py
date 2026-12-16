@@ -50,20 +50,36 @@ def health(caps: Optional[dict]) -> dict:
                       "patches/apply-hermes-approval-binding.sh and restart the gateway."}
 
 
+# R4 / FIX-F2: the longest command the bridge keeps whole. A longer one is kept cut and
+# marked incomplete: never shown as if it were the exact command, never approvable.
+COMMAND_MAX = 4000
+DESCRIPTION_MAX = 4000
+
+
+def command_of(req: dict) -> tuple[str, bool]:
+    """(command as kept, command_complete). Complete = a non-empty (after trim) string
+    that no limit cut. Missing, empty, whitespace-only or too long -> False."""
+    v = req.get("command")
+    if not isinstance(v, str):
+        return "", False
+    return v[:COMMAND_MAX], bool(v.strip()) and len(v) <= COMMAND_MAX
+
+
 def pending_entry(req: dict, *, approval_id: str, index: int, expires_at: int) -> dict:
     """What the bridge keeps per pending approval (Run.approvals): the text Hermes showed
-    (already redacted by Hermes), the deadline, the history index, and (RD-B3) what
-    triggered it: Hermes's pattern keys and whether smart mode escalated. Never logged."""
-    def text(k: str) -> str:
-        v = req.get(k)
-        return v[:4000] if isinstance(v, str) else ""
-    return {"approval_id": approval_id, "command": text("command"), "description": text("description"),
+    (already redacted by Hermes), whether that command is complete (FIX-F2), the
+    deadline, the history index, and (RD-B3) what triggered it: Hermes's pattern keys and
+    whether smart mode escalated. Never logged."""
+    cmd, complete = command_of(req)
+    desc = req.get("description")
+    return {"approval_id": approval_id, "command": cmd, "command_complete": complete,
+            "description": desc[:DESCRIPTION_MAX] if isinstance(desc, str) else "",
             "expires_at": expires_at, "index": index, "pattern_keys": pattern_keys(req),
             "smart_denied": req.get("smart_denied") is True}
 
 
 def public(entry: dict, trigger_: Optional[dict] = None) -> dict:
-    out = {k: entry[k] for k in ("approval_id", "command", "description", "expires_at")}
+    out = {k: entry[k] for k in ("approval_id", "command", "command_complete", "description", "expires_at")}
     out["trigger"] = trigger_
     return out
 
