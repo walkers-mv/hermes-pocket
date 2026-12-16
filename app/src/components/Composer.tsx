@@ -377,7 +377,7 @@ export function Composer({
 
   return (
     // Glass: the composer dock is a fixed part, so it gets real blur under the `dock` fill.
-    <BlurBar style={[styles.wrap, { borderTopColor: theme.border }]}>
+    <BlurBar fade="above" style={[styles.wrap, { borderTopColor: theme.border }]}>
       {notice && (
         <Pressable onPress={() => setNotice(null)} accessibilityRole="button" accessibilityHint="Dismiss" style={styles.noticeRow}>
           <Text style={[styles.notice, { color: theme.danger }]} numberOfLines={4} accessibilityLiveRegion="polite">
@@ -509,7 +509,7 @@ export function Composer({
             accessibilityLabel={stopping ? 'Stopping…' : 'Stop run'}
             accessibilityState={{ disabled: stopping, busy: stopping }}
             // Glass: a frosted card-tone button with a high-contrast square (not a solid disc).
-            style={({ pressed }) => [styles.button, { backgroundColor: theme.card, borderColor: theme.cardEdge, opacity: pressed ? 0.7 : 1 }]}
+            style={({ pressed }) => [styles.button, { backgroundColor: theme.card, borderColor: theme.cardEdge, boxShadow: theme.cardShadow, opacity: pressed ? 0.7 : 1 }]}
           >
             {stopping ? <ActivityIndicator size="small" color={theme.text} /> : <View style={[styles.stopSquare, { backgroundColor: theme.text }]} />}
           </Pressable>

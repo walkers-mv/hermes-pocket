@@ -127,7 +127,7 @@ export function HomeComposer({ client, conn, onSent, onTemporary, reportError }:
   ];
 
   return (
-    <BlurBar style={[styles.dock, { borderTopColor: theme.border }]} testID="home-composer">
+    <BlurBar fade="above" style={[styles.dock, { borderTopColor: theme.border }]} testID="home-composer">
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

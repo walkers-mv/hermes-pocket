@@ -165,7 +165,7 @@ function ArtifactRow({ card, artifactId, onAction }: { card: Card; artifactId: s
       onPress={() => onAction({ type: 'open_artifact', artifact: artifactId })}
       accessibilityRole="button"
       accessibilityLabel={`${title}. Artifact, opens full screen`}
-      style={({ pressed }) => [styles.artifact, { backgroundColor: theme.card, borderColor: theme.cardEdge, opacity: pressed ? 0.75 : 1 }]}
+      style={({ pressed }) => [styles.artifact, { backgroundColor: theme.card, borderColor: theme.cardEdge, boxShadow: theme.cardShadow, opacity: pressed ? 0.75 : 1 }]}
     >
       <View style={[styles.artifactThumb, { backgroundColor: theme.surfaceAlt }]}>
         {/* A page glyph, not an empty box that reads as a failed image (thumbnails deferred, D2). */}
@@ -189,7 +189,7 @@ function ArtifactRow({ card, artifactId, onAction }: { card: Card; artifactId: s
 function CardText({ card, onAction }: { card: Card; onAction: (a: CardAction) => void }) {
   const theme = useTheme();
   return (
-    <View style={[styles.textCard, { backgroundColor: theme.card, borderColor: theme.cardEdge }]}>
+    <View style={[styles.textCard, { backgroundColor: theme.card, borderColor: theme.cardEdge, boxShadow: theme.cardShadow }]}>
       <Text selectable style={[styles.text, { color: theme.text }]}>
         {card.text || 'Card'}
       </Text>

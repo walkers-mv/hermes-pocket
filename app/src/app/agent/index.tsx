@@ -181,7 +181,7 @@ function StatusView({
       <View
         testID="patch-banner"
         accessibilityLabel={patches.text}
-        style={[styles.banner, patches.tone === 'bad' ? { backgroundColor: theme.danger } : { backgroundColor: theme.card, borderColor: theme.cardEdge, borderWidth: 1 }]}
+        style={[styles.banner, patches.tone === 'bad' ? { backgroundColor: theme.danger } : { backgroundColor: theme.card, borderColor: theme.cardEdge, boxShadow: theme.cardShadow, borderWidth: 1 }]}
       >
         <Text style={[styles.bannerText, { color: patches.tone === 'bad' ? theme.onDanger : toneColor(patches.tone) }]}>{patches.text}</Text>
         {patches.tone === 'bad' && (

@@ -220,7 +220,7 @@ export function HoldMicDock({
         : 'Hold to talk · tap for voice mode';
 
   return (
-    <BlurBar style={[styles.dock, { borderTopColor: theme.border }]} testID="launcher-dock">
+    <BlurBar fade="above" style={[styles.dock, { borderTopColor: theme.border }]} testID="launcher-dock">
       {pttNotice && (
         <View style={[styles.notice, { backgroundColor: theme.warnBg }]} testID="launcher-ptt-notice" accessibilityLiveRegion="polite">
           <Text style={[styles.noticeText, { color: theme.warnText }]}>{pttNotice.text}</Text>

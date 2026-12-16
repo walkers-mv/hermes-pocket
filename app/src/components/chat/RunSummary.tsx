@@ -44,7 +44,7 @@ function RunSummaryImpl({ item, durationMs = null, awaitingApproval = false, onT
         accessibilityRole="button"
         accessibilityLabel={text}
         accessibilityHint="Shows each step"
-        style={({ pressed }) => [styles.row, { backgroundColor: theme.card, borderColor: theme.cardEdge, opacity: pressed ? 0.75 : 1 }]}
+        style={({ pressed }) => [styles.row, { backgroundColor: theme.card, borderColor: theme.cardEdge, boxShadow: theme.cardShadow, opacity: pressed ? 0.75 : 1 }]}
       >
         <View style={styles.dots} testID={`run-dots-${item.id}`}>
           {view.dots.map((d, i) => (

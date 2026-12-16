@@ -34,7 +34,7 @@ function TabIcon({ Icon, color, focused, dot }: { Icon: ComponentType<{ color: s
 function TabBarBackground() {
   const theme = useTheme();
   // Background only: never takes a touch meant for the tab items above it.
-  return <BlurBar pointerEvents="none" fill={theme.tabBar} style={StyleSheet.absoluteFill} />;
+  return <BlurBar pointerEvents="none" fade="above" fill={theme.tabBar} style={StyleSheet.absoluteFill} />;
 }
 
 export default function TabsLayout() {
