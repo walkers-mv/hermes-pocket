@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { expiryText, TEMP_COPY } from '@/lib/temporary';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /** Persistent banner at the top of a temporary chat (W3-A). Not dismissible. */
 export function TemporaryBanner({ expiresAt }: { expiresAt: number | null }) {
@@ -14,7 +14,7 @@ export function TemporaryBanner({ expiresAt }: { expiresAt: number | null }) {
     >
       <Text style={[styles.title, { color: theme.text }]}>
         {TEMP_COPY.option}
-        {left ? <Text style={{ color: theme.textDim, fontWeight: '400' }}>{`  ·  ${left}`}</Text> : null}
+        {left ? <Text style={[styles.left, { color: theme.textDim }]}>{`  ·  ${left}`}</Text> : null}
       </Text>
       <Text style={[styles.detail, { color: theme.textDim }]}>{TEMP_COPY.banner}</Text>
     </View>
@@ -33,8 +33,9 @@ export function TemporaryBadge() {
 
 const styles = StyleSheet.create({
   banner: { paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  title: { fontSize: 13, fontWeight: '600' },
-  detail: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  title: { fontSize: 13, fontFamily: fonts.semibold },
+  left: { fontFamily: fonts.regular },
+  detail: { fontSize: 12, lineHeight: 17, marginTop: 2, fontFamily: fonts.regular },
   badge: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
-  badgeText: { fontSize: 11, fontWeight: '600' },
+  badgeText: { fontSize: 11, fontFamily: fonts.semibold },
 });

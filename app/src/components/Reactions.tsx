@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ChatItem } from '@/lib/chat';
 import type { ReactionKind } from '@/lib/protocol';
 import { CHIP_A11Y, CHIP_LABELS, CHIP_ORDER, isAnswer } from '@/lib/reactions';
-import { useTheme } from './theme';
+import { fonts, useTheme } from './theme';
 
 /**
  * 👍 👎 Yes No Too long, as a row in the message sheet. A chip closes the sheet first
@@ -100,9 +100,9 @@ const CHIP_HIT_SLOP = { top: 4, bottom: 4 };
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   chip: { minHeight: 36, minWidth: 44, paddingVertical: 0, paddingHorizontal: 14, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
-  chipText: { fontSize: 15 },
+  chipText: { fontSize: 15, fontFamily: fonts.regular },
   // 44 pt tap target around a compact pill.
   pillTarget: { alignSelf: 'flex-start', minHeight: 44, minWidth: 44, justifyContent: 'center', marginTop: 2 },
   pill: { minHeight: 28, paddingHorizontal: 10, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
-  pillText: { fontSize: 14 },
+  pillText: { fontSize: 14, fontFamily: fonts.regular },
 });

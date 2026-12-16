@@ -47,9 +47,10 @@ import {
   type Uploader,
 } from '@/lib/attachments';
 import { runNoticeAction, usePushToTalk } from '@/voice/ptt';
+import { BlurBar, GlowButton, RimEdge } from './glass';
 import { MicIcon } from './MicIcon';
 import { MenuSheet, type MenuItem } from './Sheet';
-import { useTheme } from './theme';
+import { fonts, radii, sizes, useTheme } from './theme';
 
 type Props = {
   sessionId: string;
@@ -87,7 +88,7 @@ export function QuoteBar({ quote, onCancel }: { quote: Quote; onCancel: () => vo
   const theme = useTheme();
   const who = quote.role === 'assistant' ? 'Hermes' : 'yourself';
   return (
-    <View testID="quote-bar" style={[styles.quote, { borderLeftColor: theme.accent, backgroundColor: theme.surface }]}>
+    <View testID="quote-bar" style={[styles.quote, { borderLeftColor: theme.accent, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
       <View style={styles.quoteBody}>
         <Text style={[styles.quoteRole, { color: theme.link }]}>Replying to {who}</Text>
         <Text numberOfLines={2} style={[styles.quoteText, { color: theme.textDim }]}>
@@ -375,7 +376,8 @@ export function Composer({
   };
 
   return (
-    <View style={[styles.wrap, { borderTopColor: theme.border, backgroundColor: theme.bg }]}>
+    // Glass: the composer dock is a fixed part, so it gets real blur under the `dock` fill.
+    <BlurBar style={[styles.wrap, { borderTopColor: theme.border }]}>
       {notice && (
         <Pressable onPress={() => setNotice(null)} accessibilityRole="button" accessibilityHint="Dismiss" style={styles.noticeRow}>
           <Text style={[styles.notice, { color: theme.danger }]} numberOfLines={4} accessibilityLiveRegion="polite">
@@ -422,21 +424,24 @@ export function Composer({
             onPress={() => setMenu(true)}
             accessibilityRole="button"
             accessibilityLabel="Add attachment"
-            style={({ pressed }) => [styles.button, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}
+            style={({ pressed }) => [styles.button, { backgroundColor: theme.surface, borderColor: theme.chipBorder, opacity: pressed ? 0.7 : 1 }]}
           >
             <Text style={[styles.plus, { color: theme.text }]}>+</Text>
           </Pressable>
         )}
-        <TextInput
-          value={draft}
-          onChangeText={onChangeDraft}
-          placeholder={listening ? 'Listening…' : busy ? 'Steer the run, or / for commands' : 'Message Hermes, or / for commands'}
-          placeholderTextColor={theme.textDim}
-          multiline
-          editable={!listening}
-          style={[styles.input, { backgroundColor: theme.surface, color: theme.text }]}
-          accessibilityLabel="Message"
-        />
+        {/* The screen's ONE glowing edge (glass PLAN.md): around the message input. */}
+        <RimEdge radius={radii.composer} style={styles.inputRim} testID="composer-rim">
+          <TextInput
+            value={draft}
+            onChangeText={onChangeDraft}
+            placeholder={listening ? 'Listening…' : busy ? 'Steer the run, or / for commands' : 'Message Hermes, or / for commands'}
+            placeholderTextColor={theme.textDim}
+            multiline
+            editable={!listening}
+            style={[styles.input, { color: theme.text }]}
+            accessibilityLabel="Message"
+          />
+        </RimEdge>
         {/* Busy with text, the row holds + · input · Steer · Stop: the mic steps aside unless it's listening. */}
         {Platform.OS === 'android' && (!(busy && hasInput) || listening) && (
           <Pressable
@@ -447,29 +452,44 @@ export function Composer({
             accessibilityState={{ busy: ptt.phase === 'starting', selected: listening }}
             style={({ pressed }) => [
               styles.button,
-              { backgroundColor: listening ? theme.danger : theme.surface, opacity: pressed || ptt.phase === 'starting' ? 0.7 : 1 },
+              listening ? { backgroundColor: theme.danger, borderColor: theme.danger } : { backgroundColor: theme.surface, borderColor: theme.chipBorder },
+              { opacity: pressed || ptt.phase === 'starting' ? 0.7 : 1 },
             ]}
           >
             {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.bg }]} /> : <MicIcon color={theme.text} />}
           </Pressable>
         )}
-        {(!busy || hasInput) && (
-          <Pressable
-            onPress={submit}
-            disabled={!canSend || (busy && stopping)}
-            testID="composer-send"
-            accessibilityRole="button"
-            accessibilityLabel={busy ? 'Steer (sends into the running turn)' : 'Send'}
-            accessibilityState={{ disabled: !canSend || (busy && stopping) }}
-            style={({ pressed }) => [
-              styles.button,
-              busy ? { backgroundColor: theme.surface, borderWidth: 1.5, borderColor: theme.accent } : { backgroundColor: theme.accent },
-              { opacity: !canSend || (busy && stopping) ? 0.35 : pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Text style={[styles.sendArrow, { color: busy ? theme.accent : theme.accentText }]}>↑</Text>
-          </Pressable>
-        )}
+        {(!busy || hasInput) &&
+          (busy ? (
+            // Steer: a secondary, outlined button (the accent fill + glow is Send's alone).
+            <Pressable
+              onPress={submit}
+              disabled={!canSend || stopping}
+              testID="composer-send"
+              accessibilityRole="button"
+              accessibilityLabel="Steer (sends into the running turn)"
+              accessibilityState={{ disabled: !canSend || stopping }}
+              style={({ pressed }) => [
+                styles.button,
+                { backgroundColor: theme.surface, borderWidth: 1.5, borderColor: theme.link },
+                { opacity: !canSend || stopping ? 0.35 : pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Text style={[styles.sendArrow, { color: theme.link }]}>↑</Text>
+            </Pressable>
+          ) : (
+            <GlowButton
+              onPress={submit}
+              disabled={!canSend}
+              size={sizes.composer}
+              testID="composer-send"
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+              accessibilityState={{ disabled: !canSend }}
+            >
+              <Text style={[styles.sendArrow, { color: theme.accentText }]}>↑</Text>
+            </GlowButton>
+          ))}
         {busy && onStop && (
           <Pressable
             onPress={() => {
@@ -480,14 +500,14 @@ export function Composer({
             accessibilityRole="button"
             accessibilityLabel={stopping ? 'Stopping…' : 'Stop run'}
             accessibilityState={{ disabled: stopping, busy: stopping }}
-            style={({ pressed }) => [styles.button, { backgroundColor: theme.text, opacity: pressed ? 0.7 : 1 }]}
+            style={({ pressed }) => [styles.button, { backgroundColor: theme.text, borderColor: theme.text, opacity: pressed ? 0.7 : 1 }]}
           >
             {stopping ? <ActivityIndicator size="small" color={theme.bg} /> : <View style={[styles.stopSquare, { backgroundColor: theme.bg }]} />}
           </Pressable>
         )}
       </View>
       <MenuSheet visible={menu} title="Add" onClose={() => setMenu(false)} items={menuItems} />
-    </View>
+    </BlurBar>
   );
 }
 
@@ -509,11 +529,11 @@ function Chip({ a, onRemove, onRetry }: { a: Attachment; onRemove: () => void; o
         <Image source={{ uri: a.uri }} style={styles.thumb} accessibilityIgnoresInvertColors />
       ) : (
         <View style={[styles.thumb, styles.fileThumb, { backgroundColor: theme.surfaceAlt }]}>
-          <Text style={{ color: theme.textDim, fontSize: 11, fontWeight: '700' }}>{a.mime === 'application/pdf' ? 'PDF' : 'TXT'}</Text>
+          <Text style={{ color: theme.textDim, fontSize: 11, fontFamily: fonts.bold }}>{a.mime === 'application/pdf' ? 'PDF' : 'TXT'}</Text>
         </View>
       )}
       <View style={styles.chipBody}>
-        <Text style={{ color: theme.text, fontSize: 13 }} numberOfLines={1}>
+        <Text style={{ color: theme.text, fontSize: 13, fontFamily: fonts.medium }} numberOfLines={1}>
           {a.name}
         </Text>
         {a.status === 'uploading' && (
@@ -523,48 +543,50 @@ function Chip({ a, onRemove, onRetry }: { a: Attachment; onRemove: () => void; o
         )}
         {failed && a.retryable && (
           <Pressable onPress={onRetry} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Retry uploading ${a.name}`} testID="chip-retry">
-            <Text style={{ color: theme.danger, fontSize: 12 }} numberOfLines={2}>
+            <Text style={{ color: theme.danger, fontSize: 12, fontFamily: fonts.regular }} numberOfLines={2}>
               {a.error ? `${a.error} · Tap to retry` : 'Failed · Tap to retry'}
             </Text>
           </Pressable>
         )}
         {failed && !a.retryable && (
-          <Text style={{ color: theme.danger, fontSize: 12 }} numberOfLines={2} testID="chip-error">
+          <Text style={{ color: theme.danger, fontSize: 12, fontFamily: fonts.regular }} numberOfLines={2} testID="chip-error">
             {a.error ?? 'Upload failed'}
           </Text>
         )}
       </View>
       <Pressable onPress={onRemove} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove ${a.name}`} style={styles.remove}>
-        <Text style={{ color: theme.textDim, fontSize: 14 }}>✕</Text>
+        <Text style={{ color: theme.textDim, fontSize: 14, fontFamily: fonts.regular }}>✕</Text>
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  // Glass dock (boards G1 composer): 10/14 padding, 52-tall pill input and round buttons.
+  wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  quote: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 3, borderRadius: 8, paddingLeft: 10, gap: 6 },
-  quoteBody: { flex: 1, paddingVertical: 6 },
-  quoteRole: { fontSize: 12, fontWeight: '600' },
-  quoteText: { fontSize: 13, lineHeight: 18 },
+  quote: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 3, borderWidth: 1, borderRadius: 14, paddingLeft: 12, gap: 6 },
+  quoteBody: { flex: 1, paddingVertical: 8 },
+  quoteRole: { fontSize: 12, fontFamily: fonts.semibold },
+  quoteText: { fontSize: 13, lineHeight: 18, fontFamily: fonts.regular },
   quoteCancel: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  quoteX: { fontSize: 22 },
-  input: { flex: 1, minHeight: 44, maxHeight: 140, borderRadius: 22, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, fontSize: 16 },
-  button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  plus: { fontSize: 24, fontWeight: '400', marginTop: -2 },
-  sendArrow: { fontSize: 20, fontWeight: '700', marginTop: -2 },
+  quoteX: { fontSize: 22, fontFamily: fonts.regular },
+  inputRim: { flex: 1 },
+  input: { minHeight: sizes.composer - 3, maxHeight: 140, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 14, fontSize: 16, fontFamily: fonts.regular, backgroundColor: 'transparent' },
+  button: { width: sizes.composer, height: sizes.composer, borderRadius: sizes.composer / 2, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  plus: { fontSize: 24, fontFamily: fonts.regular, marginTop: -2 },
+  sendArrow: { fontSize: 20, fontFamily: fonts.bold, marginTop: -2 },
   stopSquare: { width: 14, height: 14, borderRadius: 2 },
   chips: { gap: 8, paddingVertical: 2 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 6, width: 200 },
-  thumb: { width: 40, height: 40, borderRadius: 6 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, padding: 6, width: 200 },
+  thumb: { width: 40, height: 40, borderRadius: 9 },
   fileThumb: { alignItems: 'center', justifyContent: 'center' },
   chipBody: { flex: 1, gap: 4 },
   bar: { height: 3, borderRadius: 2, overflow: 'hidden' },
   barFill: { height: 3 },
   remove: { paddingHorizontal: 4 },
   noticeRow: { paddingHorizontal: 4 },
-  notice: { fontSize: 13, lineHeight: 18 },
+  notice: { fontSize: 13, lineHeight: 18, fontFamily: fonts.regular },
   voiceActions: { flexDirection: 'row', gap: 16, paddingTop: 2 },
-  toolsText: { fontSize: 13, fontWeight: '600' },
+  toolsText: { fontSize: 13, fontFamily: fonts.semibold },
 });

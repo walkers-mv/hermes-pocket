@@ -3,7 +3,7 @@ import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
 import { useMarkdown } from 'react-native-marked';
 import { SafeRenderer } from './SafeRenderer';
-import { useTheme, type Theme } from './theme';
+import { fonts, useTheme, type Theme } from './theme';
 
 function CodeBlock({ text, language, theme }: { text: string; language?: string; theme: Theme }) {
   const [copied, setCopied] = useState(false);
@@ -32,7 +32,7 @@ function CodeBlock({ text, language, theme }: { text: string; language?: string;
 /** Links and images go through SafeRenderer (no remote image loads, confirmed links only). */
 class AppRenderer extends SafeRenderer {
   constructor(private readonly theme: Theme) {
-    super(theme.accent);
+    super(theme.link); // accent is a fill; link text uses `link`
   }
   code(text: string, language?: string, _c?: ViewStyle, _t?: TextStyle): ReactNode {
     return <CodeBlock key={this.getKey()} text={text} language={language} theme={this.theme} />;
@@ -46,10 +46,17 @@ function MarkdownImpl({ value }: { value: string }) {
     renderer,
     colorScheme: theme.dark ? 'dark' : 'light',
     theme: {
-      colors: { text: theme.text, link: theme.accent, border: theme.border, code: theme.code },
+      colors: { text: theme.text, link: theme.link, border: theme.border, code: theme.code },
     },
     styles: {
-      text: { fontSize: 16, lineHeight: 23, color: theme.text },
+      text: { fontSize: 16, lineHeight: 23, color: theme.text, fontFamily: fonts.regular },
+      strong: { fontFamily: fonts.semibold, fontWeight: 'normal' },
+      h1: { fontFamily: fonts.semibold, fontWeight: 'normal', letterSpacing: -0.4 },
+      h2: { fontFamily: fonts.semibold, fontWeight: 'normal', letterSpacing: -0.3 },
+      h3: { fontFamily: fonts.semibold, fontWeight: 'normal' },
+      h4: { fontFamily: fonts.semibold, fontWeight: 'normal' },
+      h5: { fontFamily: fonts.semibold, fontWeight: 'normal' },
+      h6: { fontFamily: fonts.semibold, fontWeight: 'normal' },
       paragraph: { marginVertical: 4 },
       codespan: { fontFamily: 'monospace', fontSize: 14, backgroundColor: theme.code },
     },
@@ -60,7 +67,7 @@ function MarkdownImpl({ value }: { value: string }) {
 export const Markdown = memo(MarkdownImpl);
 
 const styles = StyleSheet.create({
-  code: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, marginVertical: 6, overflow: 'hidden' },
+  code: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, marginVertical: 6, overflow: 'hidden' },
   codeHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -69,6 +76,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   codeLang: { fontSize: 12, fontFamily: 'monospace' },
-  copy: { fontSize: 13, fontWeight: '600' },
+  copy: { fontSize: 13, fontFamily: fonts.semibold },
   codeText: { fontFamily: 'monospace', fontSize: 13, lineHeight: 19, padding: 10 },
 });

@@ -24,7 +24,9 @@ jest.mock('expo-router', () => {
       </View>
     );
   };
-  return { Stack, router: { push: (...a: unknown[]) => mockPush(...a) } };
+  // Glass: the root layout wraps the stack in the navigation ThemeProvider (pass-through here).
+  const ThemeProvider = ({ children }: { children: unknown }) => children;
+  return { Stack, ThemeProvider, router: { push: (...a: unknown[]) => mockPush(...a) } };
 });
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaProvider: ({ children }: { children: unknown }) => children }));

@@ -6,3 +6,4 @@ export { GlassCard, cardStyle, type GlassCardProps } from './GlassCard';
 export { BlurTargetContext, GlassRoot, useBlurTarget, type BlurTargetRef } from './GlassRoot';
 export { AccentHalo, GlowButton, type GlowButtonProps } from './GlowButton';
 export { RimEdge, type RimEdgeProps } from './RimEdge';
+export { ScreenCanvas } from './ScreenCanvas';
