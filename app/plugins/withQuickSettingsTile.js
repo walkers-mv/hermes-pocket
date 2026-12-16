@@ -76,25 +76,32 @@ class ${TILE_SERVICE_NAME} : TileService() {
 
   override fun onClick() {
     super.onClick()
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("${uri}")).apply {
-      component = ComponentName(packageName, "$packageName.MainActivity")
-      addFlags(
-        Intent.FLAG_ACTIVITY_NEW_TASK or
-          Intent.FLAG_ACTIVITY_SINGLE_TOP or
-          Intent.FLAG_ACTIVITY_CLEAR_TOP,
-      )
+    val launch = {
+      val intent = Intent(Intent.ACTION_VIEW, Uri.parse("${uri}")).apply {
+        component = ComponentName(this@${TILE_SERVICE_NAME}, MainActivity::class.java)
+        addFlags(
+          Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+        )
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val pending = PendingIntent.getActivity(
+          this,
+          0,
+          intent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        startActivityAndCollapse(pending)
+      } else {
+        @Suppress("DEPRECATION")
+        startActivityAndCollapse(intent)
+      }
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-      val pending = PendingIntent.getActivity(
-        this,
-        0,
-        intent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-      )
-      startActivityAndCollapse(pending)
+    if (isLocked) {
+      unlockAndRun(launch)
     } else {
-      @Suppress("DEPRECATION")
-      startActivityAndCollapse(intent)
+      launch()
     }
   }
 }

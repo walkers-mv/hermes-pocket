@@ -42,7 +42,6 @@ export function RecentChips({ sessions, onOpenChat }: RecentChipsProps) {
                 styles.chip,
                 {
                   backgroundColor: pressed ? theme.surfaceAlt : theme.surface,
-                  borderColor: theme.border,
                 },
               ]}
             >
@@ -75,7 +74,6 @@ const styles = StyleSheet.create({
     maxWidth: 220,
     justifyContent: 'center',
     borderRadius: 12,
-    borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },

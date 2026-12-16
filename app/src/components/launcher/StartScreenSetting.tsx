@@ -49,10 +49,10 @@ export function StartScreenSetting({ title, testID = 'start-screen-setting' }: S
           <Switch
             value={enabled}
             onValueChange={onToggle}
-            accessibilityLabel="Open to Launcher"
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
             testID="start-screen-switch"
             trackColor={{ false: theme.border, true: theme.accent }}
-            thumbColor={theme.bg}
           />
         </Pressable>
       </View>

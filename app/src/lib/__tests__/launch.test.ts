@@ -2,15 +2,19 @@
  * RD lane `launcher`: tests for `lib/launch.ts`
  * - `sendFromHome` (C4 send)
  * - `startScreen` preference persistence + default `'chats'`
- * - `isDeepLinkUrl`
- * - `useStartScreenRedirect` (once per process, never on deep link / share / notification / pref off)
+ * - `isDeepLinkUrl` (including Expo dev-client URLs)
+ * - `useStartScreenRedirect` (once per process, `pending` while resolving URL, never on deep link /
+ *   notification / share intent, AND never consumes the native share singleton before ShareIntentHandler mounts)
  */
 import { act, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { Text } from 'react-native';
+import { ShareIntentHandler } from '@/components/ShareIntentHandler';
+import { takeShare } from '../share';
 import {
   DEFAULT_START_SCREEN,
   getStartScreen,
+  hasPendingShareIntent,
   isDeepLinkUrl,
   parseStartScreen,
   resetLaunchStateForTests,
@@ -48,14 +52,75 @@ jest.mock('expo-router', () => ({
   useRootNavigationState: () => (mockNavKey ? { key: mockNavKey } : undefined),
 }));
 
-let mockHasShareIntent = false;
+/**
+ * Simulates the real Android `ExpoShareIntentModule` singleton:
+ * - `hasShareIntent('')` is a read-only peek of `isPending` (does NOT consume `intent`).
+ * - `getShareIntent('')` emits `onChange` once, clears `isPending`, and nulls `intent`
+ *   (so a second consumer would lose the share if anyone called `useShareIntent()` early).
+ */
+type ShareListener = (e: { value: { text: string; webUrl: null; files: null } }) => void;
+const mockShareNative: {
+  isPending: boolean;
+  intentText: string | null;
+  listeners: Set<ShareListener>;
+  getShareIntentCalls: number;
+  hasShareIntent: jest.Mock<boolean, []>;
+  getShareIntent: jest.Mock<void, []>;
+  clearShareIntent: jest.Mock<void, []>;
+} = {
+  isPending: false,
+  intentText: null,
+  listeners: new Set<ShareListener>(),
+  getShareIntentCalls: 0,
+  hasShareIntent: jest.fn((): boolean => mockShareNative.isPending),
+  getShareIntent: jest.fn((): void => {
+    mockShareNative.getShareIntentCalls++;
+    mockShareNative.isPending = false;
+    if (mockShareNative.intentText !== null) {
+      const text = mockShareNative.intentText;
+      mockShareNative.intentText = null;
+      for (const fn of [...mockShareNative.listeners]) {
+        fn({ value: { text, webUrl: null, files: null } });
+      }
+    }
+  }),
+  clearShareIntent: jest.fn((): void => {
+    mockShareNative.intentText = null;
+  }),
+};
+
 jest.mock('expo-share-intent', () => ({
-  useShareIntent: () => ({ hasShareIntent: mockHasShareIntent }),
+  ShareIntentModule: {
+    hasShareIntent: () => mockShareNative.hasShareIntent(),
+    getShareIntent: () => mockShareNative.getShareIntent(),
+    clearShareIntent: () => mockShareNative.clearShareIntent(),
+  },
+  useShareIntent: () => {
+    const { useEffect, useState } = jest.requireActual('react') as typeof import('react');
+    const [text, setText] = useState<string | null>(null);
+    useEffect(() => {
+      const onChange: ShareListener = (e) => setText(e.value.text);
+      mockShareNative.listeners.add(onChange);
+      mockShareNative.getShareIntent();
+      return () => {
+        mockShareNative.listeners.delete(onChange);
+      };
+    }, []);
+    return {
+      hasShareIntent: text !== null,
+      shareIntent: text !== null ? { text, webUrl: null, files: null } : { text: null, webUrl: null, files: null },
+      resetShareIntent: () => {
+        mockShareNative.clearShareIntent();
+        setText(null);
+      },
+    };
+  },
 }));
 
 let mockInitialUrl: string | null = null;
+let mockGetInitialUrlImpl: () => Promise<string | null> = async () => mockInitialUrl;
 jest.mock('expo-linking', () => ({
-  getInitialURL: jest.fn(async () => mockInitialUrl),
+  getInitialURL: jest.fn(() => mockGetInitialUrlImpl()),
 }));
 
 let mockApp = { ready: true, creds: { baseUrl: 'https://box.tail1234.ts.net', token: 'tok' } as unknown | null };
@@ -69,8 +134,12 @@ beforeEach(() => {
   resetLaunchStateForTests();
   mockPathname = '/';
   mockNavKey = 'root-nav-1';
-  mockHasShareIntent = false;
+  mockShareNative.isPending = false;
+  mockShareNative.intentText = null;
+  mockShareNative.listeners.clear();
+  mockShareNative.getShareIntentCalls = 0;
   mockInitialUrl = null;
+  mockGetInitialUrlImpl = async () => mockInitialUrl;
   mockApp = { ready: true, creds: { baseUrl: 'https://box.tail1234.ts.net', token: 'tok' } };
 });
 
@@ -165,7 +234,7 @@ describe('isDeepLinkUrl', () => {
     expect(isDeepLinkUrl('exp://100.64.0.9:8081/--/session/abc')).toBe(true);
   });
 
-  it('returns false for empty or bare launch URLs', () => {
+  it('returns false for empty, bare, or Expo dev-client bootstrap URLs', () => {
     expect(isDeepLinkUrl(null)).toBe(false);
     expect(isDeepLinkUrl(undefined)).toBe(false);
     expect(isDeepLinkUrl('')).toBe(false);
@@ -173,32 +242,47 @@ describe('isDeepLinkUrl', () => {
     expect(isDeepLinkUrl('hermes:///')).toBe(false);
     expect(isDeepLinkUrl('exp://100.64.0.9:8081')).toBe(false);
     expect(isDeepLinkUrl('exp://100.64.0.9:8081/--/')).toBe(false);
+    expect(isDeepLinkUrl('exp+hermes-pocket://expo-development-client/?url=http%3A%2F%2F100.64.0.9%3A8081')).toBe(false);
   });
 });
 
 describe('useStartScreenRedirect', () => {
+  let lastPending = false;
   function Harness({ opts }: { opts?: StartScreenRedirectOpts }) {
-    useStartScreenRedirect(opts);
+    const { pending } = useStartScreenRedirect(opts);
+    lastPending = pending;
     return null;
   }
 
-  it('does nothing when startScreen is chats (default)', async () => {
+  it('does nothing and is immediately non-pending when startScreen is chats (default)', async () => {
     await render(React.createElement(Harness));
+    expect(lastPending).toBe(false);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it('replaces / with /launcher once on a plain cold start when pref is launcher', async () => {
+  it('reports pending while getInitialURL resolves, then replaces / with /launcher once', async () => {
     setStartScreen('launcher');
+    let resolveUrl!: (u: string | null) => void;
+    mockGetInitialUrlImpl = () => new Promise<string | null>((r) => (resolveUrl = r));
+
     const { unmount } = await render(React.createElement(Harness));
+    expect(lastPending).toBe(true);
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveUrl(null);
+    });
+    await waitFor(() => expect(lastPending).toBe(false));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
     expect(mockReplace).toHaveBeenCalledWith('/launcher');
 
     // Remounting in the same process must NOT redirect a second time.
     await unmount();
     await render(React.createElement(Harness));
+    expect(lastPending).toBe(false);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
@@ -232,10 +316,46 @@ describe('useStartScreenRedirect', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it('never redirects when a share intent is active', async () => {
+  it('never redirects and never consumes the native share before ShareIntentHandler mounts', async () => {
     setStartScreen('launcher');
-    mockHasShareIntent = true;
-    await render(React.createElement(Harness));
+    mockShareNative.isPending = true;
+    mockShareNative.intentText = 'Shared article text';
+    expect(hasPendingShareIntent()).toBe(true);
+
+    // Mirrors RootStack: useStartScreenRedirect runs BEFORE `if (!ready)`,
+    // while ShareIntentHandler only mounts AFTER `ready` becomes true.
+    function RootLike() {
+      const { pending } = useStartScreenRedirect();
+      lastPending = pending;
+      if (!mockApp.ready || pending) return null;
+      return React.createElement(ShareIntentHandler, { paired: mockApp.creds !== null });
+    }
+
+    mockApp = { ready: false, creds: null };
+    mockNavKey = undefined;
+    const { rerender } = await render(React.createElement(RootLike));
+
+    // Must NOT have called getShareIntent before ShareIntentHandler exists!
+    expect(mockShareNative.getShareIntentCalls).toBe(0);
+    expect(mockShareNative.intentText).toBe('Shared article text');
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    // Now credentials load and ShareIntentHandler mounts:
+    mockApp = { ready: true, creds: { baseUrl: 'https://box.tail1234.ts.net', token: 'tok' } };
+    mockNavKey = 'root-nav-1';
+    await rerender(React.createElement(RootLike));
+
+    // ShareIntentHandler receives the untouched share and pushes /share; redirect never fires.
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+    const pushArg = mockPush.mock.calls[0][0] as { pathname: string; params: { key: string } };
+    expect(pushArg.pathname).toBe('/share');
+    expect(takeShare(pushArg.params.key)?.text).toBe('Shared article text');
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('never redirects when explicit hasShareIntent option is true', async () => {
+    setStartScreen('launcher');
+    await render(React.createElement(Harness, { opts: { hasShareIntent: true } }));
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
@@ -252,14 +372,12 @@ describe('useStartScreenRedirect', () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it('waits until ready and navReady before redirecting', async () => {
+  it('resolves getInitialURL while ready=false, then redirects once ready and navReady', async () => {
     setStartScreen('launcher');
     mockApp = { ready: false, creds: null };
     mockNavKey = undefined;
     const { rerender } = await render(React.createElement(Harness));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
-    });
+    await waitFor(() => expect(lastPending).toBe(false));
     expect(mockReplace).not.toHaveBeenCalled();
 
     mockApp = { ready: true, creds: { baseUrl: 'https://box.tail1234.ts.net', token: 'tok' } };

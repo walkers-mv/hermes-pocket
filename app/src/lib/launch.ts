@@ -5,14 +5,17 @@
  *   (`hermes-prefs.db`, separate from `hermes-cache.db` so unpairing preserves phone preferences).
  * - `useStartScreenRedirect()`: once per process on a cold start to `/`, with no deep link,
  *   notification link or share intent, replaces `/` with `/launcher` when `startScreen === 'launcher'`.
+ *   Never mounts `useShareIntent()` (which consumes and clears the native share singleton); instead
+ *   peeks read-only via `ShareIntentModule.hasShareIntent('')` so `ShareIntentHandler` still receives
+ *   the cold-start share intact.
  *
  * Never logs message text or prompts.
  */
 import * as Linking from 'expo-linking';
 import { router as expoRouter, usePathname, useRootNavigationState } from 'expo-router';
-import { useShareIntent } from 'expo-share-intent';
+import { ShareIntentModule } from 'expo-share-intent';
 import * as SQLite from 'expo-sqlite';
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { BridgeClient } from './api';
 import { useApp } from './AppContext';
 import type { Session } from './protocol';
@@ -125,7 +128,8 @@ export function useStartScreen(): [StartScreen, (next: StartScreen) => void] {
 
 /**
  * True if an initial URL carries a deep link, shortcut, or notification target.
- * Plain app launches return null/empty (or in dev, a bare `exp://host:port` with no path).
+ * Plain app launches return null/empty (or in dev, a bare `exp://host:port` or
+ * `exp+<scheme>://expo-development-client...` launcher URL).
  */
 export function isDeepLinkUrl(url: string | null | undefined): boolean {
   if (!url) return false;
@@ -135,11 +139,29 @@ export function isDeepLinkUrl(url: string | null | undefined): boolean {
     const rest = trimmed.slice('hermes://'.length).replace(/^\/+|\/+$/g, '');
     return rest.length > 0;
   }
+  // Expo dev-client bootstrap URL (not a deep link into an app route).
+  if (/^exp\+[a-z0-9+.-]+:\/\/expo-development-client(?:[/?#].*)?$/i.test(trimmed)) {
+    return false;
+  }
   const expMatch = /^exps?:\/\/[^/]+(?:\/--\/(.*))?$/i.exec(trimmed);
   if (expMatch) {
     return Boolean(expMatch[1] && expMatch[1].replace(/^\/+|\/+$/g, '').length > 0);
   }
   return true;
+}
+
+/**
+ * Read-only peek for a pending cold-start Android share intent.
+ * Calls `ShareIntentModule.hasShareIntent('')` which only reads `ExpoShareIntentSingleton.isPending`
+ * without calling `getShareIntent` or clearing the intent singleton, leaving `ShareIntentHandler`
+ * free to consume and route the share normally.
+ */
+export function hasPendingShareIntent(): boolean {
+  try {
+    return ShareIntentModule?.hasShareIntent?.('') === true;
+  } catch {
+    return false;
+  }
 }
 
 let coldStartHandled = false;
@@ -156,7 +178,7 @@ export type StartScreenRedirectOpts = {
   ready?: boolean;
   /** Override for tests; defaults to `useApp().creds !== null`. */
   paired?: boolean;
-  /** Override for tests; defaults to `useShareIntent().hasShareIntent`. */
+  /** Optional caller-supplied share flag; otherwise peeks read-only via `hasPendingShareIntent()`. */
   hasShareIntent?: boolean;
   /** Override for tests; defaults to `usePathname()`. */
   pathname?: string;
@@ -168,63 +190,94 @@ export type StartScreenRedirectOpts = {
   router?: { replace(href: '/launcher'): void };
 };
 
+type CheckPhase = 'checking' | 'go' | 'skip';
+
 /**
- * Cold-start redirect for `app/_layout.tsx` (RootStack).
+ * Cold-start redirect for `app/_layout.tsx` (`RootStack`).
  *
- * When `startScreen === 'launcher'`, replaces `/` with `/launcher` once per process
- * on a plain cold start (paired, no deep link, no notification URL, no share intent).
- * Never redirects a deep link, never fires twice in the same process.
+ * Returns `{ pending }`: true only while `startScreen === 'launcher'` and the async
+ * `getInitialURL()` check is in flight (runs in parallel with `loadCredentials()`, before
+ * `<Stack>` mounts, so `RootStack` can keep its boot spinner up while `pending` is true).
+ * Once resolved, a synchronous `useLayoutEffect` replaces `/` with `/launcher` before paint.
+ *
+ * Never calls `useShareIntent()`, never redirects deep links, notification taps, or share
+ * intents, and fires at most once per process.
  */
-export function useStartScreenRedirect(opts: StartScreenRedirectOpts = {}): void {
+export function useStartScreenRedirect(opts: StartScreenRedirectOpts = {}): { pending: boolean } {
   const app = useApp();
-  const share = useShareIntent();
   const currentPath = usePathname();
   const navKey = useRootNavigationState()?.key;
 
   const ready = opts.ready ?? app.ready;
   const paired = opts.paired ?? app.creds !== null;
-  const hasShareIntent = opts.hasShareIntent ?? share.hasShareIntent;
   const pathname = opts.pathname ?? currentPath;
   const navReady = opts.navReady ?? Boolean(navKey);
   const getInitialURL = opts.getInitialURL ?? Linking.getInitialURL;
   const navRouter = opts.router ?? expoRouter;
+  const explicitShare = opts.hasShareIntent;
 
-  const latestRef = useRef({ hasShareIntent, pathname, paired });
-  useEffect(() => {
-    latestRef.current = { hasShareIntent, pathname, paired };
+  const checkShare = useCallback(
+    () => (explicitShare !== undefined ? explicitShare : hasPendingShareIntent()),
+    [explicitShare],
+  );
+
+  const [phase, setPhase] = useState<CheckPhase>(() => {
+    if (coldStartHandled) return 'skip';
+    if (getStartScreen() !== 'launcher') return 'skip';
+    if (explicitShare === true || (explicitShare === undefined && hasPendingShareIntent())) return 'skip';
+    return 'checking';
   });
 
+  const latestRef = useRef({ checkShare, pathname, paired });
   useEffect(() => {
-    if (coldStartHandled) return;
-    if (!ready || !navReady) return;
-    if (!paired || hasShareIntent || pathname !== '/') {
-      coldStartHandled = true;
-      return;
-    }
-    if (getStartScreen() !== 'launcher') {
-      coldStartHandled = true;
-      return;
-    }
+    latestRef.current = { checkShare, pathname, paired };
+  });
 
+  // Step 1: inspect getInitialURL() immediately (in parallel with AppProvider's loadCredentials).
+  useEffect(() => {
+    if (phase !== 'checking') return;
     let cancelled = false;
     void Promise.resolve()
       .then(() => getInitialURL())
       .then(
         (url) => {
-          if (cancelled || coldStartHandled) return;
-          coldStartHandled = true;
-          if (isDeepLinkUrl(url)) return;
-          if (!latestRef.current.paired || latestRef.current.hasShareIntent || latestRef.current.pathname !== '/') return;
-          if (getStartScreen() !== 'launcher') return;
-          navRouter.replace('/launcher');
+          if (cancelled) return;
+          if (coldStartHandled || isDeepLinkUrl(url) || latestRef.current.checkShare()) {
+            coldStartHandled = true;
+            setPhase('skip');
+            return;
+          }
+          setPhase('go');
         },
         () => {
           // Fail closed: if we can't inspect the initial URL, don't hijack navigation.
-          if (!cancelled) coldStartHandled = true;
+          if (!cancelled) {
+            coldStartHandled = true;
+            setPhase('skip');
+          }
         },
       );
     return () => {
       cancelled = true;
     };
-  }, [ready, paired, hasShareIntent, pathname, navReady, getInitialURL, navRouter]);
+  }, [phase, getInitialURL]);
+
+  // Step 2: once ready & navigator mounted, decide synchronously before paint.
+  useLayoutEffect(() => {
+    if (coldStartHandled) return;
+    if (!ready || !navReady) return;
+    if (phase === 'skip') {
+      coldStartHandled = true;
+      return;
+    }
+    if (phase !== 'go') return;
+
+    coldStartHandled = true;
+    if (!paired || checkShare() || pathname !== '/' || getStartScreen() !== 'launcher') {
+      return;
+    }
+    navRouter.replace('/launcher');
+  }, [phase, ready, navReady, paired, checkShare, pathname, navRouter]);
+
+  return { pending: phase === 'checking' };
 }

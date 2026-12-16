@@ -1,21 +1,25 @@
 /**
  * RD lane `launcher`: component & screen tests
- * - StatusPill (counts, quiet state, unsupported hidden, tap -> /work)
- * - PromptGrid (2-col grid, tap -> send, long-press -> prefill, offline guard)
+ * - StatusPill (counts, quiet state, offline dimmed state without stale counts, unsupported hidden, tap -> /work)
+ * - PromptGrid (2-col grid capped at 5 + Save prompt = 6 tiles, tap -> send, long-press -> prefill, offline tap shows notice)
  * - RecentChips (capped at 4, tap -> /session/[id], empty hidden)
- * - HoldMicDock (hold -> stt dictation + release sends if text; tap -> full voice mode; >= 72dp target)
- * - StartScreenSetting (switch row toggling chats <-> launcher)
- * - LauncherScreen (?voice=1 opens VoiceMode once without auto-sending, All chats -> /, unpaired/offline)
+ * - HoldMicDock (hold -> stt dictation + release sends if text; tap -> full voice mode; >= 72dp; dark-safe accent fill + danger ring)
+ * - StartScreenSetting (switch row toggling chats <-> launcher; single TalkBack focus)
+ * - LauncherVoiceHost approvals (R1 approvalId bound, R2 only once/deny, R4 no blind approve without command/desc)
+ * - LauncherScreen (?voice=1 opens VoiceMode once and reopens on second incoming param when already focused;
+ *   All chats uses dismissTo('/') when canGoBack else replace('/'); VoiceMode close opens created chat; offline/unpaired)
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import LauncherScreen from '@/app/launcher';
 import { HoldMicDock, MIC_BUTTON_SIZE } from '@/components/launcher/HoldMicDock';
-import { PromptGrid } from '@/components/launcher/PromptGrid';
+import { validateVoiceApproval } from '@/components/launcher/LauncherVoiceHost';
+import { MAX_LAUNCHER_PROMPTS, PromptGrid } from '@/components/launcher/PromptGrid';
 import { RecentChips } from '@/components/launcher/RecentChips';
 import { StartScreenSetting } from '@/components/launcher/StartScreenSetting';
 import { StatusPill } from '@/components/launcher/StatusPill';
+import type { Card } from '@/lib/cards';
 import type { ChatSession } from '@/lib/chatlist';
 import type { SavedPrompt } from '@/lib/commands';
 import { getStartScreen, resetLaunchStateForTests } from '@/lib/launch';
@@ -49,6 +53,7 @@ jest.mock('react-native-safe-area-context', () => {
 const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
+  dismissTo: jest.fn(),
   setParams: jest.fn(),
   back: jest.fn(),
   canGoBack: jest.fn(() => true),
@@ -69,7 +74,7 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('expo-share-intent', () => ({
-  useShareIntent: () => ({ hasShareIntent: false }),
+  ShareIntentModule: { hasShareIntent: () => false },
 }));
 
 let mockPulseState: { pulse: Pulse | null; unsupported: boolean; refresh: jest.Mock } = {
@@ -96,16 +101,27 @@ jest.mock('@/lib/cache', () => ({
   },
 }));
 
+let mockLatestVoiceProps: { onClose: () => void; send: (t: string) => void; busy: boolean } | null = null;
 const mockVoiceModeSpy = jest.fn();
 jest.mock('@/components/VoiceMode', () => {
   const { Text: RNText } = jest.requireActual('react-native');
   return {
     VoiceMode: (props: { onClose: () => void; send: (t: string) => void; busy: boolean }) => {
+      mockLatestVoiceProps = props;
       mockVoiceModeSpy(props);
       return <RNText testID="mock-voice-mode">VoiceModeActive</RNText>;
     },
   };
 });
+
+const mockChatState = { items: [], busy: false, runId: null, lastSeq: 0 };
+const mockChatSend = jest.fn();
+jest.mock('@/lib/useChat', () => ({
+  useChat: () => ({
+    state: mockChatState,
+    send: mockChatSend,
+  }),
+}));
 
 const mockCreateSession = jest.fn();
 const mockRequest = jest.fn();
@@ -120,7 +136,6 @@ jest.mock('@/lib/AppContext', () => ({
   useApp: () => mockApp,
 }));
 
-// Mock src/voice/stt.ts directly for clean, deterministic hold-vs-tap tests.
 let activeListen: {
   onPartial?: (t: string) => void;
   resolve: (r: SttMod.ListenResult) => void;
@@ -136,9 +151,7 @@ const mockStt = {
         activeListen = { onPartial: opts?.onPartial, resolve };
       }),
   ),
-  stop: jest.fn(async () => {
-    // Tests finish listenOnce explicitly or via stop callback if configured.
-  }),
+  stop: jest.fn(async () => {}),
   abort: jest.fn(() => {
     if (activeListen) {
       const a = activeListen;
@@ -184,7 +197,9 @@ beforeEach(() => {
   mockKvStore.clear();
   resetLaunchStateForTests();
   activeListen = null;
+  mockLatestVoiceProps = null;
   mockParams = {};
+  mockRouter.canGoBack.mockReturnValue(true);
   mockPulseState = { pulse: makePulse(1, 1, 2), unsupported: false, refresh: jest.fn(async () => {}) };
   mockPromptsList = [
     { id: 'p1', title: 'Lights off', text: 'Turn off all living room lights' },
@@ -242,11 +257,21 @@ describe('StatusPill', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('is hidden when unsupported or pulse is null', async () => {
+  it('shows dimmed Offline state instead of stale counts when offline', async () => {
+    const onPress = jest.fn();
+    await render(<StatusPill pulse={makePulse(3, 1, 2)} unsupported={false} online={false} onPress={onPress} />);
+    expect(screen.getByTestId('launcher-pill-offline')).toBeTruthy();
+    expect(screen.queryByTestId('launcher-pill-needs-count')).toBeNull();
+    expect(screen.queryByTestId('launcher-pill-running-count')).toBeNull();
+    await fireEvent.press(screen.getByTestId('launcher-status-pill'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('is hidden when unsupported or online with null pulse', async () => {
     const { rerender } = await render(<StatusPill pulse={makePulse(1, 0, 1)} unsupported={true} onPress={jest.fn()} />);
     expect(screen.queryByTestId('launcher-status-pill')).toBeNull();
 
-    await rerender(<StatusPill pulse={null} unsupported={false} onPress={jest.fn()} />);
+    await rerender(<StatusPill pulse={null} unsupported={false} online={true} onPress={jest.fn()} />);
     expect(screen.queryByTestId('launcher-status-pill')).toBeNull();
   });
 });
@@ -259,12 +284,21 @@ describe('PromptGrid', () => {
     { id: 'p2', title: 'Daily brief', text: 'Summarize my day' },
   ];
 
+  it('caps visible prompts at 5 so grid stays at 3 even rows with Save prompt', async () => {
+    expect(MAX_LAUNCHER_PROMPTS).toBe(5);
+    const six = Array.from({ length: 6 }, (_, i) => ({ id: `p${i + 1}`, title: `Prompt ${i + 1}`, text: `Body ${i + 1}` }));
+    await render(<PromptGrid prompts={six} onSendPrompt={jest.fn()} onPrefillPrompt={jest.fn()} onManage={jest.fn()} />);
+    expect(screen.getByTestId('launcher-prompt-p5')).toBeTruthy();
+    expect(screen.queryByTestId('launcher-prompt-p6')).toBeNull();
+    expect(screen.getByTestId('launcher-prompt-add')).toBeTruthy();
+    expect(screen.getByText('All (6)')).toBeTruthy();
+  });
+
   it('tap sends the prompt and long-press prefills without sending', async () => {
     const onSend = jest.fn();
     const onPrefill = jest.fn();
-    const onManage = jest.fn();
     await render(
-      <PromptGrid prompts={prompts} onSendPrompt={onSend} onPrefillPrompt={onPrefill} onManage={onManage} />,
+      <PromptGrid prompts={prompts} onSendPrompt={onSend} onPrefillPrompt={onPrefill} onManage={jest.fn()} />,
     );
 
     await fireEvent.press(screen.getByTestId('launcher-prompt-p1'));
@@ -278,13 +312,13 @@ describe('PromptGrid', () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it('when sendDisabled (offline), tap does not send but long-press still prefills', async () => {
+  it('when offline, tap still fires onSendPrompt (so screen shows offline notice) and long-press prefills', async () => {
     const onSend = jest.fn();
     const onPrefill = jest.fn();
     await render(
       <PromptGrid
         prompts={prompts}
-        sendDisabled
+        offline
         onSendPrompt={onSend}
         onPrefillPrompt={onPrefill}
         onManage={jest.fn()}
@@ -292,7 +326,7 @@ describe('PromptGrid', () => {
     );
 
     await fireEvent.press(screen.getByTestId('launcher-prompt-p1'));
-    expect(onSend).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledWith(prompts[0]);
 
     await fireEvent(screen.getByTestId('launcher-prompt-p1'), 'longPress');
     expect(onPrefill).toHaveBeenCalledWith(prompts[0]);
@@ -371,7 +405,7 @@ describe('HoldMicDock', () => {
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it('hold dictates into the text field and release stops and sends the dictated text', async () => {
+  it('hold dictates into the text field, keeps accent fill + danger ring while listening, and sends on release', async () => {
     const onSend = jest.fn();
     const onVoice = jest.fn();
     let lastPartial = '';
@@ -383,12 +417,18 @@ describe('HoldMicDock', () => {
 
     await render(<DockHarness onSend={onSend} onEnterVoiceMode={onVoice} />);
     const mic = screen.getByTestId('launcher-mic');
+    const idleBg = StyleSheet.flatten(mic.props.style).backgroundColor;
+    expect(StyleSheet.flatten(screen.getByTestId('launcher-mic-ring').props.style).borderColor).toBe('transparent');
 
     await fireEvent(mic, 'pressIn');
     await fireEvent(mic, 'longPress');
 
     await waitFor(() => expect(mockStt.listenOnce).toHaveBeenCalledTimes(1));
     expect(onVoice).not.toHaveBeenCalled();
+
+    // Listening preserves accent fill (high contrast in dark) and shows the danger ring.
+    expect(StyleSheet.flatten(screen.getByTestId('launcher-mic').props.style).backgroundColor).toBe(idleBg);
+    expect(StyleSheet.flatten(screen.getByTestId('launcher-mic-ring').props.style).borderColor).not.toBe('transparent');
 
     await act(async () => {
       lastPartial = 'Turn off the porch light';
@@ -455,30 +495,87 @@ describe('HoldMicDock', () => {
 // ---- StartScreenSetting ----
 
 describe('StartScreenSetting', () => {
-  it('toggles startScreen preference between chats and launcher', async () => {
+  it('toggles startScreen preference and keeps single TalkBack focus with default thumbColor', async () => {
     await render(<StartScreenSetting />);
-    const sw = screen.getByTestId('start-screen-switch');
+    const row = screen.getByTestId('start-screen-row');
+    // Inner Switch is hidden from TalkBack so the Pressable row owns the single switch focus.
+    expect(screen.queryByTestId('start-screen-switch')).toBeNull();
+    const sw = screen.getByTestId('start-screen-switch', { includeHiddenElements: true });
+
+    expect(row.props.accessibilityRole).toBe('switch');
+    expect(row.props.accessibilityLabel).toBe('Open to Launcher');
+    expect(sw.props.accessible).toBe(false);
+    expect(sw.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(sw.props.thumbColor).toBeUndefined();
     expect(sw.props.value).toBe(false);
     expect(getStartScreen()).toBe('chats');
 
     await fireEvent(sw, 'valueChange', true);
     expect(getStartScreen()).toBe('launcher');
-    expect(screen.getByTestId('start-screen-switch').props.value).toBe(true);
+    expect(screen.getByTestId('start-screen-switch', { includeHiddenElements: true }).props.value).toBe(true);
 
-    await fireEvent.press(screen.getByTestId('start-screen-row'));
+    await fireEvent.press(row);
     expect(getStartScreen()).toBe('chats');
+  });
+});
+
+// ---- LauncherVoiceHost R1/R2/R4 approval guard ----
+
+describe('validateVoiceApproval (R1/R2/R4)', () => {
+  const VALID_APR_ID = 'apr_0123456789abcdef';
+  const baseCard = (overrides: Partial<Card> = {}): Card => ({
+    id: 'card_1',
+    kind: 'approval',
+    text: 'Approval needed: Restart service — systemctl restart frigate. Answer it in an app that supports approvals; unanswered means denied.',
+    renderUrl: null,
+    height: 120,
+    buttons: [],
+    artifactId: null,
+    approval: { runId: 'run_1', approvalId: VALID_APR_ID, expiresAt: null },
+    ...overrides,
+  });
+
+  it('accepts bound once and deny when command/description is present', () => {
+    expect(validateVoiceApproval(baseCard(), 's1', 'once')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
+    expect(validateVoiceApproval(baseCard(), 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
+  });
+
+  it('R2: rejects choices other than once or deny', () => {
+    expect(validateVoiceApproval(baseCard(), 's1', 'always' as 'once')).toEqual({ ok: false, reason: 'invalid_choice' });
+    expect(validateVoiceApproval(baseCard(), 's1', 'session' as 'once')).toEqual({ ok: false, reason: 'invalid_choice' });
+  });
+
+  it('R1: rejects unbound cards without a valid approvalId', () => {
+    expect(validateVoiceApproval(baseCard({ approval: undefined }), 's1', 'once')).toEqual({ ok: false, reason: 'unbound' });
+    expect(
+      validateVoiceApproval(baseCard({ approval: { runId: 'run_1', approvalId: 'short', expiresAt: null } }), 's1', 'once'),
+    ).toEqual({ ok: false, reason: 'unbound' });
+  });
+
+  it('R4: refuses blind approve (once) when command and description are empty, while still allowing deny', () => {
+    const empty = baseCard({ text: '' });
+    expect(validateVoiceApproval(empty, 's1', 'once')).toEqual({ ok: false, reason: 'blind_approve' });
+    expect(validateVoiceApproval(empty, 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
   });
 });
 
 // ---- LauncherScreen integration ----
 
 describe('LauncherScreen', () => {
-  it('routes pill -> /work, All chats -> /, recent chip -> /session/[id], and prompt tap -> C4 send', async () => {
+  it('routes pill -> /work, All chats -> dismissTo/replace /, recent chip -> /session/[id], and prompt tap -> C4 send', async () => {
     await render(<LauncherScreen />);
 
     await fireEvent.press(screen.getByTestId('launcher-status-pill'));
     expect(mockRouter.push).toHaveBeenCalledWith('/work');
 
+    // When canGoBack() is true (pushed over tabs), All chats dismisses back to / instead of stacking a 2nd (tabs):
+    mockRouter.canGoBack.mockReturnValue(true);
+    await fireEvent.press(screen.getByTestId('launcher-all-chats'));
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/');
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+
+    // When canGoBack() is false (cold-start root), All chats replaces with /:
+    mockRouter.canGoBack.mockReturnValue(false);
     await fireEvent.press(screen.getByTestId('launcher-all-chats'));
     expect(mockRouter.replace).toHaveBeenCalledWith('/');
 
@@ -504,13 +601,49 @@ describe('LauncherScreen', () => {
     );
   });
 
-  it('?voice=1 opens VoiceMode once, clears the param, and never auto-sends or creates a session', async () => {
+  it('?voice=1 opens VoiceMode once, clears param, and reopens on a second incoming ?voice=1 while focused', async () => {
     mockParams = { voice: '1' };
-    await render(<LauncherScreen />);
+    const { rerender } = await render(<LauncherScreen />);
 
     await waitFor(() => expect(screen.getByTestId('mock-voice-mode')).toBeTruthy());
     expect(mockRouter.setParams).toHaveBeenCalledWith({ voice: undefined });
     expect(mockCreateSession).not.toHaveBeenCalled();
+
+    // Close VoiceMode (no session created -> stays on launcher) and simulate setParams clearing voice:
+    await act(async () => {
+      mockLatestVoiceProps?.onClose();
+    });
+    expect(screen.queryByTestId('mock-voice-mode')).toBeNull();
+    expect(mockRouter.push).not.toHaveBeenCalled();
+
+    mockParams = { voice: undefined };
+    await rerender(<LauncherScreen />);
+
+    // Second Quick Settings tile tap while /launcher is still the focused route:
+    mockParams = { voice: '1' };
+    await rerender(<LauncherScreen />);
+    await waitFor(() => expect(screen.getByTestId('mock-voice-mode')).toBeTruthy());
+    expect(mockRouter.setParams).toHaveBeenCalledTimes(2);
+    expect(mockCreateSession).not.toHaveBeenCalled();
+  });
+
+  it('opens the created session when VoiceMode closes after a spoken turn', async () => {
+    mockParams = { voice: '1' };
+    await render(<LauncherScreen />);
+    await waitFor(() => expect(screen.getByTestId('mock-voice-mode')).toBeTruthy());
+
+    await act(async () => {
+      mockLatestVoiceProps?.send('What is the weather?');
+    });
+    await waitFor(() => expect(mockCreateSession).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      mockLatestVoiceProps?.onClose();
+    });
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/session/[id]',
+      params: { id: 's_new', title: '' },
+    });
   });
 
   it('shows unpaired view and refuses ?voice=1 when creds are null', async () => {
@@ -523,11 +656,16 @@ describe('LauncherScreen', () => {
     expect(mockRouter.replace).toHaveBeenCalledWith('/pair');
   });
 
-  it('shows ConnectionBanner when offline and disables prompt tap-send', async () => {
+  it('offline: shows ConnectionBanner, dimmed Offline pill (no stale counts), and error notice on prompt tap', async () => {
     mockApp = { ...mockApp, conn: 'offline' };
     await render(<LauncherScreen />);
     expect(screen.getByText('No network')).toBeTruthy();
+    expect(screen.getByTestId('launcher-pill-offline')).toBeTruthy();
+    expect(screen.queryByTestId('launcher-pill-needs-count')).toBeNull();
+
     await fireEvent.press(screen.getByTestId('launcher-prompt-p1'));
     expect(mockCreateSession).not.toHaveBeenCalled();
+    expect(screen.getByTestId('launcher-error-notice')).toBeTruthy();
+    expect(screen.getByText('Connect to your box before starting a new chat.')).toBeTruthy();
   });
 });

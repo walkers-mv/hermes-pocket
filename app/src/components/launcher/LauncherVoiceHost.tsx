@@ -6,11 +6,22 @@
  * speaks a turn. On the first spoken turn, it creates a session on the bridge and
  * attaches a headless `useChat` bridge so replies, follow-up turns, and approval cards
  * work identically to VoiceMode opened from inside a chat.
+ *
+ * Approval security invariants (R1/R2/R4):
+ * - R1: `approvalFromCard()` validates `approvalId` and `postApproval()` binds every
+ *   answer to `(sessionId, runId, approvalId)`.
+ * - R2: Only `'once' | 'deny'` ever leave the phone (never `'always'` or `'session'`).
+ * - R4: `'once'` is refused if the card has neither command nor description (no blind
+ *   approvals); `'deny'` remains allowed.
+ * Note: `app/src/app/session/[id].tsx` defines its approval handler inline (chat-owned,
+ * not exported), so this helper enforces the same R1/R2/R4 rules via the shared
+ * `approvalFromCard`, `postApproval`, and `approvalOutcome` primitives.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ApprovalContext } from '@/components/MessageBubble';
 import { VoiceMode } from '@/components/VoiceMode';
 import { useApp } from '@/lib/AppContext';
+import { approvalFromCard } from '@/lib/approvals';
 import type { Card } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
 import { postApproval } from '@/lib/chatSurface';
@@ -35,6 +46,24 @@ const EMPTY_APPROVALS: ApprovalContext = {
 };
 
 /**
+ * Pure R1/R2/R4 gate for answering an approval card from VoiceMode.
+ * Exported for unit testing.
+ */
+export function validateVoiceApproval(
+  card: Card,
+  sessionId: string,
+  choice: 'once' | 'deny',
+): { ok: true; runId: string; approvalId: string } | { ok: false; reason: 'invalid_choice' | 'unbound' | 'blind_approve' } {
+  if (choice !== 'once' && choice !== 'deny') return { ok: false, reason: 'invalid_choice' };
+  const model = approvalFromCard(card, sessionId, null);
+  if (!model || !model.runId || !model.approvalId) return { ok: false, reason: 'unbound' };
+  if (choice === 'once' && !model.command.trim() && !model.description.trim()) {
+    return { ok: false, reason: 'blind_approve' };
+  }
+  return { ok: true, runId: model.runId, approvalId: model.approvalId };
+}
+
+/**
  * Headless `useChat` adapter mounted only after the first spoken turn creates a session.
  * Keeps the single `VoiceMode` modal mounted continuously without resetting its loop.
  */
@@ -50,25 +79,33 @@ function SessionChatBridge({
   const { client, reportError } = useApp();
   const { state, send } = useChat(sessionId);
   const [approvalLocals, setApprovalLocals] = useState<Record<string, ApprovalLocal>>({});
+  const localsRef = useRef(approvalLocals);
+  useEffect(() => {
+    localsRef.current = approvalLocals;
+  });
 
   const answerApproval = useCallback(
     async (card: Card, choice: 'once' | 'deny') => {
-      const runId = card.approval?.runId;
-      const approvalId = card.approval?.approvalId;
-      if (!client || !runId || !approvalId) return;
-      const cur = approvalLocals[card.id];
+      if (!client) return;
+      const check = validateVoiceApproval(card, sessionId, choice);
+      if (!check.ok) return;
+      const cur = localsRef.current[card.id];
       if (cur && (cur.phase === 'sending' || cur.phase === 'answered')) return;
-      setApprovalLocals((m) => ({ ...m, [card.id]: { phase: 'sending', choice } }));
+      const nextSending: ApprovalLocal = { phase: 'sending', choice };
+      localsRef.current = { ...localsRef.current, [card.id]: nextSending };
+      setApprovalLocals((m) => ({ ...m, [card.id]: nextSending }));
       let err: unknown = null;
       try {
-        await postApproval(client, sessionId, runId, approvalId, choice);
+        await postApproval(client, sessionId, check.runId, check.approvalId, choice);
       } catch (e) {
         err = e;
         reportError(e);
       }
-      setApprovalLocals((m) => ({ ...m, [card.id]: approvalOutcome(choice, err) }));
+      const outcome = approvalOutcome(choice, err);
+      localsRef.current = { ...localsRef.current, [card.id]: outcome };
+      setApprovalLocals((m) => ({ ...m, [card.id]: outcome }));
     },
-    [client, sessionId, approvalLocals, reportError],
+    [client, sessionId, reportError],
   );
 
   const allCards = useMemo(() => state.items.flatMap((it) => it.cards ?? []), [state.items]);

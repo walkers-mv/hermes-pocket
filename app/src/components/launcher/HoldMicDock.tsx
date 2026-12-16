@@ -282,7 +282,7 @@ export function HoldMicDock({
             {
               backgroundColor: theme.surface,
               color: theme.text,
-              borderColor: listening ? theme.accent : theme.border,
+              borderColor: listening ? theme.accent : 'transparent',
             },
           ]}
         />
@@ -312,32 +312,40 @@ export function HoldMicDock({
       </View>
 
       <View style={styles.micRow}>
-        <Pressable
-          onPressIn={onMicPressIn}
-          onLongPress={onMicLongPress}
-          onPressOut={onMicPressOut}
-          onPress={onMicPress}
-          delayLongPress={HOLD_DELAY_MS}
-          disabled={sending}
-          accessibilityRole="button"
-          accessibilityLabel={listening ? 'Listening, release to send' : 'Hold to talk, tap for voice mode'}
-          accessibilityHint="Hold to dictate and release to send, or tap to start full voice mode"
-          accessibilityState={{ busy: listening || starting || sending }}
-          testID="launcher-mic"
-          style={({ pressed }) => [
-            styles.micBtn,
-            {
-              backgroundColor: listening ? theme.danger : theme.accent,
-              opacity: sending ? 0.5 : pressed ? 0.85 : 1,
-            },
+        <View
+          testID="launcher-mic-ring"
+          style={[
+            styles.micRing,
+            { borderColor: listening ? theme.danger : 'transparent' },
           ]}
         >
-          {starting ? (
-            <ActivityIndicator color={theme.accentText} />
-          ) : (
-            <MicIcon color={listening ? theme.onDanger : theme.accentText} size={30} />
-          )}
-        </Pressable>
+          <Pressable
+            onPressIn={onMicPressIn}
+            onLongPress={onMicLongPress}
+            onPressOut={onMicPressOut}
+            onPress={onMicPress}
+            delayLongPress={HOLD_DELAY_MS}
+            disabled={sending}
+            accessibilityRole="button"
+            accessibilityLabel={listening ? 'Listening, release to send' : 'Hold to talk, tap for voice mode'}
+            accessibilityHint="Hold to dictate and release to send, or tap to start full voice mode"
+            accessibilityState={{ busy: listening || starting || sending }}
+            testID="launcher-mic"
+            style={({ pressed }) => [
+              styles.micBtn,
+              {
+                backgroundColor: theme.accent,
+                opacity: sending ? 0.5 : pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            {starting ? (
+              <ActivityIndicator color={theme.accentText} />
+            ) : (
+              <MicIcon color={theme.accentText} size={30} />
+            )}
+          </Pressable>
+        </View>
       </View>
 
       <Text style={[styles.caption, { color: listening ? theme.danger : theme.textDim }]} testID="launcher-mic-caption">
@@ -414,6 +422,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 2,
+  },
+  micRing: {
+    padding: 4,
+    borderWidth: 3,
+    borderRadius: (MIC_BUTTON_SIZE + 14) / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   micBtn: {
     width: MIC_BUTTON_SIZE,

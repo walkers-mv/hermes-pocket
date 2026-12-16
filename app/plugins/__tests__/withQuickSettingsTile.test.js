@@ -68,7 +68,9 @@ describe('withQuickSettingsTile config plugin', () => {
     expect(kt).toContain(`class ${TILE_SERVICE_NAME} : TileService()`);
     expect(kt).toContain(`Uri.parse("hermes://${TILE_PATH}")`);
     expect(kt).toContain('Intent.ACTION_VIEW');
-    expect(kt).toContain('ComponentName(packageName, "$packageName.MainActivity")');
+    expect(kt).toContain(`ComponentName(this@${TILE_SERVICE_NAME}, MainActivity::class.java)`);
+    expect(kt).toContain('if (isLocked)');
+    expect(kt).toContain('unlockAndRun(launch)');
     expect(kt).toContain('Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE');
     expect(kt).toContain('PendingIntent.getActivity(');
     expect(kt).toContain('PendingIntent.FLAG_IMMUTABLE');

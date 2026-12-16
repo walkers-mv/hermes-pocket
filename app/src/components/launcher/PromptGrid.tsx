@@ -1,17 +1,21 @@
 /**
  * RD lane `launcher`: 2-column grid of saved prompts from `useSavedPrompts()`.
- * Tap = send prompt immediately (C4). Long-press = put prompt text into the input field.
+ * Capped at 5 prompts + "Save prompt" = 6 tiles (3 even rows) so Recent chats stay above the fold.
+ * Tap = send prompt (C4); when offline, tap still invokes `onSendPrompt` so the user sees the
+ * offline notice rather than a silent no-op. Long-press = put prompt text into the input field.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/components/theme';
 import type { SavedPrompt } from '@/lib/commands';
 
-export const MAX_LAUNCHER_PROMPTS = 6;
+export const MAX_LAUNCHER_PROMPTS = 5;
 
 export type PromptGridProps = {
   prompts: SavedPrompt[];
-  /** Disable direct tap-to-send when offline or already sending; long-press still prefills. */
-  sendDisabled?: boolean;
+  /** Visual dim when offline; taps still fire `onSendPrompt` so the screen shows its offline notice. */
+  offline?: boolean;
+  /** Suppresses taps while a send is already in flight. */
+  sending?: boolean;
   onSendPrompt: (prompt: SavedPrompt) => void;
   onPrefillPrompt: (prompt: SavedPrompt) => void;
   onManage: () => void;
@@ -19,9 +23,15 @@ export type PromptGridProps = {
 
 type GridTile = { kind: 'prompt'; prompt: SavedPrompt } | { kind: 'add' };
 
+function promptGlyph(title: string): string {
+  const ch = title.trim()[0];
+  return ch ? ch.toUpperCase() : '·';
+}
+
 export function PromptGrid({
   prompts,
-  sendDisabled = false,
+  offline = false,
+  sending = false,
   onSendPrompt,
   onPrefillPrompt,
   onManage,
@@ -85,40 +95,41 @@ export function PromptGrid({
                 );
               }
               const p = tile.prompt;
-              const showSub = p.text.trim() !== p.title.trim();
               return (
                 <Pressable
                   key={p.id}
                   onPress={() => {
-                    if (!sendDisabled) onSendPrompt(p);
+                    if (!sending) onSendPrompt(p);
                   }}
                   onLongPress={() => onPrefillPrompt(p)}
                   accessibilityRole="button"
                   accessibilityLabel={p.title}
                   accessibilityHint={
-                    sendDisabled
-                      ? 'Offline. Hold to put in message box'
+                    offline
+                      ? 'Offline. Tap for connection notice, or hold to put in message box'
                       : 'Tap to send, hold to put in message box'
                   }
-                  accessibilityState={{ disabled: sendDisabled }}
+                  accessibilityState={{ disabled: sending }}
                   testID={`launcher-prompt-${p.id}`}
                   style={({ pressed }) => [
                     styles.tile,
                     {
                       borderColor: theme.chipBorder,
-                      backgroundColor: pressed ? theme.surfaceAlt : theme.surface,
-                      opacity: sendDisabled ? 0.6 : 1,
+                      backgroundColor: pressed ? theme.surfaceAlt : 'transparent',
+                      opacity: offline || sending ? 0.65 : 1,
                     },
                   ]}
                 >
+                  <View
+                    style={[styles.iconBox, { backgroundColor: theme.surfaceAlt }]}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  >
+                    <Text style={[styles.iconGlyph, { color: theme.textDim }]}>{promptGlyph(p.title)}</Text>
+                  </View>
                   <Text style={[styles.tileTitle, { color: theme.text }]} numberOfLines={2}>
                     {p.title}
                   </Text>
-                  {showSub ? (
-                    <Text style={[styles.tileSub, { color: theme.textDim }]} numberOfLines={1}>
-                      {p.text}
-                    </Text>
-                  ) : null}
                 </Pressable>
               );
             })}
@@ -131,7 +142,7 @@ export function PromptGrid({
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 10 },
+  section: { gap: 8 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -154,32 +165,39 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  grid: { gap: 10 },
-  row: { flexDirection: 'row', gap: 10 },
+  grid: { gap: 8 },
+  row: { flexDirection: 'row', gap: 8 },
   tile: {
     flex: 1,
-    minHeight: 74,
+    minHeight: 68,
     borderWidth: 1.5,
     borderRadius: 14,
-    padding: 12,
+    padding: 11,
     justifyContent: 'space-between',
-    gap: 4,
+    gap: 6,
+  },
+  iconBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconGlyph: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   tileTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 19,
-  },
-  tileSub: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    fontWeight: '500',
+    lineHeight: 17,
   },
   addTile: {
     borderStyle: 'dashed',
   },
   addPlus: {
     fontSize: 18,
-    lineHeight: 20,
+    lineHeight: 22,
     fontWeight: '500',
   },
   addLabel: {

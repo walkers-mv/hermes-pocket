@@ -1,6 +1,7 @@
 /**
  * RD lane `launcher`: B1 status pill summarizing needs-you + running counts from `usePulse()`.
- * Tap opens `/work` (the Work tab). Hidden when `unsupported` or before the first pulse.
+ * Tap opens `/work` (the Work tab). Hidden when `unsupported` or before the first pulse;
+ * dimmed "Offline · Work" when offline so stale counts are never shown as live.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/components/theme';
@@ -9,13 +10,49 @@ import type { Pulse } from '@/lib/pulse';
 export type StatusPillProps = {
   pulse: Pulse | null;
   unsupported: boolean;
+  online?: boolean;
   onPress: () => void;
   testID?: string;
 };
 
-export function StatusPill({ pulse, unsupported, onPress, testID = 'launcher-status-pill' }: StatusPillProps) {
+export function StatusPill({
+  pulse,
+  unsupported,
+  online = true,
+  onPress,
+  testID = 'launcher-status-pill',
+}: StatusPillProps) {
   const theme = useTheme();
-  if (unsupported || !pulse) return null;
+  if (unsupported) return null;
+  if (!online) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="Offline. Open Work"
+        testID={testID}
+        style={({ pressed }) => [
+          styles.pill,
+          styles.offlinePill,
+          {
+            borderColor: theme.chipBorder,
+            backgroundColor: pressed ? theme.surfaceAlt : theme.bg,
+          },
+        ]}
+      >
+        <View style={styles.segment}>
+          <View style={[styles.dot, { backgroundColor: theme.badge }]} />
+          <Text style={[styles.text, { color: theme.textDim }]} testID="launcher-pill-offline">
+            Offline · Work
+          </Text>
+        </View>
+        <Text style={[styles.chev, { color: theme.textDim }]} accessibilityElementsHidden importantForAccessibility="no">
+          ›
+        </Text>
+      </Pressable>
+    );
+  }
+  if (!pulse) return null;
 
   const needsYou = pulse.counts.approvals + pulse.counts.blocked;
   const running = pulse.counts.running;
@@ -99,6 +136,9 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingVertical: 8,
+  },
+  offlinePill: {
+    opacity: 0.7,
   },
   segment: {
     flexDirection: 'row',

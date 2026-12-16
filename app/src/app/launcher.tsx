@@ -85,14 +85,20 @@ export default function LauncherScreen() {
     }, []),
   );
 
-  const online = conn === 'ok';
-  const live = online && focused && creds !== null;
+  const bridgeReachable = conn === 'ok' || conn === 'degraded';
+  const live = bridgeReachable && focused && creds !== null;
   const { pulse, unsupported, refresh: refreshPulse } = usePulse(live);
 
-  // `?voice=1` (from Quick Settings tile / shortcut): open voice mode once, clear param, never auto-send.
+  // `?voice=1` (from Quick Settings tile / shortcut): open voice mode once per incoming param,
+  // clear param, never auto-send. Reset the guard once cleared so a second tile tap while
+  // `/launcher` is already focused reopens voice mode.
   const voiceHandledRef = useRef(false);
   useEffect(() => {
-    if (voice !== '1' || voiceHandledRef.current || !creds) return;
+    if (voice !== '1') {
+      voiceHandledRef.current = false;
+      return;
+    }
+    if (voiceHandledRef.current || !creds) return;
     voiceHandledRef.current = true;
     setVoiceOpen(true);
     try {
@@ -137,7 +143,7 @@ export default function LauncherScreen() {
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || sendingRef.current) return;
-      if (!client || conn !== 'ok') {
+      if (!client || !bridgeReachable) {
         setSendError('Connect to your box before starting a new chat.');
         return;
       }
@@ -157,8 +163,16 @@ export default function LauncherScreen() {
         if (mountedRef.current) setSending(false);
       }
     },
-    [client, conn, reportError],
+    [client, bridgeReachable, reportError],
   );
+
+  const openAllChats = useCallback(() => {
+    if (router.canGoBack()) {
+      router.dismissTo('/');
+    } else {
+      router.replace('/');
+    }
+  }, []);
 
   const openRecentChat = useCallback((s: ChatSession) => {
     router.push({
@@ -203,7 +217,7 @@ export default function LauncherScreen() {
 
       <View style={styles.topBar}>
         <Pressable
-          onPress={() => router.replace('/')}
+          onPress={openAllChats}
           accessibilityRole="button"
           accessibilityLabel="All chats"
           testID="launcher-all-chats"
@@ -262,13 +276,15 @@ export default function LauncherScreen() {
             <StatusPill
               pulse={pulse}
               unsupported={unsupported}
+              online={bridgeReachable}
               onPress={() => router.push('/work')}
             />
           </View>
 
           <PromptGrid
             prompts={prompts}
-            sendDisabled={sending || !online}
+            offline={!bridgeReachable}
+            sending={sending}
             onSendPrompt={(p) => void handleSend(p.text)}
             onPrefillPrompt={(p) => setDraft(p.text)}
             onManage={() => setPromptsOpen(true)}
@@ -283,7 +299,7 @@ export default function LauncherScreen() {
           onSend={handleSend}
           onEnterVoiceMode={() => setVoiceOpen(true)}
           sending={sending}
-          sendDisabled={!online || !client}
+          sendDisabled={!bridgeReachable || !client}
           errorNotice={sendError}
           onDismissError={() => setSendError(null)}
         />
@@ -304,11 +320,11 @@ export default function LauncherScreen() {
 
       {voiceOpen && (
         <LauncherVoiceHost
-          online={conn === 'ok' || conn === 'degraded'}
+          online={bridgeReachable}
           onClose={(createdId) => {
             setVoiceOpen(false);
-            if (createdId && online) {
-              void loadRecent().catch(() => {});
+            if (createdId) {
+              router.push({ pathname: '/session/[id]', params: { id: createdId, title: '' } });
             }
           }}
         />
