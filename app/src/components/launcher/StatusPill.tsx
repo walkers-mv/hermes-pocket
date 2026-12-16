@@ -1,0 +1,126 @@
+/**
+ * RD lane `launcher`: B1 status pill summarizing needs-you + running counts from `usePulse()`.
+ * Tap opens `/work` (the Work tab). Hidden when `unsupported` or before the first pulse.
+ */
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from '@/components/theme';
+import type { Pulse } from '@/lib/pulse';
+
+export type StatusPillProps = {
+  pulse: Pulse | null;
+  unsupported: boolean;
+  onPress: () => void;
+  testID?: string;
+};
+
+export function StatusPill({ pulse, unsupported, onPress, testID = 'launcher-status-pill' }: StatusPillProps) {
+  const theme = useTheme();
+  if (unsupported || !pulse) return null;
+
+  const needsYou = pulse.counts.approvals + pulse.counts.blocked;
+  const running = pulse.counts.running;
+  const active = needsYou > 0 || running > 0;
+
+  const a11yLabel = active
+    ? `${needsYou} needs you, ${running} running. Open Work`
+    : 'All quiet. Open Work';
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.pill,
+        {
+          borderColor: theme.chipBorder,
+          backgroundColor: pressed ? theme.surfaceAlt : theme.bg,
+        },
+      ]}
+    >
+      {active ? (
+        <>
+          <View style={styles.segment}>
+            <View
+              style={[
+                styles.dot,
+                { backgroundColor: needsYou > 0 ? theme.badge : theme.border },
+              ]}
+            />
+            <Text style={[styles.text, { color: theme.text }]}>
+              <Text style={styles.count} testID="launcher-pill-needs-count">
+                {needsYou}
+              </Text>
+              {' needs you'}
+            </Text>
+          </View>
+          <Text style={[styles.sep, { color: theme.textDim }]} accessibilityElementsHidden importantForAccessibility="no">
+            ·
+          </Text>
+          <View style={styles.segment}>
+            <View
+              style={[
+                styles.dot,
+                { backgroundColor: running > 0 ? theme.accent : theme.border },
+              ]}
+            />
+            <Text style={[styles.text, { color: theme.text }]}>
+              <Text style={styles.count} testID="launcher-pill-running-count">
+                {running}
+              </Text>
+              {' running'}
+            </Text>
+          </View>
+        </>
+      ) : (
+        <View style={styles.segment}>
+          <View style={[styles.dot, { backgroundColor: theme.successText }]} />
+          <Text style={[styles.text, { color: theme.textDim }]} testID="launcher-pill-quiet">
+            All quiet · Work
+          </Text>
+        </View>
+      )}
+      <Text style={[styles.chev, { color: theme.textDim }]} accessibilityElementsHidden importantForAccessibility="no">
+        ›
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  pill: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1.5,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  segment: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  text: {
+    fontSize: 13,
+  },
+  count: {
+    fontWeight: '700',
+  },
+  sep: {
+    fontSize: 13,
+  },
+  chev: {
+    fontSize: 16,
+    marginLeft: 2,
+  },
+});
