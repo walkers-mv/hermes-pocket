@@ -99,7 +99,50 @@ describe('content and R4', () => {
     expect(screen.getByTestId(`${T}-approve`).props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByTestId(`${T}-approve`));
     expect(calls).toHaveLength(0);
-    expect(screen.getByTestId(`${T}-status`)).toHaveTextContent(/didn’t say what this approves/);
+    expect(screen.getByTestId(`${T}-status`)).toHaveTextContent('The full command isn’t available. Open the chat or deny.');
+  });
+
+  it.each([
+    ['description only', { command: '', description: 'Update the application', commandComplete: false }],
+    ['whitespace command', { command: '   ', commandComplete: true }],
+    ['missing command', { command: '', commandComplete: false }],
+    ['truncated command', { command: 'x'.repeat(4000), commandComplete: false }],
+    ['fallback-derived command', { command: 'systemctl restart frigate', commandComplete: false }],
+  ])('F1/F2 %s: Approve and Always off, Deny on, says why', async (_n, over) => {
+    mockApp.health = health(true);
+    await render(<ApprovalCard model={model(over)} variant="full" />);
+    expect(screen.getByTestId(`${T}-approve`).props.accessibilityState.disabled).toBe(true);
+    expect(screen.queryByTestId(`${T}-always`)).toBeNull();
+    expect(screen.getByTestId(`${T}-deny`).props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByTestId(`${T}-status`)).toHaveTextContent('The full command isn’t available. Open the chat or deny.');
+    await fireEvent.press(screen.getByTestId(`${T}-approve`));
+    expect(runPosts()).toHaveLength(0);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(`${T}-deny`));
+    });
+    expect(runPosts().map((c) => c.body)).toEqual([{ choice: 'deny', approval_id: AID }]);
+  });
+
+  it.each(['docked', 'full'] as const)('%s: a valid complete command enables Approve', async (variant) => {
+    await render(<ApprovalCard model={model()} variant={variant} />);
+    expect(screen.getByTestId(`${T}-approve`).props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('F1: bridge 409 approval_incomplete on once → stays pending with the reason, Deny still works', async () => {
+    handler = (c) => {
+      if ((c.body as { choice: string }).choice === 'once') throw new ApiError('incomplete', 409, 'http', { code: 'approval_incomplete' });
+      return null;
+    };
+    await render(<ApprovalCard model={model()} variant="docked" />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(`${T}-approve`));
+    });
+    expect(screen.getByTestId(`${T}-status`)).toHaveTextContent('The full command isn’t available. Open the chat or deny.');
+    expect(screen.queryByText('Answered elsewhere')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId(`${T}-deny`));
+    });
+    expect(screen.getByTestId(`${T}-status`)).toHaveTextContent('Denied');
   });
 
   it('compact: Review opens the chat; no inline answer buttons', async () => {

@@ -34,6 +34,7 @@ import {
   type CardAction,
   type TouchPoint,
 } from '@/lib/cards';
+import { approvalActions, approvalFromCard } from '@/lib/approvals';
 import { approvalButtons, chatApprovalView } from '@/lib/chatSurface';
 import { canAnswer, formatCountdown, type ApprovalLocal, type ApprovalView } from '@/lib/inbox';
 import { useTheme } from './theme';
@@ -246,6 +247,11 @@ function ApprovalCard({ card, online, approval }: { card: Card; online: boolean;
   const live = canAnswer(view) && online && !!approval;
   const buttons = approvalButtons(card);
   const done = view.status === 'resolved' || view.status === 'expired' || view.status === 'closed';
+  // F1/F2: the shared rule. Approve needs the whole structured command; the fallback text
+  // (shown above) is display-only, so a card without one offers Deny alone.
+  const model = approvalFromCard(card, '', null);
+  const actions = model ? approvalActions(model, { canAnswer: live }) : { once: false, deny: false, always: false, reason: null };
+  const enabledFor = (choice: 'once' | 'deny') => (choice === 'once' ? actions.once : actions.deny);
   return (
     <View
       testID={`approval-${card.id}`}
@@ -260,20 +266,21 @@ function ApprovalCard({ card, online, approval }: { card: Card; online: boolean;
         <View style={styles.buttons}>
           {buttons.map((b) => {
             const sending = view.status === 'sending' && view.choice === b.choice;
+            const enabled = enabledFor(b.choice);
             return (
               <Pressable
                 key={b.id}
                 testID={`approval-${b.choice}`}
-                onPress={() => approval?.onAnswer(b.choice)}
-                disabled={!live}
+                onPress={() => enabled && approval?.onAnswer(b.choice)}
+                disabled={!enabled}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !live }}
+                accessibilityState={{ disabled: !enabled }}
                 style={({ pressed }) => [
                   styles.button,
                   {
                     borderColor: b.choice === 'deny' ? theme.danger : theme.accent,
                     backgroundColor: b.choice === 'once' ? theme.accent : 'transparent',
-                    opacity: !live ? 0.45 : pressed ? 0.7 : 1,
+                    opacity: !enabled ? 0.45 : pressed ? 0.7 : 1,
                   },
                 ]}
               >
@@ -286,6 +293,11 @@ function ApprovalCard({ card, online, approval }: { card: Card; online: boolean;
             );
           })}
         </View>
+      )}
+      {!done && model && !model.commandComplete && actions.reason && (
+        <Text testID="approval-incomplete" style={[styles.approvalStatus, { color: theme.warnText }]}>
+          {actions.reason}
+        </Text>
       )}
       <Text testID="approval-status" style={[styles.approvalStatus, { color: view.status === 'pending' && view.error ? theme.danger : theme.textDim }]}>
         {!online && !done ? 'Offline: answer when you’re back online.' : approvalStatusLine(view)}

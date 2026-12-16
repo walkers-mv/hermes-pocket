@@ -39,6 +39,11 @@ export type CardApproval = {
   command?: string;
   description?: string;
   /**
+   * F2 `approval.command_complete`: the bridge says `command` is whole. Absent on an older
+   * bridge (lib/approvals.ts isCommandComplete then fails closed); any non-true value → false.
+   */
+  commandComplete?: boolean;
+  /**
    * RD-B3 `approval.trigger`, sanitised but kept in its wire shape so the shared
    * lib/approvals.ts parseTrigger (approvalFromCard) reads it unchanged. Null when
    * absent or unreadable (a bridge without B3: no rule line).
@@ -167,6 +172,7 @@ export function parseCard(raw: unknown): Card | null {
             ? {
                 ...(typeof ap.command === 'string' ? { command: ap.command } : {}),
                 ...(typeof ap.description === 'string' ? { description: ap.description } : {}),
+                ...('command_complete' in ap ? { commandComplete: ap.command_complete === true } : {}),
                 trigger: parseCardTrigger(ap.trigger),
               }
             : { trigger: null }),

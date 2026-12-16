@@ -204,7 +204,7 @@ describe('Inbox list', () => {
   it('R4: Approve stays off until the command is shown; can’t fetch it → only Deny', async () => {
     pending = { status: 404, body: { error: { code: 'run_not_available', message: 'no such run' } } };
     await render(<InboxScreen />);
-    await waitFor(() => expect(screen.getByText(/can’t be approved from here/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/The full command isn’t available/)).toBeTruthy());
     expect(screen.queryByTestId(`inbox-approval-${id(1)}-command`)).toBeNull();
     expect(screen.queryByLabelText('Approve once')).toBeNull();
     expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
@@ -216,10 +216,24 @@ describe('Inbox list', () => {
     expect(seen).toContain(`POST /sessions/s1/runs/run_1/approval {"choice":"deny","approval_id":"${AP}"}`);
   });
 
+  it.each([
+    ['description only', { command: '', description: 'Update the application' }],
+    ['command the bridge marks cut', { command: 'rm -rf /tmp/a', description: '', command_complete: false }],
+    ['older bridge, command at the 4000 limit', { command: 'x'.repeat(4000), description: '' }],
+  ])('F1/F2: %s → Approve off, Deny on, explained', async (_n, fields) => {
+    pending = { status: 200, body: { object: 'list', data: [{ approval_id: AP, expires_at: nowSec() + 45, ...fields }] } };
+    await render(<InboxScreen />);
+    await waitFor(() => expect(screen.getByText(/The full command isn’t available/)).toBeTruthy());
+    expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByLabelText('Deny').props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(screen.getByTestId(`inbox-approval-${id(1)}-approve`));
+    expect(seen.some((x) => x.startsWith('POST /sessions'))).toBe(false);
+  });
+
   it('R4: another approval of the same run never stands in for this one', async () => {
     pending = { status: 200, body: { object: 'list', data: [{ approval_id: OTHER, command: 'git push --force', description: '', expires_at: nowSec() + 45 }] } };
     await render(<InboxScreen />);
-    await waitFor(() => expect(screen.getByText(/can’t be approved from here/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/The full command isn’t available/)).toBeTruthy());
     expect(screen.queryByText('git push --force')).toBeNull();
     expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
   });
@@ -272,7 +286,7 @@ describe('Inbox list', () => {
     mockApp.conn = 'unreachable';
     const view = await render(<InboxScreen />);
     await waitFor(() => expect(screen.getByText(/Offline: answer when/)).toBeTruthy());
-    expect(screen.queryByText(/can’t be approved from here|Can’t show the command/)).toBeNull();
+    expect(screen.queryByText(/full command isn’t available|Can’t show the command/)).toBeNull();
     expect(screen.getByTestId(`inbox-approval-${id(1)}-approve`).props.accessibilityState.disabled).toBe(true);
     expect(screen.getByLabelText('Deny').props.accessibilityState.disabled).toBe(true);
     expect(seen.some((s) => s.includes('/approval'))).toBe(false);

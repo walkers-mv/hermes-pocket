@@ -6,8 +6,9 @@
  *     (custom Auto rule via PUT /approval-rules with If-Match, then `once`)
  * States: pending (countdown) · sending · answered · stale (409 approval_stale →
  * "Answered elsewhere") · expired · offline · unbound (`/health` approvals.bound
- * false → no buttons, explained). Approve is never enabled without a command or
- * description to show (R4). Never logs the command.
+ * false → no buttons, explained). F1/F2 (R4): Approve and Always need the whole
+ * command (`commandComplete`, via approvalActions); a description alone, an empty, cut
+ * or fallback-derived command leaves only Deny. Never logs the command.
  */
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -17,6 +18,8 @@ import { useApp } from '@/lib/AppContext';
 import {
   alwaysAllow,
   AlwaysError,
+  APPROVAL_ACTION_COPY,
+  approvalActions,
   alwaysEligibility,
   loadRulesForAlways,
   type ApprovalCardModel,
@@ -45,7 +48,8 @@ export const APPROVAL_COPY = {
   unbound:
     'This box can’t take answers from the phone yet (Hermes needs the approval-binding patch). Answer it on the box; unanswered means denied.',
   offline: 'Offline: answer when you’re back online.',
-  noContent: 'Hermes didn’t say what this approves, so it can’t be approved from here. Open the chat or answer it on the box.',
+  /** F1/F2: no complete command to show, so only Deny (shared with every surface). */
+  noContent: APPROVAL_ACTION_COPY.incomplete,
   stale: 'Answered elsewhere',
   expired: 'Expired: unanswered, so Hermes denied it',
   alwaysTitle: 'Always allow this command?',
@@ -130,18 +134,21 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
   const h = health && health !== 'error' ? health : null;
   const unbound = h?.approvals?.bound === false;
   const offline = conn !== 'ok';
-  const hasContent = !!(model.command.trim() || model.description.trim());
+  // F1/F2: Approve/Always need the whole command; a description never counts.
+  const hasContent = model.commandComplete && !!model.command.trim();
   // Approve/Deny/Always are off while the Always flow is loading rules, confirming or saving.
   const open = canAnswer(view) && !offline && !unbound && !!client && always.phase === 'idle';
   const done = view.status === 'resolved' || view.status === 'expired' || view.status === 'closed';
   const rulesKnownUnavailable = !!client && rulesUnavailableFor.has(client);
   const eligibility = alwaysEligibility(model, health, rulesKnownUnavailable ? 'unavailable' : undefined);
   const showButtons = !done && !unbound;
+  // The one shared rule (lib/approvals.ts): what may be sent right now.
+  const actions = approvalActions(model, { canAnswer: open, health, rules: rulesKnownUnavailable ? 'unavailable' : undefined });
   const showAlways = showButtons && eligibility.ok && hasContent;
   const showMakeRule = showButtons && ((!eligibility.ok && eligibility.reason === 'unsafe_command') || (ruleConflict && h?.admin === true));
 
   const answer = async (choice: 'once' | 'deny') => {
-    if (!client || !open || (choice === 'once' && !hasContent)) return;
+    if (!client || !(choice === 'once' ? actions.once : actions.deny)) return;
     const id = model.approvalId;
     setNote(null);
     setLocal({ phase: 'sending', choice });
@@ -156,13 +163,18 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
         setLocal({ phase: 'error', message: APPROVAL_COPY.unbound });
         return;
       }
+      // F1: the bridge refuses `once` for a command it doesn't hold whole. Still pending: Deny works.
+      if (e instanceof ApiError && e.serverCode === 'approval_incomplete') {
+        setLocal({ phase: 'error', message: APPROVAL_ACTION_COPY.incomplete });
+        return;
+      }
       if (!(e instanceof ApiError && (e.status === 409 || e.status === 404 || e.status === 410))) reportError(e);
       setLocal(approvalOutcome(choice, e));
     }
   };
 
   const startAlways = async () => {
-    if (!client || !open || !eligibility.ok) return;
+    if (!client || !actions.always || !eligibility.ok) return;
     const id = model.approvalId;
     setNote(null);
     setAlways({ phase: 'loading' });
@@ -238,6 +250,10 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
       }
       // The rule went in (or failed for another reason); the answer is what failed.
       setAlways({ phase: 'idle' });
+      if (e instanceof ApiError && e.serverCode === 'approval_incomplete') {
+        setLocal({ phase: 'error', message: APPROVAL_ACTION_COPY.incomplete });
+        return;
+      }
       const out = approvalOutcome('once', e);
       if (out.phase === 'gone') setNote(APPROVAL_COPY.ruleSavedStale);
       else reportError(e);
@@ -351,7 +367,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
           <Btn
             label="Deny"
             testID={`${testID}-deny`}
-            enabled={open}
+            enabled={actions.deny}
             busy={sendingChoice === 'deny'}
             onPress={() => void answer('deny')}
             kind="outline"
@@ -360,7 +376,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
             <Btn
               label="Always"
               testID={`${testID}-always`}
-              enabled={open && always.phase === 'idle'}
+              enabled={actions.always && always.phase === 'idle'}
               busy={always.phase === 'loading' || always.phase === 'saving'}
               onPress={() => void startAlways()}
               kind="outline"
@@ -370,11 +386,11 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
           <Btn
             label="Approve"
             testID={`${testID}-approve`}
-            enabled={open && hasContent}
+            enabled={actions.once}
             busy={sendingChoice === 'once'}
             onPress={() => void answer('once')}
             kind="primary"
-            a11y={hasContent ? 'Approve once' : 'Approve (unavailable: nothing to show)'}
+            a11y={hasContent ? 'Approve once' : 'Approve (unavailable: the full command isn’t available)'}
           />
         </View>
       )}
