@@ -11,7 +11,7 @@ import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { InboxCard } from '@/components/inbox/InboxCard';
 import { Markdown } from '@/components/Markdown';
 import { useInboxClient } from '@/components/inbox/useInboxClient';
-import { useTheme } from '@/components/theme';
+import { font, typography, useTheme } from '@/components/theme';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import { inboxPath, targetFor, type InboxItem } from '@/lib/inbox';
@@ -83,12 +83,12 @@ export default function InboxItemScreen() {
     : null;
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ title: 'Notification' }} />
       <ConnectionBanner />
       {error ? (
         <View style={styles.pad}>
-          <Text style={{ color: theme.danger, fontSize: 15 }}>{error}</Text>
+          <Text style={[typography.body, { color: theme.danger }]}>{error}</Text>
           <Pressable accessibilityRole="button" onPress={() => router.replace('/inbox')} style={styles.link}>
             <Text style={[styles.linkText, { color: theme.link }]}>Go to Inbox</Text>
           </Pressable>
@@ -117,7 +117,7 @@ export default function InboxItemScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  pad: { padding: 16 },
+  pad: { padding: 20 },
   link: { paddingVertical: 14 },
-  linkText: { fontSize: 16, fontWeight: '600' },
+  linkText: { fontSize: 16, ...font('600') },
 });

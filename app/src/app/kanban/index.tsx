@@ -11,7 +11,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { BackIcon, ChevronDownIcon, LaneTabs, MoreIcon, TaskCard } from '@/components/KanbanParts';
 import { Sheet } from '@/components/Sheet';
-import { useTheme } from '@/components/theme';
+import { font, radii, sizes, typography, useTheme } from '@/components/theme';
+import { accentGlow } from '@/components/work/FilterChips';
 import { useApp } from '@/lib/AppContext';
 import {
   isLane,
@@ -167,7 +168,7 @@ export default function KanbanBoardScreen() {
         ].sort((a, b) => b.movedAt - a.movedAt || (a.id < b.id ? 1 : -1))
       : null;
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={[styles.header, { paddingTop: 28 + insets.top }]}>
         {/* RD shell: the board is reached from the Work tab; Back returns there (or to Work on a cold deep link). */}
@@ -194,7 +195,7 @@ export default function KanbanBoardScreen() {
         </Pressable>
         <Pressable
           onPress={openBoards}
-          style={[styles.switcher, { backgroundColor: k.tab }]}
+          style={[styles.switcher, { backgroundColor: k.tab, borderColor: theme.chipBorder }]}
           accessibilityRole="button"
           accessibilityLabel={`Board: ${summary?.board.name ?? 'default'}`}
           testID="board-switcher"
@@ -242,7 +243,7 @@ export default function KanbanBoardScreen() {
           ListFooterComponent={
             page?.next ? (
               <Pressable onPress={loadMore} accessibilityRole="button" style={styles.more} testID="load-more">
-                {loadingMore ? <ActivityIndicator color={theme.textDim} /> : <Text style={{ color: k.link, fontSize: 15, fontWeight: '500' }}>Load more</Text>}
+                {loadingMore ? <ActivityIndicator color={theme.textDim} /> : <Text style={{ color: k.link, fontSize: 15, ...font('500') }}>Load more</Text>}
               </Pressable>
             ) : undefined
           }
@@ -250,7 +251,7 @@ export default function KanbanBoardScreen() {
       )}
       <Pressable
         onPress={() => setCreating(true)}
-        style={[styles.fab, { backgroundColor: k.primary, bottom: 28 + insets.bottom }]}
+        style={[styles.fab, { backgroundColor: k.primary, bottom: 28 + insets.bottom }, accentGlow(theme)]}
         accessibilityRole="button"
         testID="new-task"
       >
@@ -259,8 +260,8 @@ export default function KanbanBoardScreen() {
       <Sheet visible={boardsOpen} title="Boards" onClose={() => setBoardsOpen(false)}>
         {(boards ?? (summary ? [summary.board] : [])).map((b) => (
           <View key={b.id} style={[styles.boardRow, { borderTopColor: theme.border }]}>
-            <Text style={{ color: theme.text, fontSize: 16, flex: 1 }}>{b.name}</Text>
-            {b.id === (summary?.board.id ?? 'default') && <Text style={{ color: k.link, fontSize: 14 }}>Current</Text>}
+            <Text style={{ color: theme.text, fontSize: 16, flex: 1, ...font('400') }}>{b.name}</Text>
+            {b.id === (summary?.board.id ?? 'default') && <Text style={{ color: k.link, fontSize: 14, ...font('400') }}>Current</Text>}
           </View>
         ))}
       </Sheet>
@@ -275,10 +276,10 @@ export default function KanbanBoardScreen() {
           testID="open-dispatcher"
         >
           <View style={{ flex: 1 }}>
-            <Text style={{ color: theme.text, fontSize: 16 }}>Dispatcher</Text>
-            <Text style={{ color: k.noteInfo, fontSize: 13, marginTop: 2 }}>{dispatchSummary(dispatch.status, dispatch.notHere, live)}</Text>
+            <Text style={{ color: theme.text, fontSize: 16, ...font('400') }}>Dispatcher</Text>
+            <Text style={{ color: k.noteInfo, fontSize: 13, marginTop: 2, ...font('400') }}>{dispatchSummary(dispatch.status, dispatch.notHere, live)}</Text>
           </View>
-          <Text style={{ color: k.link, fontSize: 16 }}>›</Text>
+          <Text style={{ color: k.link, fontSize: 16, ...font('400') }}>›</Text>
         </Pressable>
       </Sheet>
       <NewTaskSheet
@@ -357,21 +358,21 @@ function NewTaskSheet({
           maxLength={200}
           autoFocus
           onSubmitEditing={submit}
-          style={[styles.input, { backgroundColor: k.input, color: theme.text }]}
+          style={[styles.input, { backgroundColor: k.input, borderColor: theme.border, color: theme.text }]}
           testID="new-task-title"
         />
         {mayDispatch && (
           <View style={styles.toggleRow}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: theme.text, fontSize: 15 }}>Let the dispatcher do it</Text>
-              <Text style={{ color: k.noteInfo, fontSize: 12, marginTop: 2 }}>Assigns @kd. It’s dispatched once you move it to Ready.</Text>
+              <Text style={{ color: theme.text, fontSize: 15, ...font('400') }}>Let the dispatcher do it</Text>
+              <Text style={{ color: k.noteInfo, fontSize: 12, marginTop: 2, ...font('400') }}>Assigns @kd. It’s dispatched once you move it to Ready.</Text>
             </View>
             <Switch value={kd} onValueChange={setKd} accessibilityLabel="Let the dispatcher do it" testID="new-task-kd" />
           </View>
         )}
         {kd && mayDispatch && (
           <View style={{ gap: 8 }} testID="new-task-workspace-section">
-            <Text style={{ color: k.noteInfo, fontSize: 13 }}>Workspace</Text>
+            <Text style={{ color: k.noteInfo, fontSize: 13, ...font('400') }}>Workspace</Text>
             {repos.length > 0 && (
               <View style={styles.chips}>
                 {repos.map((r) => {
@@ -380,12 +381,12 @@ function NewTaskSheet({
                     <Pressable
                       key={r.name}
                       onPress={() => setWorkspace(r.name)}
-                      style={[styles.chip, { backgroundColor: on ? k.tabActive : k.tab }]}
+                      style={[styles.chip, { backgroundColor: on ? k.tabActive : k.tab, borderColor: on ? k.tabActive : theme.chipBorder }]}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}
                       testID={`workspace-${r.name}`}
                     >
-                      <Text style={{ color: on ? k.tabActiveText : k.tabText, fontSize: 14, fontWeight: '500' }}>{r.name}</Text>
+                      <Text style={{ color: on ? k.tabActiveText : k.tabText, fontSize: 14, ...font('500') }}>{r.name}</Text>
                     </Pressable>
                   );
                 })}
@@ -399,18 +400,18 @@ function NewTaskSheet({
               maxLength={200}
               autoCapitalize="none"
               autoCorrect={false}
-              style={[styles.input, { backgroundColor: k.input, color: theme.text }]}
+              style={[styles.input, { backgroundColor: k.input, borderColor: theme.border, color: theme.text }]}
               testID="new-task-workspace"
             />
             {wsWarning && (
-              <Text style={{ color: k.noteWarn, fontSize: 13 }} testID="workspace-warning">
+              <Text style={{ color: k.noteWarn, fontSize: 13, ...font('400') }} testID="workspace-warning">
                 {wsWarning}
               </Text>
             )}
           </View>
         )}
-        <Text style={{ color: k.noteInfo, fontSize: 13 }}>Goes to Triage.</Text>
-        {error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
+        <Text style={{ color: k.noteInfo, fontSize: 13, ...font('400') }}>Goes to Triage.</Text>
+        {error && <Text style={{ color: theme.danger, fontSize: 13, ...font('400') }}>{error}</Text>}
         <Pressable
           onPress={submit}
           disabled={!title.trim() || busy}
@@ -418,7 +419,7 @@ function NewTaskSheet({
           accessibilityRole="button"
           testID="new-task-create"
         >
-          <Text style={{ color: k.onPrimary, fontSize: 15, fontWeight: '500' }}>Create</Text>
+          <Text style={{ color: k.onPrimary, fontSize: 16, ...font('600') }}>Create</Text>
         </Pressable>
       </View>
     </Sheet>
@@ -427,28 +428,28 @@ function NewTaskSheet({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  pad: { padding: 16 },
-  header: { paddingRight: 16, paddingBottom: 8, paddingLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pad: { padding: 20 },
+  header: { paddingRight: 20, paddingBottom: 8, paddingLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
   menu: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, fontSize: 24, fontWeight: '700' },
-  switcher: { height: 40, paddingLeft: 14, paddingRight: 12, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  switcherText: { fontSize: 15, fontWeight: '500' },
-  hint: { paddingHorizontal: 16, paddingBottom: 10, fontSize: 13, lineHeight: 18 },
-  error: { paddingHorizontal: 16, paddingBottom: 8, fontSize: 13 },
-  list: { paddingHorizontal: 16, paddingBottom: 110 },
-  gap: { height: 10 },
-  empty: { paddingVertical: 24, textAlign: 'center', fontSize: 15 },
+  title: { flex: 1, ...typography.title },
+  switcher: { height: 42, borderWidth: 1, paddingLeft: 16, paddingRight: 12, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  switcherText: { fontSize: 15, ...font('500') },
+  hint: { paddingHorizontal: 20, paddingBottom: 10, fontSize: 13, lineHeight: 18, ...font('400') },
+  error: { paddingHorizontal: 20, paddingBottom: 8, fontSize: 13, ...font('400') },
+  list: { paddingHorizontal: 20, paddingBottom: 110 },
+  gap: { height: 12 },
+  empty: { paddingVertical: 24, textAlign: 'center', fontSize: 15, ...font('400') },
   more: { paddingVertical: 16, alignItems: 'center' },
-  fab: { position: 'absolute', right: 16, height: 52, paddingHorizontal: 22, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  fabText: { fontSize: 16, fontWeight: '500' },
-  boardRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  fab: { position: 'absolute', right: 20, height: sizes.composer, paddingHorizontal: 24, borderRadius: radii.composer, alignItems: 'center', justifyContent: 'center' },
+  fabText: { fontSize: 16, ...font('600') },
+  boardRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 15, borderTopWidth: StyleSheet.hairlineWidth },
   sheetBody: { paddingHorizontal: 16, paddingTop: 4, gap: 10 },
-  input: { height: 46, borderRadius: 23, paddingHorizontal: 16, fontSize: 15 },
+  input: { height: sizes.input, borderRadius: radii.input, borderWidth: 1, paddingHorizontal: 16, fontSize: 15, ...font('400') },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  chip: { height: sizes.chip, borderWidth: 1, paddingHorizontal: 16, borderRadius: radii.chip, alignItems: 'center', justifyContent: 'center' },
   unavailable: { paddingHorizontal: 16, paddingVertical: 32, gap: 6, alignItems: 'center' },
-  unavailableTitle: { fontSize: 18, fontWeight: '700' },
-  unavailableText: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  primary: { height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  unavailableTitle: { ...typography.heading, fontSize: 18 },
+  unavailableText: { fontSize: 14, lineHeight: 20, textAlign: 'center', ...font('400') },
+  primary: { height: sizes.composer, borderRadius: radii.composer, alignItems: 'center', justifyContent: 'center' },
 });

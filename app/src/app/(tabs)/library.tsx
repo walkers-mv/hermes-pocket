@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { AgendaStrip, EntryRows, NavRow, RecentGrid, SearchField } from '@/components/library/Parts';
 import { useLibrarySearch } from '@/components/library/useLibrarySearch';
-import { useTheme } from '@/components/theme';
+import { fonts, typography, useTheme } from '@/components/theme';
 import { FilterChips, type Chip } from '@/components/work/FilterChips';
 import { ErrorLine, MoreRow, Section, SectionHead } from '@/components/work/Sections';
 import { DOC_FILES, DOC_TITLES, fetchAgentSkills, routeMissing, type DocKey } from '@/lib/agent';
@@ -329,7 +329,7 @@ export default function LibraryScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: theme.bg }]} testID="library-screen">
+    <SafeAreaView edges={['top']} style={styles.flex} testID="library-screen">
       <View style={styles.header}>
         <Text style={[styles.h1, { color: theme.text }]} accessibilityRole="header">
           Library
@@ -357,12 +357,12 @@ export default function LibraryScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 10 },
-  h1: { fontSize: 24, fontWeight: '700' },
-  searchWrap: { paddingHorizontal: 16, paddingBottom: 5 },
-  content: { paddingTop: 2, paddingBottom: 32 },
-  subChips: { marginHorizontal: -16 },
-  recentHead: { fontSize: 12, marginBottom: 8 },
-  hint: { fontSize: 13, paddingVertical: 8 },
+  header: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 14 },
+  h1: { ...typography.title },
+  searchWrap: { paddingHorizontal: 20, paddingBottom: 4 },
+  content: { paddingTop: 4, paddingBottom: 32 },
+  subChips: { marginHorizontal: -20 },
+  recentHead: { fontSize: 14, fontFamily: fonts.regular, marginBottom: 12 },
+  hint: { ...typography.meta, paddingVertical: 8 },
   spinner: { paddingVertical: 16 },
 });

@@ -7,7 +7,7 @@
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useTheme } from '@/components/theme';
+import { font, radii, typography, useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import { formatWhen } from '@/lib/jobs';
 import { POLL_MS, useKanbanApi, type RunEvent } from '@/lib/kanban';
@@ -45,11 +45,11 @@ export default function KanbanTimelineScreen() {
   if (!api) return <Redirect href="/pair" />;
 
   return (
-    <ScrollView style={{ backgroundColor: theme.bg }} contentContainerStyle={styles.body} testID="timeline">
+    <ScrollView contentContainerStyle={styles.body} testID="timeline">
       <Stack.Screen options={{ title: 'Timeline' }} />
       {label ? <Text style={[styles.h1, { color: theme.text }]}>{label}</Text> : null}
       <Text style={[styles.sub, { color: k.noteInfo }]}>The run’s events and the leader’s heartbeat notes. Not a transcript: the bridge has no lane transcript.</Text>
-      {error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
+      {error && <Text style={{ color: theme.danger, fontSize: 13, ...font('400') }}>{error}</Text>}
       {!events ? (
         !error && <ActivityIndicator color={theme.textDim} />
       ) : events.length === 0 ? (
@@ -58,7 +58,7 @@ export default function KanbanTimelineScreen() {
         </Text>
       ) : (
         events.map((e) => (
-          <View key={e.id} style={[styles.row, { backgroundColor: k.row }]} testID={`timeline-${e.id}`}>
+          <View key={e.id} style={[styles.row, { backgroundColor: k.row, borderColor: k.cardBorder }]} testID={`timeline-${e.id}`}>
             <Text style={[styles.when, { color: k.noteInfo }]}>{formatWhen(e.createdAt)}</Text>
             <Text style={[styles.text, { color: e.kind === 'heartbeat' ? k.noteLive : theme.text }]}>{eventLine(e)}</Text>
           </View>
@@ -69,10 +69,10 @@ export default function KanbanTimelineScreen() {
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 16, gap: 10 },
-  h1: { fontSize: 20, fontWeight: '700' },
-  sub: { fontSize: 13, lineHeight: 18 },
-  row: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, gap: 2 },
-  when: { fontSize: 12 },
-  text: { fontSize: 15, lineHeight: 21 },
+  body: { padding: 20, gap: 10 },
+  h1: { ...typography.heading },
+  sub: { fontSize: 13, lineHeight: 18, ...font('400') },
+  row: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.input, borderWidth: 1, gap: 2 },
+  when: { fontSize: 12, ...font('400') },
+  text: { fontSize: 15, lineHeight: 21, ...font('400') },
 });

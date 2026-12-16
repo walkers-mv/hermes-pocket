@@ -9,7 +9,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View, type ListRender
 import Svg, { Path, Rect } from 'react-native-svg';
 import type { TreeRow } from '@/lib/wikiTree';
 import { Sheet } from './Sheet';
-import { useTheme } from './theme';
+import { font, radii, sizes, useTheme } from './theme';
 
 export function WikiTree({
   rows,
@@ -29,7 +29,7 @@ export function WikiTree({
 }) {
   const theme = useTheme();
   const render: ListRenderItem<TreeRow> = ({ item }) => (
-    <View style={[styles.row, { paddingLeft: 8 + item.depth * 20 }]} testID={`wiki-row-${item.id}`}>
+    <View style={[styles.row, { paddingLeft: 12 + item.depth * 20 }]} testID={`wiki-row-${item.id}`}>
       {item.hasChildren ? (
         <Pressable
           onPress={() => onToggle(item)}
@@ -40,7 +40,7 @@ export function WikiTree({
           hitSlop={6}
           style={styles.chevron}
         >
-          <Text style={{ color: theme.textDim, fontSize: 14 }}>{item.expanded ? '▾' : '▸'}</Text>
+          <Text style={{ color: theme.textDim, fontSize: 14, ...font('400') }}>{item.expanded ? '▾' : '▸'}</Text>
         </Pressable>
       ) : (
         <View style={styles.chevron} />
@@ -54,7 +54,7 @@ export function WikiTree({
         accessibilityHint={onMenu ? 'Long-press for rename, move and delete' : undefined}
         style={({ pressed }) => [styles.title, pressed && { backgroundColor: theme.surface }]}
       >
-        <Text style={{ color: theme.textDim, fontSize: 15, width: 22 }}>{item.node.folder ? '▤' : '▢'}</Text>
+        <Text style={{ color: theme.textDim, fontSize: 15, width: 22, ...font('400') }}>{item.node.folder ? '▤' : '▢'}</Text>
         <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
           {item.title}
         </Text>
@@ -76,12 +76,12 @@ export function WikiTree({
 
 const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 48 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingRight: 8 },
   chevron: { width: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingRight: 16, borderRadius: 6 },
-  name: { flex: 1, fontSize: 16 },
-  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
-  submit: { marginTop: 12, minHeight: 48, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingLeft: 6, paddingRight: 12, borderRadius: radii.input },
+  name: { flex: 1, fontSize: 16, ...font('400') },
+  input: { borderWidth: 1, borderRadius: radii.input, paddingHorizontal: 16, paddingVertical: 13, fontSize: 16, ...font('400') },
+  submit: { marginTop: 14, height: sizes.composer, borderRadius: radii.composer, alignItems: 'center', justifyContent: 'center' },
 });
 
 /** A one-field title sheet for "New page" and "Rename". */
@@ -130,7 +130,7 @@ export function NameSheet({
         accessibilityState={{ disabled: !ok }}
         style={[styles.submit, { backgroundColor: ok ? theme.accent : theme.surfaceAlt }]}
       >
-        <Text style={{ color: ok ? theme.accentText : theme.textDim, fontSize: 16, fontWeight: '600' }}>{action}</Text>
+        <Text style={{ color: ok ? theme.accentText : theme.textDim, fontSize: 16, ...font('600') }}>{action}</Text>
       </Pressable>
     </Sheet>
   );

@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApprovalCard } from '../ApprovalCard';
-import { useTheme } from '../theme';
+import { font, radii, typography, useTheme } from '../theme';
 import type { ApprovalCardModel } from '@/lib/approvals';
 import { clockText, jobOn, type Job } from '@/lib/jobs';
 import { shortAge } from '@/lib/kanbanDispatch';
@@ -52,7 +52,7 @@ export function MoreRow({ label, onPress, testID }: { label: string; onPress: ()
       style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}
     >
       <Text style={[styles.moreText, { color: theme.link }]}>{label}</Text>
-      <Text style={{ color: theme.link }} accessibilityElementsHidden importantForAccessibility="no">
+      <Text style={[styles.moreChev, { color: theme.link }]} accessibilityElementsHidden importantForAccessibility="no">
         ›
       </Text>
     </Pressable>
@@ -260,36 +260,37 @@ export function Section({ children, testID }: { children: ReactNode; testID?: st
 }
 
 const styles = StyleSheet.create({
-  section: { paddingHorizontal: 16, marginBottom: 18 },
-  head: { flexDirection: 'row', alignItems: 'center', minHeight: 24, marginBottom: 4 },
-  tag: { fontSize: 11, fontWeight: '600', letterSpacing: 0.66, textTransform: 'uppercase', flex: 1 },
+  section: { paddingHorizontal: 20, marginBottom: 26 },
+  head: { flexDirection: 'row', alignItems: 'center', minHeight: 24, marginBottom: 6 },
+  tag: { ...typography.sectionLabel, flex: 1 },
   headAction: { minHeight: 32, justifyContent: 'center' },
-  headActionText: { fontSize: 12, fontWeight: '500' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  headActionText: { fontSize: 14, ...font('600') },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 13, minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth },
   last: { borderBottomWidth: 0 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   body: { flex: 1, minWidth: 0, gap: 2 },
-  title: { fontSize: 14, fontWeight: '500' },
-  sub: { fontSize: 12 },
-  chev: { fontSize: 18 },
+  title: { fontSize: 16, ...font('500') },
+  sub: { ...typography.meta },
+  chev: { fontSize: 20, ...font('400') },
   spread: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   flex: { flex: 1 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' },
   bar: { width: '35%', height: 4, borderRadius: 2 },
-  jobMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  time: { width: 48, fontSize: 12 },
-  timeWide: { width: 84 },
-  jobName: { fontSize: 14 },
-  tiles: { flexDirection: 'row', gap: 6 },
-  tile: { flex: 1, borderRadius: 10, padding: 8, gap: 2, minHeight: 56 },
-  tileCount: { fontSize: 18, fontWeight: '700' },
-  tileLabel: { fontSize: 11 },
-  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
-  moreText: { fontSize: 14, fontWeight: '500' },
-  empty: { fontSize: 13, paddingVertical: 8 },
+  jobMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 44 },
+  time: { width: 48, fontSize: 14, ...font('400'), fontVariant: ['tabular-nums'] },
+  timeWide: { width: 88 },
+  jobName: { fontSize: 16, ...font('400') },
+  tiles: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1, borderRadius: radii.input, padding: 10, gap: 2, minHeight: 60 },
+  tileCount: { fontSize: 20, ...font('700'), letterSpacing: -0.4 },
+  tileLabel: { fontSize: 12, ...font('500') },
+  more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
+  moreText: { fontSize: 16, ...font('600') },
+  moreChev: { fontSize: 20, ...font('400') },
+  empty: { ...typography.body, paddingVertical: 12 },
   errorRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   retry: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  snackWrap: { position: 'absolute', left: 16, right: 16, bottom: 16 },
-  snack: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12 },
-  snackText: { fontSize: 14 },
+  snackWrap: { position: 'absolute', left: 20, right: 20, bottom: 16 },
+  snack: { borderRadius: radii.input, paddingHorizontal: 16, paddingVertical: 13 },
+  snackText: { ...typography.body, fontSize: 14 },
 });

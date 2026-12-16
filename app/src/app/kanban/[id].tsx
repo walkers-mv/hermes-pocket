@@ -18,7 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { ArrowUpIcon, BackIcon, LanePill } from '@/components/KanbanParts';
 import { Sheet } from '@/components/Sheet';
-import { useTheme } from '@/components/theme';
+import { font, radii, sizes, typography, useTheme } from '@/components/theme';
+import { accentGlow } from '@/components/work/FilterChips';
 import { useApp } from '@/lib/AppContext';
 import { formatWhen } from '@/lib/jobs';
 import {
@@ -169,7 +170,7 @@ export default function KanbanTaskScreen() {
   const policy = gate ? mergePolicy(dispatch.status, typeof gate.params.repo === 'string' ? gate.params.repo : null) : null;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={[styles.header, { paddingTop: 28 + insets.top }]}>
         <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back" testID="kanban-back">
@@ -192,9 +193,9 @@ export default function KanbanTaskScreen() {
           <Text style={[styles.h1, { color: theme.text }]} accessibilityRole="header">
             {task.title}
           </Text>
-          {error && <Text style={{ color: theme.danger, fontSize: 13 }}>{error}</Text>}
+          {error && <Text style={{ color: theme.danger, fontSize: 13, ...font('400') }}>{error}</Text>}
           {notice && (
-            <Text style={{ color: k.noteWarn, fontSize: 13 }} testID="task-notice">
+            <Text style={{ color: k.noteWarn, fontSize: 13, ...font('400') }} testID="task-notice">
               {notice}
             </Text>
           )}
@@ -202,7 +203,7 @@ export default function KanbanTaskScreen() {
             <Text style={[styles.note, { color: task.noteKind === 'warn' ? k.noteWarn : task.noteKind === 'heartbeat' ? k.noteLive : k.noteInfo }]}>{task.note}</Text>
           ) : null}
           {live && (claimed || hb) ? (
-            <Text style={{ fontSize: 13, color: hb?.stale ? k.noteWarn : k.noteInfo }} testID="lease-live-line">
+            <Text style={{ fontSize: 13, color: hb?.stale ? k.noteWarn : k.noteInfo, ...font('400') }} testID="lease-live-line">
               {[claimed, hb?.text].filter(Boolean).join(' · ')}
             </Text>
           ) : null}
@@ -224,7 +225,7 @@ export default function KanbanTaskScreen() {
                 <Text style={[styles.needsLabel, { color: k.needsLabel }]}>Needs you</Text>
                 {gate ? (
                   <View style={[styles.gateChip, { borderColor: k.needsBorder }]} testID="gate-chip">
-                    <Text style={{ color: k.needsLabel, fontSize: 12, fontWeight: '600' }}>{gateLabel(gate)}</Text>
+                    <Text style={{ color: k.needsLabel, fontSize: 12, ...font('600') }}>{gateLabel(gate)}</Text>
                   </View>
                 ) : null}
               </View>
@@ -242,7 +243,7 @@ export default function KanbanTaskScreen() {
                 </Text>
               ) : (
                 <View style={styles.btnRow}>
-                  <Pressable onPress={() => decide('approve')} style={[styles.approve, { backgroundColor: k.primary }]} accessibilityRole="button" testID="approve">
+                  <Pressable onPress={() => decide('approve')} style={[styles.approve, { backgroundColor: k.primary }, accentGlow(theme)]} accessibilityRole="button" testID="approve">
                     <Text style={[styles.btnText, { color: k.onPrimary }]}>Approve and unblock</Text>
                   </Pressable>
                   <Pressable onPress={() => decide('deny')} style={[styles.deny, { borderColor: k.primary }]} accessibilityRole="button" testID="deny">
@@ -273,12 +274,12 @@ export default function KanbanTaskScreen() {
                 <Pressable
                   key={l.id}
                   onPress={() => (l.id === 'blocked' ? setBlocking(true) : move(l.id))}
-                  style={[styles.chip, { backgroundColor: k.tab }]}
+                  style={[styles.chip, { backgroundColor: k.tab, borderColor: theme.chipBorder }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Move to ${l.label}`}
                   testID={`move-${l.id}`}
                 >
-                  <Text style={{ color: k.tabText, fontSize: 14, fontWeight: '500' }}>{l.label}</Text>
+                  <Text style={{ color: k.tabText, fontSize: 14, ...font('500') }}>{l.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -292,7 +293,7 @@ export default function KanbanTaskScreen() {
                 <Pressable
                   key={`${l.type}-${l.task.id}`}
                   onPress={() => router.push({ pathname: '/kanban/[id]', params: { id: l.task.id } })}
-                  style={[styles.row, { backgroundColor: k.row }]}
+                  style={[styles.row, { backgroundColor: k.row, borderColor: k.cardBorder }]}
                   accessibilityRole="button"
                   testID={`link-${l.task.id}`}
                 >
@@ -311,7 +312,7 @@ export default function KanbanTaskScreen() {
               <Text style={[styles.emptyLine, { color: k.noteInfo }]}>No runs yet.</Text>
             ) : (
               task.runs.map((r) => (
-                <View key={r.id} style={[styles.row, { backgroundColor: k.row }]} testID={`run-${r.id}`}>
+                <View key={r.id} style={[styles.row, { backgroundColor: k.row, borderColor: k.cardBorder }]} testID={`run-${r.id}`}>
                   <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
                     {r.label}
                   </Text>
@@ -346,7 +347,7 @@ export default function KanbanTaskScreen() {
               <Text style={[styles.emptyLine, { color: k.noteInfo }]}>No comments yet.</Text>
             ) : (
               task.comments.map((c) => (
-                <View key={String(c.id)} style={[styles.comment, { backgroundColor: k.row, opacity: c.pending ? 0.6 : 1 }]} testID={`comment-${c.id}`}>
+                <View key={String(c.id)} style={[styles.comment, { backgroundColor: k.row, borderColor: k.cardBorder, opacity: c.pending ? 0.6 : 1 }]} testID={`comment-${c.id}`}>
                   <Text style={[styles.commentHead, { color: k.noteInfo }]}>
                     {c.pending ? 'Sending…' : `${c.author || 'You'} · ${relativeTime(c.createdAt, now)}`}
                   </Text>
@@ -366,13 +367,13 @@ export default function KanbanTaskScreen() {
             placeholderTextColor={k.noteInfo}
             accessibilityLabel="Add a comment"
             maxLength={4000}
-            style={[styles.input, { backgroundColor: k.input, color: theme.text }]}
+            style={[styles.input, { backgroundColor: k.input, borderColor: theme.border, color: theme.text }]}
             testID="comment-input"
           />
           <Pressable
             onPress={send}
             disabled={!draft.trim()}
-            style={[styles.send, { backgroundColor: k.primary, opacity: draft.trim() ? 1 : 0.5 }]}
+            style={[styles.send, { backgroundColor: k.primary, opacity: draft.trim() ? 1 : 0.5 }, draft.trim() ? accentGlow(theme) : null]}
             accessibilityRole="button"
             accessibilityLabel="Send comment"
             testID="comment-send"
@@ -390,7 +391,7 @@ export default function KanbanTaskScreen() {
             placeholderTextColor={k.noteInfo}
             maxLength={1000}
             multiline
-            style={[styles.qInput, { backgroundColor: k.input, color: theme.text }]}
+            style={[styles.qInput, { backgroundColor: k.input, borderColor: theme.border, color: theme.text }]}
             testID="block-question"
           />
           <Pressable
@@ -409,7 +410,7 @@ export default function KanbanTaskScreen() {
       </Sheet>
       <Sheet visible={stopping} title="Stop this task?" onClose={() => setStopping(false)}>
         <View style={styles.sheetBody}>
-          <Text style={{ color: theme.text, fontSize: 15, lineHeight: 21 }}>
+          <Text style={{ color: theme.text, fontSize: 15, lineHeight: 21, ...font('400') }}>
             The leader is asked to stop the lane. When it has, the task goes to Triage.
           </Text>
           <Pressable onPress={stop} style={[styles.approve, { backgroundColor: k.primary, flex: 0 }]} accessibilityRole="button" testID="stop-confirm">
@@ -425,8 +426,8 @@ function Meta({ label, value }: { label: string; value: string }) {
   const theme = useTheme();
   return (
     <View style={styles.cell}>
-      <Text style={{ fontSize: 12, color: theme.kanban.noteInfo }}>{label}</Text>
-      <Text style={{ marginTop: 2, fontSize: 15, color: theme.text }}>{value}</Text>
+      <Text style={{ fontSize: 12, color: theme.kanban.noteInfo, ...font('400') }}>{label}</Text>
+      <Text style={{ marginTop: 2, fontSize: 15, color: theme.text, ...font('400') }}>{value}</Text>
     </View>
   );
 }
@@ -443,42 +444,42 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  pad: { padding: 16 },
-  header: { paddingRight: 16, paddingBottom: 4, paddingLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pad: { padding: 20 },
+  header: { paddingRight: 20, paddingBottom: 4, paddingLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
   back: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  boardName: { flex: 1, fontSize: 15 },
-  body: { paddingTop: 4, paddingHorizontal: 16, paddingBottom: 24, gap: 14 },
-  h1: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  note: { fontSize: 15, lineHeight: 21 },
-  needs: { padding: 14, borderRadius: 14, borderWidth: 1, gap: 10 },
-  needsLabel: { fontSize: 13, fontWeight: '700' },
+  boardName: { flex: 1, fontSize: 15, ...font('500') },
+  body: { paddingTop: 4, paddingHorizontal: 20, paddingBottom: 24, gap: 16 },
+  h1: { ...typography.heading, fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
+  note: { fontSize: 15, lineHeight: 21, ...font('400') },
+  needs: { padding: 16, borderRadius: radii.card, borderWidth: 1, gap: 10 },
+  needsLabel: { ...typography.sectionLabel },
   needsHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  gateChip: { paddingVertical: 3, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1 },
-  nextStep: { fontSize: 13, lineHeight: 18 },
-  stop: { alignSelf: 'flex-start', height: 40, paddingHorizontal: 18, borderRadius: 20, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  question: { fontSize: 15, lineHeight: 21 },
+  gateChip: { paddingVertical: 3, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1 },
+  nextStep: { fontSize: 13, lineHeight: 18, ...font('400') },
+  stop: { alignSelf: 'flex-start', height: 42, paddingHorizontal: 18, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  question: { fontSize: 15, lineHeight: 21, ...font('400') },
   btnRow: { flexDirection: 'row', gap: 8 },
-  approve: { flex: 1, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  deny: { height: 44, paddingHorizontal: 18, borderRadius: 22, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontSize: 15, fontWeight: '500' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, columnGap: 16 },
+  approve: { flex: 1, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  deny: { height: 48, paddingHorizontal: 20, borderRadius: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontSize: 15, ...font('600') },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12, columnGap: 16 },
   cell: { width: '46%', flexGrow: 1 },
-  section: { gap: 6 },
-  sectionLabel: { fontSize: 13, fontWeight: '700' },
+  section: { gap: 8 },
+  sectionLabel: { ...typography.sectionLabel },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 12 },
-  rowType: { fontSize: 12, width: 64 },
-  rowTitle: { flex: 1, fontSize: 15 },
-  rowMeta: { fontSize: 12 },
-  log: { fontSize: 14, fontWeight: '500', paddingVertical: 6, paddingLeft: 6 },
-  emptyLine: { fontSize: 14 },
-  comment: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, gap: 2 },
-  commentHead: { fontSize: 12 },
-  commentBody: { fontSize: 15, lineHeight: 21 },
+  chip: { height: sizes.chip, borderWidth: 1, paddingHorizontal: 16, borderRadius: radii.chip, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.input, borderWidth: 1 },
+  rowType: { fontSize: 12, width: 64, ...font('500') },
+  rowTitle: { flex: 1, fontSize: 15, ...font('500') },
+  rowMeta: { fontSize: 12, ...font('400') },
+  log: { fontSize: 14, ...font('600'), paddingVertical: 6, paddingLeft: 6 },
+  emptyLine: { fontSize: 14, ...font('400') },
+  comment: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: radii.input, borderWidth: 1, gap: 3 },
+  commentHead: { fontSize: 12, ...font('500') },
+  commentBody: { fontSize: 15, lineHeight: 21, ...font('400') },
   composer: { paddingTop: 10, paddingHorizontal: 16, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: { flex: 1, height: 46, borderRadius: 23, paddingHorizontal: 16, fontSize: 15 },
-  send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, height: sizes.input, borderRadius: radii.composer, borderWidth: 1, paddingHorizontal: 18, fontSize: 15, ...font('400') },
+  send: { width: sizes.input, height: sizes.input, borderRadius: sizes.input / 2, alignItems: 'center', justifyContent: 'center' },
   sheetBody: { paddingHorizontal: 16, paddingTop: 4, gap: 10 },
-  qInput: { minHeight: 80, borderRadius: 14, padding: 12, fontSize: 15, textAlignVertical: 'top' },
+  qInput: { minHeight: 88, borderRadius: radii.input, borderWidth: 1, padding: 14, fontSize: 15, textAlignVertical: 'top', ...font('400') },
 });

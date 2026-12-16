@@ -3,7 +3,7 @@ import { Redirect, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { MessageBubble } from '@/components/MessageBubble';
-import { useTheme } from '@/components/theme';
+import { font, useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import { chatReducer, initialChat, type ChatItem } from '@/lib/chat';
 
@@ -32,7 +32,7 @@ export default function RunLogScreen() {
   if (!client) return <Redirect href="/pair" />;
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ title: title || 'Run log' }} />
       {error ? (
         <Text style={[styles.pad, { color: theme.danger }]}>{error}</Text>
@@ -56,5 +56,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pad: { padding: 16 },
   list: { padding: 12 },
-  foot: { textAlign: 'center', fontSize: 12, paddingVertical: 16 },
+  foot: { textAlign: 'center', fontSize: 12, paddingVertical: 16, ...font('400') },
 });

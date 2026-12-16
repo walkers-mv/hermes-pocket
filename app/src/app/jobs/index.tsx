@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Badge } from '@/components/JobBadge';
-import { useTheme } from '@/components/theme';
+import { font, typography, useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import { formatWhen, jobBadge, untilText, useJobsApi, type Job } from '@/lib/jobs';
 
@@ -43,13 +43,13 @@ export default function JobsScreen() {
   };
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen
         options={{
           title: 'Scheduled jobs',
           headerRight: () => (
             <Pressable onPress={() => router.push('/jobs/new')} hitSlop={10} accessibilityRole="button" accessibilityLabel="New job">
-              <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>+ New</Text>
+              <Text style={{ color: theme.link, fontSize: 16, ...font('600') }}>+ New</Text>
             </Pressable>
           ),
         }}
@@ -112,11 +112,11 @@ function JobRow({ job }: { job: Job }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  pad: { padding: 16 },
-  banner: { paddingHorizontal: 16, paddingVertical: 6, fontSize: 13 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
-  row: { paddingHorizontal: 16, paddingVertical: 12 },
+  pad: { padding: 20, ...typography.body },
+  banner: { paddingHorizontal: 20, paddingVertical: 6, ...typography.meta },
+  sep: { height: StyleSheet.hairlineWidth, marginHorizontal: 20 },
+  row: { paddingHorizontal: 20, paddingVertical: 14 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  name: { fontSize: 16, fontWeight: '600', flexShrink: 1 },
-  meta: { fontSize: 13, marginTop: 2 },
+  name: { ...typography.rowTitle, flexShrink: 1 },
+  meta: { ...typography.meta, marginTop: 3 },
 });

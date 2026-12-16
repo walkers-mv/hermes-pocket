@@ -16,7 +16,8 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApprovalCard } from '@/components/ApprovalCard';
-import { useTheme, type Theme } from '@/components/theme';
+import { cardStyle } from '@/components/glass';
+import { font, radii, typography, useTheme, type Theme } from '@/components/theme';
 import { speakableText } from '@/lib/chatSurface';
 import { approvalModelFor, isPendingApproval, KIND_LABEL, pendingFor, type InboxItem, type PendingApproval } from '@/lib/inbox';
 import { useApp } from '@/lib/AppContext';
@@ -48,7 +49,7 @@ function when(createdAt: number | null): string {
 }
 
 function kindColor(item: InboxItem, theme: Theme): string {
-  return item.kind === 'approval' || item.kind === 'job_failed' || item.kind === 'alert' ? theme.danger : theme.accent;
+  return item.kind === 'approval' || item.kind === 'job_failed' || item.kind === 'alert' ? theme.danger : theme.link;
 }
 
 type CardProps = {
@@ -79,7 +80,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
         <Text style={[styles.kind, { color: kindColor(item, theme) }]}>{KIND_LABEL[item.kind]}</Text>
         <Text style={[styles.when, { color: theme.textDim }]}>{when(item.createdAt)}</Text>
       </View>
-      <Text style={[styles.title, { color: theme.text, fontWeight: unread ? '700' : '500' }]} numberOfLines={expanded ? undefined : 2}>
+      <Text style={[styles.title, { color: theme.text, ...font(unread ? '700' : '500') }]} numberOfLines={expanded ? undefined : 2}>
         {item.title}
       </Text>
       {body ? (
@@ -102,7 +103,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
             accessibilityRole="button"
             accessibilityLabel={`Dismiss ${item.title}`}
             testID={`inbox-card-${item.eventId}-dismiss`}
-            style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+            style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.chipBorder, backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]}
           >
             <Text style={[styles.dismissText, { color: theme.textDim }]}>Dismiss</Text>
           </Pressable>
@@ -121,7 +122,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
           <Text style={[styles.kind, { color: kindColor(item, theme) }]}>{KIND_LABEL[item.kind]}</Text>
           <Text style={[styles.when, { color: theme.textDim }]}>{when(item.createdAt)}</Text>
         </View>
-        <Text style={[styles.approvalTitle, { color: theme.text, fontWeight: unread ? '700' : '500' }]} numberOfLines={expanded ? undefined : 1}>
+        <Text style={[styles.approvalTitle, { color: theme.text, ...font(unread ? '700' : '500') }]} numberOfLines={expanded ? undefined : 1}>
           {item.title}
         </Text>
       </>
@@ -150,7 +151,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
               accessibilityRole="button"
               accessibilityLabel={`Dismiss ${item.title}`}
               testID={`inbox-card-${item.eventId}-dismiss`}
-              style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+              style={({ pressed }) => [styles.dismissBtn, { borderColor: theme.chipBorder, backgroundColor: theme.surface, opacity: pressed ? 0.6 : 1 }]}
             >
               <Text style={[styles.dismissText, { color: theme.textDim }]}>Dismiss</Text>
             </Pressable>
@@ -163,7 +164,7 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
   // accessible "button" that groups its children, which hides markdown links from screen readers.
   if (!onPress) {
     return (
-      <View testID={`inbox-card-${item.eventId}`} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+      <View testID={`inbox-card-${item.eventId}`} style={[cardStyle(theme), styles.card]}>
         {content}
       </View>
     );
@@ -179,8 +180,9 @@ export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody, o
       }}
       onPress={onPress}
       style={({ pressed }) => [
+        cardStyle(theme),
         styles.card,
-        { backgroundColor: theme.surface, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
+        { opacity: pressed ? 0.85 : 1 },
       ]}
     >
       {content}
@@ -287,8 +289,8 @@ export function SwipeToDismiss({ onDismiss, children, label }: { onDismiss: () =
   return (
     <View style={styles.swipeWrap}>
       <View style={[StyleSheet.absoluteFill, styles.swipeBg, { backgroundColor: theme.surfaceAlt }]}>
-        <Text style={{ color: theme.textDim }}>Dismiss</Text>
-        <Text style={{ color: theme.textDim }}>Dismiss</Text>
+        <Text style={[styles.swipeText, { color: theme.textDim }]}>Dismiss</Text>
+        <Text style={[styles.swipeText, { color: theme.textDim }]}>Dismiss</Text>
       </View>
       <Animated.View
         {...responder.panHandlers}
@@ -306,21 +308,23 @@ export function SwipeToDismiss({ onDismiss, children, label }: { onDismiss: () =
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 14 },
+  // Glass card (cardStyle: theme.card fill, cardEdge, radius 20) with the boards' padding.
+  card: { padding: 16 },
   headRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
-  kind: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, flex: 1 },
-  when: { fontSize: 12 },
-  title: { fontSize: 16 },
-  body: { fontSize: 14, lineHeight: 20, marginTop: 4 },
+  dot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
+  kind: { fontSize: 11, ...font('600'), textTransform: 'uppercase', letterSpacing: 1.1, flex: 1 },
+  when: { ...typography.meta, fontSize: 12, fontVariant: ['tabular-nums'] },
+  title: { fontSize: 16, lineHeight: 21, letterSpacing: -0.1, ...font('400') },
+  body: { ...typography.meta, fontSize: 14, lineHeight: 20, marginTop: 4 },
   bodyMd: { marginTop: 4 },
-  status: { fontSize: 13, marginTop: 8 },
+  status: { ...typography.meta, marginTop: 8 },
   approvalItem: { gap: 6 },
   approvalHead: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
-  approvalTitle: { fontSize: 14 },
-  footRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 10 },
-  dismissBtn: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5 },
-  dismissText: { fontSize: 13, fontWeight: '600' },
-  swipeWrap: { marginHorizontal: 16, marginVertical: 5 },
-  swipeBg: { borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
+  approvalTitle: { fontSize: 15, ...font('400') },
+  footRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 },
+  dismissBtn: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 6 },
+  dismissText: { fontSize: 13, ...font('600') },
+  swipeWrap: { marginHorizontal: 20, marginVertical: 6 },
+  swipeBg: { borderRadius: radii.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
+  swipeText: { fontSize: 14, ...font('500') },
 });

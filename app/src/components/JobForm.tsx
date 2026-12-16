@@ -4,7 +4,7 @@
  * create) the app-delivery mode.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '@/lib/AppContext';
 import {
   APP_DELIVERY_MODES,
@@ -23,7 +23,7 @@ import {
 } from '@/lib/jobs';
 import type { Skill } from '@/lib/protocol';
 import { Sheet } from './Sheet';
-import { useTheme, type Theme } from './theme';
+import { font, fonts, radii, sizes, type Theme, typography, useTheme } from './theme';
 
 export type JobFormSubmit = FormValues & { appDelivery: AppDelivery };
 
@@ -223,9 +223,9 @@ function PreviewBox({ preview, theme }: { preview: PreviewState; theme: Theme })
           <Text style={[s.hint, s.ml]}>Checking…</Text>
         </View>
       ) : preview.status === 'invalid' ? (
-        <Text style={{ color: theme.danger }}>{preview.reason}</Text>
+        <Text style={[typography.body, { color: theme.danger }]}>{preview.reason}</Text>
       ) : preview.status === 'error' ? (
-        <Text style={{ color: theme.warnText }}>Couldn’t check the schedule: {preview.message}</Text>
+        <Text style={[typography.body, { color: theme.warnText }]}>Couldn’t check the schedule: {preview.message}</Text>
       ) : (
         <>
           <Text style={[s.previewHuman, { color: theme.text }]}>{preview.human || preview.schedule}</Text>
@@ -328,9 +328,9 @@ function SkillPicker({
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
               >
-                <Text style={[s.check, { color: on ? theme.accent : theme.textDim }]}>{on ? '☑' : '☐'}</Text>
+                <Text style={[s.check, { color: on ? theme.link : theme.textDim }]}>{on ? '☑' : '☐'}</Text>
                 <View style={s.flex}>
-                  <Text style={{ color: theme.text, fontSize: 15 }}>{item.name}</Text>
+                  <Text style={[typography.body, { color: theme.text }]}>{item.name}</Text>
                   {item.description ? (
                     <Text style={s.hint} numberOfLines={1}>
                       {item.description}
@@ -350,41 +350,50 @@ function SkillPicker({
 const styles = (t: Theme) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    pad: { padding: 16, paddingBottom: 48 },
+    pad: { padding: 20, paddingBottom: 48 },
     row: { flexDirection: 'row', alignItems: 'center' },
     ml: { marginLeft: 8 },
-    label: { color: t.textDim, fontSize: 13, fontWeight: '600', marginTop: 18, marginBottom: 6, textTransform: 'uppercase' },
+    label: { color: t.textDim, ...typography.sectionLabel, marginTop: 22, marginBottom: 8 },
     input: {
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 1,
       borderColor: t.border,
       backgroundColor: t.surface,
       color: t.text,
-      borderRadius: 10,
-      paddingHorizontal: 12,
-      paddingVertical: 10,
+      borderRadius: radii.input,
+      paddingHorizontal: 16,
+      paddingVertical: 13,
       fontSize: 16,
+      fontFamily: fonts.regular,
     },
-    multiline: { minHeight: 110, textAlignVertical: 'top' },
-    short: { width: 110, marginTop: 8 },
+    multiline: { minHeight: 120, textAlignVertical: 'top' },
+    short: { width: 120, marginTop: 8 },
     mono: { fontFamily: 'monospace', marginTop: 8 },
-    hint: { color: t.textDim, fontSize: 13, marginTop: 4 },
-    err: { color: t.danger, fontSize: 13, marginTop: 4 },
+    hint: { color: t.textDim, ...typography.meta, marginTop: 4 },
+    err: { color: t.danger, ...typography.meta, marginTop: 4 },
     saveErr: { marginTop: 16 },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16, backgroundColor: t.surfaceAlt },
-    chipOn: { backgroundColor: t.accent },
-    chipText: { color: t.text, fontSize: 14 },
-    chipTextOn: { color: t.accentText, fontSize: 14, fontWeight: '600' },
-    preview: { marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: t.surface },
-    previewHuman: { fontSize: 15, fontWeight: '600' },
-    segment: { flexDirection: 'row', borderRadius: 10, backgroundColor: t.surfaceAlt, padding: 3 },
-    segItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 8 },
+    chip: { paddingHorizontal: 16, height: sizes.chip, justifyContent: 'center', borderRadius: radii.chip, borderWidth: 1, borderColor: t.chipBorder, backgroundColor: t.surface },
+    chipOn: { backgroundColor: t.accent, borderColor: t.accent },
+    chipText: { color: t.text, fontSize: 15, ...font('500') },
+    chipTextOn: { color: t.accentText, fontSize: 15, ...font('600') },
+    preview: { marginTop: 10, padding: 14, borderRadius: radii.input, borderWidth: 1, borderColor: t.cardEdge, backgroundColor: t.card },
+    previewHuman: { fontSize: 15, ...font('600') },
+    segment: { flexDirection: 'row', borderRadius: radii.chip + 3, borderWidth: 1, borderColor: t.chipBorder, backgroundColor: t.surface, padding: 3 },
+    segItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: sizes.chip, borderRadius: radii.chip },
     segOn: { backgroundColor: t.accent },
-    submit: { marginTop: 24, backgroundColor: t.accent, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+    submit: {
+      marginTop: 28,
+      backgroundColor: t.accent,
+      borderRadius: radii.composer,
+      height: sizes.composer,
+      justifyContent: 'center',
+      alignItems: 'center',
+      ...(Platform.OS === 'ios' ? { shadowColor: t.accent, shadowOpacity: 0.45, shadowRadius: t.glow.radius / 2, shadowOffset: { width: 0, height: t.dark ? 0 : 6 } } : null),
+    },
     submitOff: { opacity: 0.5 },
-    submitText: { color: t.accentText, fontSize: 16, fontWeight: '600' },
+    submitText: { color: t.accentText, fontSize: 16, ...font('600') },
     sheetInput: { marginHorizontal: 16, marginBottom: 8 },
     sheetList: { maxHeight: 420 },
-    skillRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
-    check: { fontSize: 20, marginRight: 12 },
+    skillRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, minHeight: 52 },
+    check: { fontSize: 20, marginRight: 12, ...font('400') },
   });
