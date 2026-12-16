@@ -2,19 +2,21 @@
  * RD Library tab (C2, wireframe C2-Knowledge) parts: the search field, the agenda
  * strip, the "recently touched" 2-column grid (artifact image thumbnail or B9 text
  * preview; note text preview + root/path; skill description) and entry rows for
- * search results and type lists. Colours from useTheme only.
+ * search results and type lists. Glass look (board G3): the agenda strip is the screen's
+ * one glowing edge, grid tiles are glass cards. Colours from useTheme only.
  */
 import { router } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { useTheme } from '../theme';
+import { cardStyle, RimEdge } from '../glass';
+import { font, fonts, radii, sizes, typography, useTheme } from '../theme';
 import { hrefFor, TYPE_LABEL, type LibEntry } from '@/lib/search';
 import { relativeTime } from '@/lib/time';
 
 /** The wireframe's 16dp magnifying glass (C2-Knowledge). */
 function SearchIcon({ color }: { color: string }) {
   return (
-    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" accessibilityElementsHidden importantForAccessibility="no">
       <Circle cx={11} cy={11} r={7} />
       <Path d="M20 20l-4-4" />
     </Svg>
@@ -24,7 +26,7 @@ function SearchIcon({ color }: { color: string }) {
 export function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const theme = useTheme();
   return (
-    <View style={[styles.search, { backgroundColor: theme.surface }]}>
+    <View style={[styles.search, { backgroundColor: theme.surface, borderColor: theme.border }]}>
       <SearchIcon color={theme.textDim} />
       <TextInput
         value={value}
@@ -40,7 +42,7 @@ export function SearchField({ value, onChange }: { value: string; onChange: (v: 
       />
       {value ? (
         <Pressable onPress={() => onChange('')} accessibilityRole="button" accessibilityLabel="Clear search" testID="library-search-clear" hitSlop={10} style={styles.clear}>
-          <Text style={{ color: theme.textDim, fontSize: 16 }}>✕</Text>
+          <Text style={[styles.clearText, { color: theme.textDim }]}>✕</Text>
         </Pressable>
       ) : null}
     </View>
@@ -52,23 +54,28 @@ export function AgendaStrip({ due }: { due: number | null }) {
   const theme = useTheme();
   const head = due === null ? 'Agenda' : due === 0 ? 'Agenda · nothing due today' : `Agenda · ${due} due today`;
   return (
-    <Pressable
-      onPress={() => router.push('/wiki/agenda')}
-      accessibilityRole="button"
-      accessibilityLabel={`${head}. From tasks in your notes`}
-      testID="library-agenda"
-      style={({ pressed }) => [styles.agenda, { backgroundColor: theme.tabActiveBg, opacity: pressed ? 0.85 : 1 }]}
-    >
-      <View style={styles.agendaText}>
-        <Text style={[styles.agendaHead, { color: theme.tabActive }]} testID="library-agenda-text">
-          {head}
+    <RimEdge radius={radii.card}>
+      <Pressable
+        onPress={() => router.push('/wiki/agenda')}
+        accessibilityRole="button"
+        accessibilityLabel={`${head}. From tasks in your notes`}
+        testID="library-agenda"
+        style={({ pressed }) => [styles.agenda, { opacity: pressed ? 0.85 : 1 }]}
+      >
+        <View style={[styles.agendaIcon, { backgroundColor: theme.surfaceAlt }]}>
+          <View style={[styles.agendaDot, { backgroundColor: theme.accent, shadowColor: theme.accent }]} />
+        </View>
+        <View style={styles.agendaText}>
+          <Text style={[styles.agendaHead, { color: theme.text }]} testID="library-agenda-text">
+            {head}
+          </Text>
+          <Text style={[styles.agendaSub, { color: theme.textDim }]}>From tasks in your notes</Text>
+        </View>
+        <Text style={[styles.chev, { color: theme.link }]} accessibilityElementsHidden importantForAccessibility="no">
+          ›
         </Text>
-        <Text style={[styles.agendaSub, { color: theme.tabActive }]}>From tasks in your notes</Text>
-      </View>
-      <Text style={{ color: theme.tabActive, fontSize: 18 }} accessibilityElementsHidden importantForAccessibility="no">
-        ›
-      </Text>
-    </Pressable>
+      </Pressable>
+    </RimEdge>
   );
 }
 
@@ -98,7 +105,7 @@ function TileTop({ e }: { e: LibEntry }) {
   }
   if (e.type === 'skill') {
     return (
-      <View style={[styles.thumb, styles.center, { backgroundColor: theme.surface }]}>
+      <View style={[styles.thumb, styles.center, { backgroundColor: theme.surfaceAlt }]}>
         <Text style={[styles.mono, { color: theme.textDim }]}>SKILL.md</Text>
       </View>
     );
@@ -106,7 +113,7 @@ function TileTop({ e }: { e: LibEntry }) {
   const text = e.type === 'artifact' ? e.previewText : e.snippet;
   if (text) {
     return (
-      <View style={[styles.thumb, styles.previewBox, { backgroundColor: theme.surface }]} testID={`tile-preview-${e.id}`}>
+      <View style={[styles.thumb, styles.previewBox, { backgroundColor: theme.surfaceAlt }]} testID={`tile-preview-${e.id}`}>
         <Text style={[styles.previewText, { color: theme.textDim }]} numberOfLines={4}>
           {text}
         </Text>
@@ -146,7 +153,7 @@ function Tile({ e }: { e: LibEntry }) {
       accessibilityRole="button"
       accessibilityLabel={`${TYPE_LABEL[e.type]}: ${e.title}${meta ? `, ${meta}` : ''}`}
       testID={`tile-${e.type}-${e.id}`}
-      style={({ pressed }) => [styles.tile, { borderColor: theme.chipBorder, opacity: pressed ? 0.85 : 1 }]}
+      style={({ pressed }) => [cardStyle(theme, radii.card), styles.tile, { opacity: pressed ? 0.85 : 1 }]}
     >
       <TileTop e={e} />
       <View style={styles.tileBody}>
@@ -212,7 +219,7 @@ export function NavRow({ label, detail, onPress, testID, thumbUrl }: { label: st
           </Text>
         ) : null}
       </View>
-      <Text style={{ color: theme.textDim, fontSize: 18 }} accessibilityElementsHidden importantForAccessibility="no">
+      <Text style={[styles.chev, { color: theme.textDim }]} accessibilityElementsHidden importantForAccessibility="no">
         ›
       </Text>
     </Pressable>
@@ -222,28 +229,32 @@ export function NavRow({ label, detail, onPress, testID, thumbUrl }: { label: st
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
-  search: { height: 44, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 8 },
-  searchInput: { flex: 1, fontSize: 14, paddingVertical: 0, height: 44 },
+  search: { height: sizes.input, borderRadius: radii.input, borderWidth: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
+  searchInput: { flex: 1, fontSize: 16, fontFamily: fonts.regular, paddingVertical: 0, height: sizes.input },
   clear: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  agenda: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
+  clearText: { fontSize: 16, ...font('400') },
+  agenda: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, minHeight: 64 },
+  agendaIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  agendaDot: { width: 8, height: 8, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } },
   agendaText: { flex: 1, gap: 2 },
-  agendaHead: { fontSize: 13, fontWeight: '600' },
-  agendaSub: { fontSize: 12 },
-  grid: { gap: 10 },
-  gridRow: { flexDirection: 'row', gap: 10 },
-  tile: { flex: 1, minWidth: 0, borderWidth: 1.5, borderRadius: 14, overflow: 'hidden' },
+  agendaHead: { fontSize: 16, ...font('600') },
+  agendaSub: { ...typography.meta },
+  chev: { fontSize: 20, ...font('400') },
+  grid: { gap: 12 },
+  gridRow: { flexDirection: 'row', gap: 12 },
+  tile: { flex: 1, minWidth: 0, overflow: 'hidden' },
   tileSpacer: { flex: 1 },
-  thumb: { height: 84, width: '100%', overflow: 'hidden' },
-  previewBox: { padding: 10 },
-  previewText: { fontSize: 10, lineHeight: 13 },
+  thumb: { height: 104, width: '100%', overflow: 'hidden' },
+  previewBox: { paddingHorizontal: 14, paddingVertical: 12 },
+  previewText: { fontSize: 13, lineHeight: 18, fontFamily: fonts.regular },
   mono: { fontFamily: 'monospace', fontSize: 12 },
-  kindBig: { fontSize: 12, fontWeight: '600' },
-  tileBody: { padding: 10, gap: 4 },
-  kind: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
-  tileTitle: { fontSize: 13, fontWeight: '600' },
-  meta: { fontSize: 11 },
-  row: { paddingVertical: 10, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 48 },
-  rowTitle: { fontSize: 14, fontWeight: '500' },
-  rowThumb: { width: 40, height: 40, borderRadius: 8 },
-  navRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  kindBig: { fontSize: 12, ...font('600') },
+  tileBody: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 4 },
+  kind: { fontSize: 11, ...font('600'), letterSpacing: 1.1, textTransform: 'uppercase' },
+  tileTitle: { fontSize: 16, lineHeight: 20, ...font('600') },
+  meta: { ...typography.meta },
+  row: { paddingVertical: 13, gap: 3, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 52 },
+  rowTitle: { fontSize: 16, ...font('500') },
+  rowThumb: { width: 40, height: 40, borderRadius: 10 },
+  navRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth },
 });

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { laneLabel, type KanbanTask, type LaneCount, type LaneId } from '@/lib/kanban';
 import { claimedLine, heartbeatLine } from '@/lib/kanbanDispatch';
 import { relativeTime } from '@/lib/time';
-import { useTheme } from './theme';
+import { cardStyle } from './glass';
+import { font, radii, typography, useTheme } from './theme';
 
 /** Kanban board pieces (docs/design/kanban-spec.md §2–3). Colours only via theme tokens. */
 
@@ -40,7 +41,8 @@ export const ArrowUpIcon = (p: IconProps) => (
 
 /** The six lane tabs: active fill, count, and the orange dot on Blocked when it has cards and isn't selected. */
 export function LaneTabs({ lanes, selected, alert, onSelect }: { lanes: LaneCount[]; selected: LaneId; alert: boolean; onSelect: (l: LaneId) => void }) {
-  const k = useTheme().kanban;
+  const theme = useTheme();
+  const k = theme.kanban;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} style={styles.tabsScroll} testID="lane-tabs">
       {lanes.map((l) => {
@@ -55,7 +57,11 @@ export function LaneTabs({ lanes, selected, alert, onSelect }: { lanes: LaneCoun
             accessibilityState={{ selected: active }}
             accessibilityLabel={`${l.label}, ${l.count}${dot ? ', needs attention' : ''}`}
             testID={`lane-tab-${l.id}`}
-            style={[styles.tab, { backgroundColor: active ? k.tabActive : k.tab }]}
+            style={[
+              styles.tab,
+              { backgroundColor: active ? k.tabActive : k.tab, borderColor: active ? k.tabActive : theme.chipBorder },
+              active && Platform.OS === 'ios' ? { shadowColor: k.tabActive, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: theme.dark ? 0 : 6 } } : null,
+            ]}
           >
             {dot && <View style={[styles.dot, { backgroundColor: k.alert }]} testID="blocked-alert-dot" />}
             <Text style={[styles.tabLabel, { color: fg }]}>{l.label}</Text>
@@ -95,7 +101,7 @@ export function TaskCard({ task, onPress, now, lease }: { task: KanbanTask; onPr
       onPress={onPress}
       accessibilityRole="button"
       testID={`task-card-${task.id}`}
-      style={({ pressed }) => [styles.card, { backgroundColor: k.card, borderColor: k.cardBorder, opacity: pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => [cardStyle(theme), styles.card, { backgroundColor: k.card, borderColor: k.cardBorder, opacity: pressed ? 0.8 : 1 }]}
     >
       <Text style={[styles.cardTitle, { color: theme.text }]}>{task.title}</Text>
       {task.note ? <Text style={[styles.cardNote, { color: noteColor }]}>{task.note}</Text> : null}
@@ -131,19 +137,19 @@ export function LanePill({ lane }: { lane: LaneId }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   tabsScroll: { flexGrow: 0 },
-  tabs: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
-  tab: { height: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tabs: { paddingTop: 8, paddingHorizontal: 20, paddingBottom: 14, gap: 8 },
+  tab: { height: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  tabLabel: { fontSize: 15, fontWeight: '500' },
-  tabCount: { fontSize: 15, fontWeight: '400', opacity: 0.75 },
-  card: { padding: 14, borderRadius: 14, borderWidth: 1 },
-  cardTitle: { fontSize: 16, lineHeight: 22, fontWeight: '500' },
-  cardNote: { marginTop: 6, fontSize: 14, lineHeight: 20 },
+  tabLabel: { fontSize: 15, ...font('500') },
+  tabCount: { fontSize: 15, ...font('400'), opacity: 0.75 },
+  card: { padding: 16, borderRadius: radii.card },
+  cardTitle: { fontSize: 16, lineHeight: 22, ...font('500') },
+  cardNote: { marginTop: 6, fontSize: 14, lineHeight: 20, ...font('400') },
   cardFoot: { marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   assignee: { paddingVertical: 3, paddingHorizontal: 9, borderRadius: 10 },
-  assigneeText: { fontSize: 13, fontWeight: '500' },
-  age: { fontSize: 13 },
-  claimed: { marginTop: 8, fontSize: 12 },
+  assigneeText: { fontSize: 13, ...font('500') },
+  age: { ...typography.meta },
+  claimed: { marginTop: 8, fontSize: 12, ...font('400') },
   statusPill: { paddingVertical: 5, paddingHorizontal: 11, borderRadius: 12 },
-  statusText: { fontSize: 13, fontWeight: '500' },
+  statusText: { fontSize: 13, ...font('500') },
 });

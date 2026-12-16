@@ -15,7 +15,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { useTheme, type Theme } from '@/components/theme';
+import { font, radii, sizes, type Theme, typography, useTheme } from '@/components/theme';
+import { glassChip, glassChipText } from '@/components/work/FilterChips';
 import { routeMissing } from '@/lib/agent';
 import { useApp } from '@/lib/AppContext';
 import { formatBytes, loadLibrary } from '@/lib/artifacts';
@@ -186,9 +187,9 @@ export default function LibraryScreen() {
   const showSpinner = online && busy && !pulling && !state.loaded && state.items.length === 0;
 
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={['bottom']} style={styles.flex}>
       <ConnectionBanner />
-      <View style={[styles.tabs, { borderBottomColor: theme.border }]} accessibilityRole="tablist">
+      <View style={styles.tabs} accessibilityRole="tablist">
         {LIBRARY_TABS.map((t) => (
           <Pressable
             key={t}
@@ -196,9 +197,10 @@ export default function LibraryScreen() {
             onPress={() => setTab(t)}
             accessibilityRole="tab"
             accessibilityState={{ selected: t === tab }}
-            style={[styles.tab, t === tab && { borderBottomColor: theme.accent }]}
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={[styles.tab, glassChip(theme, t === tab)]}
           >
-            <Text style={[styles.tabText, { color: t === tab ? theme.text : theme.textDim }]}>{TAB_LABELS[t]}</Text>
+            <Text style={[styles.tabText, glassChipText(theme, t === tab)]}>{TAB_LABELS[t]}</Text>
           </Pressable>
         ))}
       </View>
@@ -276,7 +278,7 @@ function Row({ item, theme, onPress, onPin }: { item: LibraryItem; theme: Theme;
           style={styles.pin}
           hitSlop={6}
         >
-          <Text style={{ fontSize: 20, color: item.pinned ? theme.accent : theme.textDim }}>{item.pinned ? '★' : '☆'}</Text>
+          <Text style={{ fontSize: 20, color: item.pinned ? theme.link : theme.textDim, ...font('400') }}>{item.pinned ? '★' : '☆'}</Text>
         </Pressable>
       )}
     </View>
@@ -299,7 +301,7 @@ function Thumb({ item, theme }: { item: LibraryItem; theme: Theme }) {
   const glyph = item.kind === 'artifact' ? (isImage(item) ? '▦' : '◧') : isImage(item) ? '▦' : '▤';
   return (
     <View style={[styles.thumb, styles.glyph, { backgroundColor: theme.surfaceAlt }]}>
-      <Text style={{ color: theme.textDim, fontSize: 18 }}>{glyph}</Text>
+      <Text style={{ color: theme.textDim, fontSize: 18, ...font('400') }}>{glyph}</Text>
     </View>
   );
 }
@@ -307,19 +309,20 @@ function Thumb({ item, theme }: { item: LibraryItem; theme: Theme }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   grow: { flexGrow: 1 },
-  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
-  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabText: { fontSize: 14, fontWeight: '600' },
+  tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10 },
+  // Glass chips (glassChip): 38dp pills, hitSlop makes the touch target 46dp.
+  tab: { flex: 1, height: sizes.chip, minHeight: sizes.chip, borderRadius: radii.chip, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  tabText: { fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingVertical: 10, minHeight: 64 },
-  thumb: { width: 44, height: 44, borderRadius: 6 },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingVertical: 12, minHeight: 68 },
+  thumb: { width: 44, height: 44, borderRadius: 12 },
   glyph: { alignItems: 'center', justifyContent: 'center' },
-  name: { fontSize: 16, fontWeight: '600' },
-  meta: { fontSize: 12, marginTop: 2 },
-  pin: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 72 },
+  name: { ...typography.rowTitle },
+  meta: { ...typography.meta, marginTop: 2 },
+  pin: { minWidth: 52, minHeight: 48, marginRight: 4, alignItems: 'center', justifyContent: 'center' },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 78, marginRight: 20 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10 },
+  emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center', ...font('400') },
+  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingVertical: 10, ...font('400') },
   footer: { padding: 16 },
 });

@@ -9,7 +9,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { alarmsLate, remindersHidden, useWikiSync, wikiSync } from '@/lib/wikiSync';
 import { Sheet } from './Sheet';
-import { useTheme } from './theme';
+import { font, useTheme } from './theme';
 
 export function AlarmsExplainer() {
   const theme = useTheme();
@@ -32,10 +32,10 @@ export function AlarmsExplainer() {
           testID="alarms-explainer-allow"
           style={[styles.button, { backgroundColor: theme.accent }]}
         >
-          <Text style={{ color: theme.accentText, fontWeight: '600', fontSize: 16 }}>Allow exact alarms</Text>
+          <Text style={{ color: theme.accentText, ...font('600'), fontSize: 16 }}>Allow exact alarms</Text>
         </Pressable>
         <Pressable onPress={() => wikiSync.dismissExplainer()} accessibilityRole="button" testID="alarms-explainer-later" style={styles.later}>
-          <Text style={{ color: theme.link, fontSize: 15 }}>Not now</Text>
+          <Text style={{ color: theme.link, fontSize: 15, ...font('400') }}>Not now</Text>
         </Pressable>
       </View>
     </Sheet>
@@ -84,10 +84,10 @@ export function NotificationsExplainer() {
           testID="notif-explainer-allow"
           style={[styles.button, { backgroundColor: theme.accent }]}
         >
-          <Text style={{ color: theme.accentText, fontWeight: '600', fontSize: 16 }}>Allow notifications</Text>
+          <Text style={{ color: theme.accentText, ...font('600'), fontSize: 16 }}>Allow notifications</Text>
         </Pressable>
         <Pressable onPress={() => wikiSync.dismissNotifAsk()} accessibilityRole="button" testID="notif-explainer-later" style={styles.later}>
-          <Text style={{ color: theme.link, fontSize: 15 }}>Not now</Text>
+          <Text style={{ color: theme.link, fontSize: 15, ...font('400') }}>Not now</Text>
         </Pressable>
       </View>
     </Sheet>
@@ -114,8 +114,8 @@ export function NotificationsOffBanner() {
 }
 
 const styles = StyleSheet.create({
-  body: { fontSize: 15, lineHeight: 21, marginBottom: 10 },
-  button: { borderRadius: 10, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  body: { fontSize: 15, lineHeight: 21, marginBottom: 10, ...font('400') },
+  button: { borderRadius: 26, minHeight: 52, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   later: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  banner: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10 },
+  banner: { fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingVertical: 10, ...font('400') },
 });

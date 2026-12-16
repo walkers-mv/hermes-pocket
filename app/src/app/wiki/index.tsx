@@ -13,7 +13,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { MenuSheet, Sheet, type MenuItem } from '@/components/Sheet';
-import { useTheme } from '@/components/theme';
+import { font, radii, sizes, useTheme } from '@/components/theme';
+import { glassChip, glassChipText } from '@/components/work/FilterChips';
 import { WikiSearchField, WikiSearchResults, useWikiSearch } from '@/components/WikiSearch';
 import { AlarmsLateBanner, NotificationsOffBanner } from '@/components/WikiSync';
 import { NameSheet, WikiTree } from '@/components/WikiTree';
@@ -275,14 +276,14 @@ export default function WikiTreeScreen() {
   );
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen
         options={{
           title: 'Notes',
           headerRight: () => (
             <View style={styles.headerRow}>
               <Pressable onPress={() => router.push('/wiki/agenda')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Agenda" testID="wiki-agenda">
-                <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Agenda</Text>
+                <Text style={{ color: theme.link, fontSize: 16, ...font('600') }}>Agenda</Text>
               </Pressable>
               {writable ? (
                 <Pressable
@@ -292,7 +293,7 @@ export default function WikiTreeScreen() {
                   accessibilityLabel="New page"
                   testID="wiki-new"
                 >
-                  <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>+ New</Text>
+                  <Text style={{ color: theme.link, fontSize: 16, ...font('600') }}>+ New</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -306,7 +307,7 @@ export default function WikiTreeScreen() {
       {search.active ? (
         <WikiSearchResults result={search.result} roots={roots} />
       ) : roots.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.roots, { borderBottomColor: theme.border }]} contentContainerStyle={styles.rootsInner}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.roots} contentContainerStyle={styles.rootsInner}>
           {roots.map((r) => (
             <Pressable
               key={r.id}
@@ -315,9 +316,10 @@ export default function WikiTreeScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected: r.id === root }}
               accessibilityLabel={`${r.title}${r.scope === 'household' ? ', shared with the household' : ''}${r.writable ? '' : ', read-only'}`}
-              style={[styles.chip, { borderColor: r.id === root ? theme.accent : theme.border, backgroundColor: r.id === root ? theme.surface : 'transparent' }]}
+              hitSlop={{ top: 4, bottom: 4 }}
+              style={[styles.chip, glassChip(theme, r.id === root)]}
             >
-              <Text style={{ color: r.id === root ? theme.text : theme.textDim, fontWeight: '600', fontSize: 14 }}>
+              <Text style={[styles.chipText, glassChipText(theme, r.id === root)]}>
                 {r.title}
                 {r.scope === 'household' ? ' · shared' : ''}
                 {r.writable ? '' : ' · read-only'}
@@ -362,7 +364,7 @@ export default function WikiTreeScreen() {
                   accessibilityRole="button"
                   style={[styles.target, { paddingLeft: 4 + t.depth * 18, borderTopColor: theme.border }]}
                 >
-                  <Text style={{ color: theme.text, fontSize: 16 }}>{t.title}</Text>
+                  <Text style={{ color: theme.text, fontSize: 16, ...font('400') }}>{t.title}</Text>
                 </Pressable>
               ))
             : null}
@@ -385,11 +387,13 @@ export default function WikiTreeScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 18 },
-  roots: { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth },
-  rootsInner: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
-  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center' },
+  roots: { flexGrow: 0 },
+  // Room above/below for the 4dp hitSlop (a ScrollView clips touches outside it).
+  rootsInner: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10, gap: 8 },
+  chip: { borderWidth: 1, borderRadius: radii.chip, paddingHorizontal: 16, height: sizes.chip, justifyContent: 'center' },
+  chipText: { fontSize: 15 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
-  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10 },
+  emptyBody: { fontSize: 14, lineHeight: 20, textAlign: 'center', ...font('400') },
+  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingVertical: 10, ...font('400') },
   target: { paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
 });

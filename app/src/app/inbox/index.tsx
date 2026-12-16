@@ -9,7 +9,8 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Tex
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { InboxCard, SwipeToDismiss } from '@/components/inbox/InboxCard';
 import { useInboxClient } from '@/components/inbox/useInboxClient';
-import { useTheme } from '@/components/theme';
+import { font, radii, sizes, typography, useTheme } from '@/components/theme';
+import { glassChip, glassChipText } from '@/components/work/FilterChips';
 import { useApp } from '@/lib/AppContext';
 import {
   applyFilter,
@@ -110,7 +111,7 @@ export default function InboxScreen() {
       <View style={styles.center}>
         <Text style={[styles.emptyText, { color: theme.danger }]}>{online ? error : 'You’re offline. The Inbox loads when your box is reachable.'}</Text>
         <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}>
-          <Text style={{ color: theme.link, fontWeight: '600', fontSize: 16 }}>Retry</Text>
+          <Text style={{ color: theme.link, ...font('600'), fontSize: 16 }}>Retry</Text>
         </Pressable>
       </View>
     ) : (
@@ -145,7 +146,7 @@ export default function InboxScreen() {
   }
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ title: 'Inbox' }} />
       <ConnectionBanner />
       <View style={styles.chips} accessibilityRole="tablist">
@@ -162,10 +163,10 @@ export default function InboxScreen() {
               onPress={() => setFilter(f.key)}
               style={[
                 styles.chip,
-                { backgroundColor: active ? theme.accent : theme.surface, borderColor: active ? theme.accent : theme.border },
+                glassChip(theme, active),
               ]}
             >
-              <Text style={{ color: active ? theme.accentText : theme.text, fontWeight: '600', fontSize: 14 }}>
+              <Text style={[styles.chipText, glassChipText(theme, active)]}>
                 {f.label}
                 {n ? ` · ${n}` : ''}
               </Text>
@@ -180,12 +181,13 @@ export default function InboxScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  chip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 7 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 6 },
+  chip: { borderWidth: 1, borderRadius: radii.chip, height: sizes.chip, paddingHorizontal: 16, justifyContent: 'center' },
+  chipText: { fontSize: 15, ...font('400') },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   list: { paddingBottom: 24 },
   emptyList: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  emptyText: { fontSize: 15, textAlign: 'center', lineHeight: 21 },
-  stale: { fontSize: 13, paddingHorizontal: 16, paddingBottom: 6 },
+  emptyText: { ...typography.body, textAlign: 'center', lineHeight: 21 },
+  stale: { ...typography.meta, paddingHorizontal: 20, paddingBottom: 6 },
   retry: { padding: 16 },
 });

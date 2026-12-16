@@ -18,7 +18,7 @@ import { getPage, isReadOnly, isStale, isUnavailable, savePage, type Stale, type
 import { apply, type FormatKind, type Sel } from '@/lib/wikiFormat';
 import { toggleTaskLine } from '@/lib/wikiTasks';
 import { Sheet } from './Sheet';
-import { useTheme } from './theme';
+import { font, useTheme } from './theme';
 
 export const AUTOSAVE_MS = 1500;
 
@@ -269,7 +269,7 @@ export function WikiEditor({ doc }: { doc: WikiDoc }) {
       <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={[styles.toolbar, { borderColor: theme.border }]}>
         {TOOLS.map((t) => (
           <Pressable key={t.kind} onPress={() => tool(t.kind)} accessibilityRole="button" accessibilityLabel={t.label} style={styles.tool} hitSlop={4}>
-            <Text style={{ color: theme.text, fontSize: 15, fontWeight: t.kind === 'bold' ? '800' : '600', fontStyle: t.kind === 'italic' ? 'italic' : 'normal' }}>{t.glyph}</Text>
+            <Text style={{ color: theme.text, fontSize: 15, ...font(t.kind === 'bold' ? '700' : '600'), fontStyle: t.kind === 'italic' ? 'italic' : 'normal' }}>{t.glyph}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -309,9 +309,9 @@ function Btn({ label, onPress, primary }: { label: string; onPress: () => void; 
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={[styles.btn, { backgroundColor: primary ? theme.accent : theme.surface, borderColor: theme.border }]}
+      style={[styles.btn, { backgroundColor: primary ? theme.accent : theme.surface, borderColor: primary ? theme.accent : theme.chipBorder }]}
     >
-      <Text style={{ color: primary ? theme.accentText : theme.text, fontSize: 16, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ color: primary ? theme.accentText : theme.text, fontSize: 16, ...font('600') }}>{label}</Text>
     </Pressable>
   );
 }
@@ -333,9 +333,9 @@ export function ConflictSheet({ doc }: { doc: WikiDoc }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   toolbar: { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth },
-  tool: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  status: { fontSize: 12, paddingHorizontal: 16, paddingVertical: 4 },
+  tool: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: 12 },
+  status: { fontSize: 12, paddingHorizontal: 16, paddingVertical: 4, ...font('400') },
   input: { flex: 1, fontSize: 16, lineHeight: 23, paddingHorizontal: 16, paddingBottom: 24, fontFamily: 'monospace' },
-  btn: { minHeight: 48, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  sheetBody: { fontSize: 14, lineHeight: 20 },
+  btn: { minHeight: 50, borderRadius: 25, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
+  sheetBody: { fontSize: 14, lineHeight: 20, ...font('400') },
 });

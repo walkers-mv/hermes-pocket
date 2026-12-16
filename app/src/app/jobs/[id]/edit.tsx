@@ -49,7 +49,7 @@ export default function EditJobScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={[styles.flex, { backgroundColor: theme.bg }]} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={90}>
       <Stack.Screen options={{ title: 'Edit job' }} />
       {error ? (
         <Text style={[styles.pad, { color: theme.danger }]}>{error}</Text>

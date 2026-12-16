@@ -6,7 +6,8 @@ import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Badge } from '@/components/JobBadge';
 import { DeliverySelector } from '@/components/JobForm';
 import { RunHistory } from '@/components/JobRunHistory';
-import { useTheme, type Theme } from '@/components/theme';
+import { GlassCard } from '@/components/glass';
+import { font, radii, sizes, type Theme, typography, useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import {
   deliverLabel,
@@ -116,7 +117,7 @@ export default function JobDetailScreen() {
 
   const s = styles(theme);
   return (
-    <View style={[s.flex, { backgroundColor: theme.bg }]}>
+    <View style={s.flex}>
       <Stack.Screen
         options={{
           title: job?.name ?? 'Job',
@@ -127,7 +128,7 @@ export default function JobDetailScreen() {
                   hitSlop={10}
                   accessibilityRole="button"
                 >
-                  <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Edit</Text>
+                  <Text style={{ color: theme.link, fontSize: 16, ...font('600') }}>Edit</Text>
                 </Pressable>
               )
             : undefined,
@@ -161,7 +162,8 @@ export default function JobDetailScreen() {
             </Text>
             <Badge badge={jobBadge(job)} />
           </View>
-          <Field label="Schedule" value={job.scheduleDisplay} theme={theme} />
+          <GlassCard style={s.fields}>
+          <Field label="Schedule" value={job.scheduleDisplay} theme={theme} first />
           <Field
             label="Next run"
             value={job.paused ? 'Paused' : job.nextRunAt ? `${formatWhen(job.nextRunAt)} (${untilText(job.nextRunAt)})` : '—'}
@@ -170,11 +172,12 @@ export default function JobDetailScreen() {
           <Field label="Last run" value={job.lastRunAt ? formatWhen(job.lastRunAt) : 'Never'} theme={theme} />
           {deliverLabel(job.deliver) ? <Field label="Hermes delivers to" value={deliverLabel(job.deliver)!} theme={theme} /> : null}
           {job.skills.length ? <Field label="Skills" value={job.skills.join(', ')} theme={theme} /> : null}
+          </GlassCard>
 
           {job.lastError ? (
             <View style={s.errBox} testID="last-error">
               <Text style={[s.errTitle, { color: theme.danger }]}>Last error</Text>
-              <Text style={{ color: theme.text }} selectable>
+              <Text style={s.body} selectable>
                 {job.lastError}
               </Text>
             </View>
@@ -182,7 +185,7 @@ export default function JobDetailScreen() {
           {job.lastDeliveryError ? (
             <View style={s.errBox}>
               <Text style={[s.errTitle, { color: theme.warnText }]}>Last delivery error</Text>
-              <Text style={{ color: theme.text }} selectable>
+              <Text style={s.body} selectable>
                 {job.lastDeliveryError}
               </Text>
             </View>
@@ -213,7 +216,7 @@ export default function JobDetailScreen() {
           <DeliverySelector value={job.appDelivery} onChange={setDelivery} />
 
           <Text style={s.section}>Prompt</Text>
-          <Text style={{ color: job.prompt ? theme.text : theme.textDim, fontSize: 15, lineHeight: 21 }} selectable>
+          <Text style={[s.body, { color: job.prompt ? theme.text : theme.textDim, lineHeight: 21 }]} selectable>
             {job.prompt || '(no prompt; runs its skills)'}
           </Text>
 
@@ -225,11 +228,11 @@ export default function JobDetailScreen() {
   );
 }
 
-function Field({ label, value, theme }: { label: string; value: string; theme: Theme }) {
+function Field({ label, value, theme, first }: { label: string; value: string; theme: Theme; first?: boolean }) {
   return (
-    <View style={{ marginTop: 10 }}>
-      <Text style={{ color: theme.textDim, fontSize: 13 }}>{label}</Text>
-      <Text style={{ color: theme.text, fontSize: 15 }} selectable>
+    <View style={{ marginTop: first ? 0 : 12, gap: 2 }}>
+      <Text style={[typography.meta, { color: theme.textDim }]}>{label}</Text>
+      <Text style={[typography.body, { color: theme.text }]} selectable>
         {value}
       </Text>
     </View>
@@ -253,14 +256,14 @@ function ActionButton({
     <Pressable
       onPress={onPress}
       disabled={busy}
-      style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, backgroundColor: theme.surfaceAlt }}
+      style={({ pressed }) => ({ flex: 1, alignItems: 'center', justifyContent: 'center', height: sizes.iconButton, borderRadius: radii.iconButton, borderWidth: 1, borderColor: theme.chipBorder, backgroundColor: pressed ? theme.surfaceAlt : theme.surface })}
       accessibilityRole="button"
       accessibilityState={{ busy }}
     >
       {busy ? (
         <ActivityIndicator size="small" color={theme.textDim} />
       ) : (
-        <Text style={{ color: destructive ? theme.danger : theme.text, fontWeight: '600' }}>{label}</Text>
+        <Text style={{ color: destructive ? theme.danger : theme.text, fontSize: 15, ...font('600') }}>{label}</Text>
       )}
     </Pressable>
   );
@@ -269,12 +272,14 @@ function ActionButton({
 const styles = (t: Theme) =>
   StyleSheet.create({
     flex: { flex: 1 },
-    pad: { padding: 16, paddingBottom: 48 },
+    pad: { padding: 20, paddingBottom: 48 },
     top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    title: { color: t.text, fontSize: 20, fontWeight: '600', flexShrink: 1 },
-    errBox: { marginTop: 14, padding: 12, borderRadius: 10, backgroundColor: t.surface },
-    errTitle: { fontWeight: '600', marginBottom: 4 },
+    title: { color: t.text, ...typography.heading, fontSize: 24, letterSpacing: -0.5, flexShrink: 1 },
+    fields: { marginTop: 16 },
+    body: { color: t.text, ...typography.body },
+    errBox: { marginTop: 14, padding: 14, borderRadius: radii.input, borderWidth: 1, borderColor: t.border, backgroundColor: t.surface },
+    errTitle: { ...font('600'), marginBottom: 4 },
     actions: { flexDirection: 'row', gap: 8, marginTop: 18 },
-    notice: { marginTop: 8, fontSize: 13 },
-    section: { color: t.textDim, fontSize: 13, fontWeight: '600', marginTop: 24, marginBottom: 8, textTransform: 'uppercase' },
+    notice: { marginTop: 8, ...typography.meta },
+    section: { color: t.textDim, ...typography.sectionLabel, marginTop: 28, marginBottom: 10 },
   });

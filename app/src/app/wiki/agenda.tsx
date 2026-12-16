@@ -11,7 +11,7 @@ import { router, Stack } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { useTheme } from '@/components/theme';
+import { font, radii, typography, useTheme } from '@/components/theme';
 import { AlarmsLateBanner, NotificationsOffBanner } from '@/components/WikiSync';
 import { useApp } from '@/lib/AppContext';
 import { relativeTime } from '@/lib/time';
@@ -86,7 +86,7 @@ export default function AgendaScreen() {
   };
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ title: 'Agenda' }} />
       <ConnectionBanner />
       <AlarmsLateBanner />
@@ -129,11 +129,11 @@ export default function AgendaScreen() {
                     accessibilityState={{ checked: false, disabled: !online || busy !== null }}
                     accessibilityLabel={`Done: ${t.text}`}
                     testID={`agenda-tick-${t.key}`}
-                    style={[styles.box, { borderColor: online ? theme.accent : theme.border, opacity: busy === t.key ? 0.4 : 1 }]}
+                    style={[styles.box, { borderColor: online ? theme.link : theme.border, opacity: busy === t.key ? 0.4 : 1 }]}
                   />
                   <Pressable onPress={() => openPage(t)} style={styles.flex} accessibilityRole="link" testID={`agenda-open-${t.key}`}>
-                    <Text style={{ color: theme.text, fontSize: 16 }}>{t.text}</Text>
-                    <Text style={{ color: theme.textDim, fontSize: 13, marginTop: 2 }}>
+                    <Text style={{ color: theme.text, fontSize: 16, ...font('400') }}>{t.text}</Text>
+                    <Text style={{ color: theme.textDim, fontSize: 13, marginTop: 2, ...font('400') }}>
                       {[when(t, today), t.pageTitle].filter(Boolean).join(' · ')}
                     </Text>
                   </Pressable>
@@ -149,11 +149,11 @@ export default function AgendaScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingBottom: 32 },
-  synced: { fontSize: 13, paddingVertical: 10 },
-  notice: { fontSize: 13, lineHeight: 18, padding: 10, borderRadius: 8, marginBottom: 8 },
-  empty: { fontSize: 14, lineHeight: 20, textAlign: 'center', padding: 32 },
-  heading: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 18, marginBottom: 6 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  box: { width: 24, height: 24, borderRadius: 5, borderWidth: 2, marginTop: 1 },
+  content: { paddingHorizontal: 20, paddingBottom: 32 },
+  synced: { fontSize: 13, paddingVertical: 10, ...font('400') },
+  notice: { fontSize: 13, lineHeight: 18, padding: 12, borderRadius: radii.input, overflow: 'hidden', marginBottom: 8, ...font('400') },
+  empty: { fontSize: 14, lineHeight: 20, textAlign: 'center', padding: 32, ...font('400') },
+  heading: { ...typography.sectionLabel, marginTop: 22, marginBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  box: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, marginTop: 1 },
 });

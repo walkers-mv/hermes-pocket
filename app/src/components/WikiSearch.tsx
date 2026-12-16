@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import type { BridgeClient } from '@/lib/api';
 import { errorText, isUnavailable, SEARCH_MIN, searchWiki, type SearchHit, type WikiNode, type WikiRoot } from '@/lib/wiki';
 import { wikiCache } from '@/lib/wikiCache';
-import { useTheme } from './theme';
+import { font, radii, sizes, useTheme } from './theme';
 
 export const SEARCH_DEBOUNCE_MS = 300;
 const OFFLINE_LIMIT = 50;
@@ -79,7 +79,7 @@ export function WikiSearchField({ value, onChange }: { value: string; onChange: 
       />
       {value ? (
         <Pressable onPress={() => onChange('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search" testID="wiki-search-clear">
-          <Text style={{ color: theme.textDim, fontSize: 18 }}>×</Text>
+          <Text style={{ color: theme.textDim, fontSize: 18, ...font('400') }}>×</Text>
         </Pressable>
       ) : null}
     </View>
@@ -113,10 +113,10 @@ export function WikiSearchResults({ result, roots }: { result: Result | null; ro
             testID={`wiki-hit-${h.id}`}
             style={[styles.hit, { borderTopColor: theme.border }]}
           >
-            <Text style={{ color: theme.text, fontSize: 16, fontWeight: '600' }}>{h.title}</Text>
-            <Text style={{ color: theme.textDim, fontSize: 12, marginTop: 2 }}>{rootTitle(h.root)}</Text>
+            <Text style={{ color: theme.text, fontSize: 16, ...font('600') }}>{h.title}</Text>
+            <Text style={{ color: theme.textDim, fontSize: 12, marginTop: 2, ...font('400') }}>{rootTitle(h.root)}</Text>
             {h.snippet ? (
-              <Text style={{ color: theme.textDim, fontSize: 14, marginTop: 4 }} numberOfLines={3}>
+              <Text style={{ color: theme.textDim, fontSize: 14, marginTop: 4, ...font('400') }} numberOfLines={3}>
                 {h.snippet}
               </Text>
             ) : null}
@@ -128,10 +128,10 @@ export function WikiSearchResults({ result, roots }: { result: Result | null; ro
 }
 
 const styles = StyleSheet.create({
-  field: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginTop: 8, marginBottom: 4, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12 },
-  input: { flex: 1, minHeight: 44, fontSize: 16 },
-  list: { paddingHorizontal: 16, paddingBottom: 32 },
-  hit: { paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  note: { fontSize: 13, lineHeight: 18, padding: 10, borderRadius: 8, marginVertical: 6 },
+  field: { flexDirection: 'row', alignItems: 'center', height: sizes.input, marginHorizontal: 20, marginTop: 10, marginBottom: 4, borderWidth: 1, borderRadius: radii.input, paddingHorizontal: 16 },
+  input: { flex: 1, minHeight: 44, fontSize: 16, ...font('400') },
+  list: { paddingHorizontal: 20, paddingBottom: 32 },
+  hit: { paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  note: { fontSize: 13, lineHeight: 18, padding: 12, borderRadius: radii.input, overflow: 'hidden', marginVertical: 6, ...font('400') },
   pad: { padding: 32 },
 });

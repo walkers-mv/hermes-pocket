@@ -16,7 +16,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { useTheme } from '@/components/theme';
+import { font, useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import {
   confirmSheet,
@@ -125,7 +125,7 @@ export default function ArtifactScreen() {
   };
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ title: id?.replace(/\.html?$/, '') ?? 'Artifact' }} />
       {error ? (
         <View style={styles.center}>
@@ -135,7 +135,7 @@ export default function ArtifactScreen() {
             accessibilityRole="button"
             style={styles.retry}
           >
-            <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
+            <Text style={{ color: theme.link, ...font('600') }}>Try again</Text>
           </Pressable>
         </View>
       ) : !url ? (
@@ -194,9 +194,9 @@ export default function ArtifactScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  msg: { fontSize: 15, textAlign: 'center' },
+  msg: { fontSize: 15, textAlign: 'center', ...font('400') },
   retry: { marginTop: 12, padding: 8 },
-  hint: { fontSize: 12, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, opacity: 0.8 },
+  hint: { fontSize: 12, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, opacity: 0.8, ...font('400') },
   toastWrap: { position: 'absolute', left: 16, right: 16, bottom: 48, alignItems: 'center' },
-  toast: { fontSize: 14, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, overflow: 'hidden' },
+  toast: { fontSize: 14, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, overflow: 'hidden', ...font('400') },
 });

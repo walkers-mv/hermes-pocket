@@ -17,7 +17,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { InboxCard } from '@/components/inbox/InboxCard';
 import { useInboxClient } from '@/components/inbox/useInboxClient';
-import { useTheme } from '@/components/theme';
+import { RimEdge } from '@/components/glass';
+import { font, radii, typography, useTheme } from '@/components/theme';
 import { FilterChips, type Chip } from '@/components/work/FilterChips';
 import {
   chipCounts,
@@ -314,33 +315,36 @@ export default function WorkScreen() {
         return (
           <Section key={s} testID="work-section-inbox">
             <SectionHead title="Inbox" />
-            {inbox === null ? (
-              inboxError && online ? (
-                <ErrorLine text="Couldn’t load the Inbox." onRetry={() => void loadInbox()} testID="work-inbox-error" />
-              ) : (
-                <EmptyLine text={online ? 'Loading the Inbox…' : offlineText('The Inbox loads')} testID="work-inbox-loading" />
-              )
-            ) : inboxList.length === 0 ? (
-              <EmptyLine text={view === 'inbox' ? 'Your Inbox is empty.' : 'Nothing new.'} />
-            ) : null}
-            <View style={styles.cards}>
-              {inboxList.map((item) => (
-                <InboxCard
-                  key={item.eventId}
-                  item={item}
-                  onPress={() => openInbox(item)}
-                  onOpenChat={item.sessionId ? () => router.push({ pathname: '/session/[id]', params: { id: item.sessionId! } }) : undefined}
-                  onAnswered={() => {
-                    if (item.readAt === null) {
-                      markReadLocally(item);
-                      inboxClient?.markRead(item.eventId).catch(() => {});
-                    }
-                    void refreshPulse();
-                  }}
-                />
-              ))}
-            </View>
-            <MoreRow label="All notifications" onPress={() => router.push('/inbox')} testID="work-inbox" />
+            {/* The screen's one glowing edge (glass board G2): the Inbox panel. */}
+            <RimEdge radius={radii.card} contentStyle={styles.inboxPanel}>
+              {inbox === null ? (
+                inboxError && online ? (
+                  <ErrorLine text="Couldn’t load the Inbox." onRetry={() => void loadInbox()} testID="work-inbox-error" />
+                ) : (
+                  <EmptyLine text={online ? 'Loading the Inbox…' : offlineText('The Inbox loads')} testID="work-inbox-loading" />
+                )
+              ) : inboxList.length === 0 ? (
+                <EmptyLine text={view === 'inbox' ? 'Your Inbox is empty.' : 'Nothing new.'} />
+              ) : null}
+              <View style={[styles.cards, inboxList.length > 0 && styles.cardsFilled]}>
+                {inboxList.map((item) => (
+                  <InboxCard
+                    key={item.eventId}
+                    item={item}
+                    onPress={() => openInbox(item)}
+                    onOpenChat={item.sessionId ? () => router.push({ pathname: '/session/[id]', params: { id: item.sessionId! } }) : undefined}
+                    onAnswered={() => {
+                      if (item.readAt === null) {
+                        markReadLocally(item);
+                        inboxClient?.markRead(item.eventId).catch(() => {});
+                      }
+                      void refreshPulse();
+                    }}
+                  />
+                ))}
+              </View>
+              <MoreRow label="All notifications" onPress={() => router.push('/inbox')} testID="work-inbox" />
+            </RimEdge>
           </Section>
         );
       case 'upnext':
@@ -388,7 +392,7 @@ export default function WorkScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: theme.bg }]} testID="work-screen">
+    <SafeAreaView edges={['top']} style={styles.flex} testID="work-screen">
       <View style={styles.header}>
         <Text style={[styles.h1, { color: theme.text }]} accessibilityRole="header">
           Work
@@ -398,8 +402,8 @@ export default function WorkScreen() {
           accessibilityRole="button"
           accessibilityLabel="New job"
           testID="work-new-job"
-          hitSlop={{ top: 4, bottom: 4 }} // 36dp pill (wireframe), 44dp to touch
-          style={({ pressed }) => [styles.newJob, { borderColor: theme.chipBorder }, pressed && { backgroundColor: theme.surface }]}
+          hitSlop={{ top: 4, bottom: 4 }} // 42dp pill (glass board G2), 50dp to touch
+          style={({ pressed }) => [styles.newJob, { borderColor: theme.chipBorder, backgroundColor: pressed ? theme.surfaceAlt : theme.surface }]}
         >
           <Text style={[styles.newJobText, { color: theme.text }]}>+ New job</Text>
         </Pressable>
@@ -428,11 +432,13 @@ export default function WorkScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 5 },
-  h1: { fontSize: 24, fontWeight: '700' },
-  newJob: { height: 36, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
-  newJobText: { fontSize: 13 },
-  content: { paddingTop: 4, paddingBottom: 32 },
-  cards: { gap: 10, marginBottom: 4 },
-  hint: { fontSize: 12, paddingHorizontal: 16, marginBottom: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 22, paddingBottom: 6 },
+  h1: { ...typography.title },
+  newJob: { height: 42, borderRadius: 21, borderWidth: 1, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  newJobText: { fontSize: 15, ...font('500') },
+  content: { paddingTop: 10, paddingBottom: 32 },
+  inboxPanel: { paddingHorizontal: 16, paddingVertical: 4 },
+  cards: { gap: 10 },
+  cardsFilled: { paddingTop: 12, paddingBottom: 4 },
+  hint: { ...typography.meta, paddingHorizontal: 20, marginBottom: 12 },
 });

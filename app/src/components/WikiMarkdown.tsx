@@ -21,7 +21,7 @@ import { useMarkdown } from 'react-native-marked';
 import { parseTasks, type WikiTask } from '@/lib/wikiTasks';
 import { linkifyWikilinks } from '@/lib/wikiTree';
 import { SafeRenderer } from './SafeRenderer';
-import { useTheme, type Theme } from './theme';
+import { font, type Theme, useTheme } from './theme';
 
 type Resolve = (target: string) => { id: string } | null;
 
@@ -31,7 +31,7 @@ class WikiRenderer extends SafeRenderer {
     theme: Theme,
     private readonly onOpen: (id: string) => void,
   ) {
-    super(theme.accent);
+    super(theme.link);
   }
   link(children: string | ReactNode[], href: string, styles?: TextStyle, title?: string): ReactNode {
     const wiki = href.startsWith('wikilink:') ? href.slice('wikilink:'.length) : null;
@@ -62,10 +62,18 @@ const Chunk = memo(function Chunk({ value, onOpen }: { value: string; onOpen: (i
   const elements = useMarkdown(value, {
     renderer,
     colorScheme: theme.dark ? 'dark' : 'light',
-    theme: { colors: { text: theme.text, link: theme.accent, border: theme.border, code: theme.code } },
+    theme: { colors: { text: theme.text, link: theme.link, border: theme.border, code: theme.code } },
     styles: {
-      text: { fontSize: 16, lineHeight: 23, color: theme.text },
+      text: { fontSize: 16, lineHeight: 23, color: theme.text, ...font('400') },
       paragraph: { marginVertical: 4 },
+      // Inter: the weight is the family (Android ignores fontWeight on a custom font).
+      strong: font('700'),
+      h1: font('700'),
+      h2: font('700'),
+      h3: font('600'),
+      h4: font('600'),
+      h5: font('600'),
+      h6: font('600'),
       codespan: { fontFamily: 'monospace', fontSize: 14, backgroundColor: theme.code },
     },
   });
@@ -135,7 +143,7 @@ export function WikiMarkdown({
               hitSlop={8}
               style={[styles.box, { borderColor: p.task.done ? theme.accent : theme.textDim, backgroundColor: p.task.done ? theme.accent : 'transparent' }]}
             >
-              {p.task.done ? <Text style={{ color: theme.accentText, fontSize: 13, fontWeight: '700' }}>✓</Text> : null}
+              {p.task.done ? <Text style={{ color: theme.accentText, fontSize: 13, ...font('700') }}>✓</Text> : null}
             </Pressable>
             <View style={styles.flex}>
               {p.inline ? <Chunk value={p.inline} onOpen={onOpenPage} /> : null}
@@ -152,5 +160,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1, opacity: 1 },
   task: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginVertical: 2 },
   box: { width: 22, height: 22, borderRadius: 5, borderWidth: 2, marginTop: 5, alignItems: 'center', justifyContent: 'center' },
-  when: { fontSize: 12, marginTop: -2, marginBottom: 2 },
+  when: { fontSize: 12, marginTop: -2, marginBottom: 2, ...font('400') },
 });

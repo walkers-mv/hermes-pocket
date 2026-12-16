@@ -12,7 +12,8 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { useTheme } from '@/components/theme';
+import { cardStyle } from '@/components/glass';
+import { font, radii, typography, useTheme } from '@/components/theme';
 import { ConflictSheet, statusAction, statusText, useWikiDoc, WikiEditor } from '@/components/WikiEditor';
 import { WikiMarkdown } from '@/components/WikiMarkdown';
 import { useApp } from '@/lib/AppContext';
@@ -115,16 +116,16 @@ export default function WikiPageScreen() {
   const headerRight = () =>
     editing ? (
       <Pressable onPress={done} hitSlop={10} accessibilityRole="button" accessibilityLabel="Done editing" testID="wiki-done">
-        <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Done</Text>
+        <Text style={{ color: theme.link, fontSize: 16, ...font('600') }}>Done</Text>
       </Pressable>
     ) : canEdit ? (
       <Pressable onPress={() => setEditing(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit page" testID="wiki-edit">
-        <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Edit</Text>
+        <Text style={{ color: theme.link, fontSize: 16, ...font('600') }}>Edit</Text>
       </Pressable>
     ) : null;
 
   return (
-    <View style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <View style={styles.flex}>
       <Stack.Screen options={{ title: page?.title ?? '', headerRight }} />
       <ConnectionBanner />
       {!online && page ? (
@@ -154,7 +155,7 @@ export default function WikiPageScreen() {
           {crumbs.length ? (
             <View style={styles.crumbs} accessibilityRole="header">
               {crumbs.map((c) => (
-                <Text key={c.id} style={{ color: theme.link, fontSize: 13 }} onPress={() => open(c.id)} accessibilityRole="link">
+                <Text key={c.id} style={{ color: theme.link, fontSize: 13, ...font('400') }} onPress={() => open(c.id)} accessibilityRole="link">
                   {c.title} ›{' '}
                 </Text>
               ))}
@@ -165,13 +166,13 @@ export default function WikiPageScreen() {
           </Text>
           {doc.status !== 'saved' ? (
             <Pressable onPress={statusAction(doc)} disabled={!statusAction(doc)} testID="wiki-save-status">
-              <Text style={{ color: doc.status === 'failed' ? theme.danger : theme.textDim, fontSize: 12 }}>{statusText(doc)}</Text>
+              <Text style={{ color: doc.status === 'failed' ? theme.danger : theme.textDim, fontSize: 12, ...font('400') }}>{statusText(doc)}</Text>
             </Pressable>
           ) : null}
           {doc.text.trim() ? (
             <WikiMarkdown body={doc.text} resolve={resolve} onOpenPage={open} onToggleTask={canEdit ? doc.toggleLine : null} />
           ) : (
-            <Text style={{ color: theme.textDim, fontSize: 15 }}>{canEdit ? 'Empty page. Tap Edit to write.' : 'Empty page.'}</Text>
+            <Text style={{ color: theme.textDim, fontSize: 15, ...font('400') }}>{canEdit ? 'Empty page. Tap Edit to write.' : 'Empty page.'}</Text>
           )}
           {!page.writable ? (
             <Pressable
@@ -179,10 +180,10 @@ export default function WikiPageScreen() {
               disabled={!online || asking}
               accessibilityRole="button"
               testID="wiki-ask-hermes"
-              style={[styles.ask, { borderColor: theme.border, opacity: online ? 1 : 0.5 }]}
+              style={[cardStyle(theme, radii.input), styles.ask, { opacity: online ? 1 : 0.5 }]}
             >
-              <Text style={{ color: theme.link, fontSize: 15, fontWeight: '600' }}>Ask Hermes to edit</Text>
-              <Text style={{ color: theme.textDim, fontSize: 12, marginTop: 2 }}>Read-only on the phone; Hermes follows this wiki’s rules.</Text>
+              <Text style={{ color: theme.link, fontSize: 15, ...font('600') }}>Ask Hermes to edit</Text>
+              <Text style={{ color: theme.textDim, fontSize: 12, marginTop: 2, ...font('400') }}>Read-only on the phone; Hermes follows this wiki’s rules.</Text>
             </Pressable>
           ) : null}
           <Text style={[styles.details, { color: theme.textDim, borderTopColor: theme.border }]} testID="wiki-details" selectable>
@@ -206,11 +207,11 @@ function cachedTrees(): Record<string, WikiNode[] | undefined> {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  body: { padding: 16, paddingBottom: 40 },
-  pad: { padding: 24, fontSize: 14, lineHeight: 20 },
+  body: { padding: 20, paddingBottom: 40 },
+  pad: { padding: 24, fontSize: 14, lineHeight: 20, ...font('400') },
   crumbs: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 4 },
-  title: { fontSize: 24, fontWeight: '700', marginBottom: 8 },
-  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingVertical: 10 },
-  ask: { marginTop: 20, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10 },
-  details: { marginTop: 24, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, fontSize: 12 },
+  title: { ...typography.title, fontSize: 28, marginBottom: 10 },
+  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingVertical: 10, ...font('400') },
+  ask: { marginTop: 20, padding: 16 },
+  details: { marginTop: 24, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, fontSize: 12, ...font('400') },
 });
