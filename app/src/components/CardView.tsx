@@ -251,7 +251,11 @@ function ApprovalCard({ card, online, approval }: { card: Card; online: boolean;
     nowSec: now,
   });
   const live = canAnswer(view) && online && !!approval;
-  const buttons = approvalButtons(card);
+  // N2: a bound approval always offers Deny, even if the card's action list left it out.
+  // Approve appears only when the bridge offered it (and is gated below).
+  const offered = approvalButtons(card);
+  const buttons =
+    card.approval && !offered.some((b) => b.choice === 'deny') ? [...offered, { id: 'deny', label: 'Deny', choice: 'deny' as const }] : offered;
   const done = view.status === 'resolved' || view.status === 'expired' || view.status === 'closed';
   // F1/F2: the shared rule. Approve needs the whole structured command; the fallback text
   // (shown above) is display-only, so a card without one offers Deny alone.

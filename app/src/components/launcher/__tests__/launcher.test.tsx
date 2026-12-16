@@ -19,7 +19,7 @@ import { MAX_LAUNCHER_PROMPTS, PromptGrid } from '@/components/launcher/PromptGr
 import { RecentChips } from '@/components/launcher/RecentChips';
 import { StartScreenSetting } from '@/components/launcher/StartScreenSetting';
 import { StatusPill } from '@/components/launcher/StatusPill';
-import type { Card } from '@/lib/cards';
+import { parseCard, type Card } from '@/lib/cards';
 import type { ChatSession } from '@/lib/chatlist';
 import type { SavedPrompt } from '@/lib/commands';
 import { getStartScreen, resetLaunchStateForTests } from '@/lib/launch';
@@ -538,6 +538,19 @@ describe('validateVoiceApproval (R1/R2/R4)', () => {
   it('accepts bound once and deny with a complete structured command', () => {
     expect(validateVoiceApproval(baseCard(), 's1', 'once')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
     expect(validateVoiceApproval(baseCard(), 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
+  });
+
+  it('N2: a bound card parsed with no actions still takes deny', () => {
+    const bare = parseCard({
+      v: 1,
+      id: 'c_ap_bare',
+      kind: 'approval',
+      author: 'bridge',
+      text: 'Approval needed.',
+      actions: [],
+      approval: { run_id: 'run_1', approval_id: VALID_APR_ID, command: 'ls', command_complete: true },
+    })!;
+    expect(validateVoiceApproval(bare, 's1', 'deny')).toEqual({ ok: true, runId: 'run_1', approvalId: VALID_APR_ID });
   });
 
   it('R2: rejects choices other than once or deny', () => {

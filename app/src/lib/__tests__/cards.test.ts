@@ -250,3 +250,30 @@ describe('decodeActionPayload', () => {
     expect(decodeActionPayload(raw([0x41, 0xe2, 0x82, 0xac]))).toBe('A€');
   });
 });
+
+describe('N2: bound approval from the structured fields alone', () => {
+  const AID = '0123456789abcdef0123456789abcdef';
+  const base = { v: 1, id: 'c_ap_n2', kind: 'approval', author: 'bridge', text: 'Approval needed.' };
+  it('no actions, structured run_id + approval_id → bound, with its fields', () => {
+    const c = parseCard({ ...base, actions: [], expires_at: 100, approval: { run_id: 'run_1', approval_id: AID, command: 'ls', command_complete: true, description: 'List' } })!;
+    expect(c.approval).toEqual({ runId: 'run_1', approvalId: AID, expiresAt: 100, command: 'ls', description: 'List', commandComplete: true, trigger: null });
+    expect(c.buttons).toEqual([]);
+  });
+  it('missing actions works the same', () => {
+    expect(parseCard({ ...base, approval: { run_id: 'run_1', approval_id: AID } })!.approval).toMatchObject({ runId: 'run_1', approvalId: AID });
+  });
+  it.each([
+    ['no approval_id', { run_id: 'run_1' }],
+    ['bad approval_id', { run_id: 'run_1', approval_id: 'short' }],
+    ['bad run_id', { run_id: 'bad id/..', approval_id: AID }],
+    ['no run_id', { approval_id: AID }],
+  ])('%s → not bound', (_n, approval) => {
+    expect(parseCard({ ...base, actions: [], approval })!.approval).toBeNull();
+  });
+  it('an agent-authored card never becomes an approval', () => {
+    expect(parseCard({ ...base, author: 'agent', actions: [], approval: { run_id: 'run_1', approval_id: AID } })!.approval).toBeNull();
+  });
+  it('a non-approval bridge card never becomes an approval', () => {
+    expect(parseCard({ ...base, kind: 'custom', actions: [], approval: { run_id: 'run_1', approval_id: AID } })!.approval).toBeNull();
+  });
+});
