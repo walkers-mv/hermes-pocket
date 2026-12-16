@@ -273,7 +273,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, maxHeight
   const title = model.description.trim() || 'Run a shell command';
   const bounded = variant === 'docked' && maxHeight !== undefined;
   const command = (
-    <Text selectable testID={`${testID}-command`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
+    <Text selectable testID={`${testID}-command`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border }]}>
       {model.command}
     </Text>
   );
@@ -360,9 +360,9 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, maxHeight
       accessibilityLiveRegion="polite"
       style={[
         variant === 'full' ? [cardStyle(theme), styles.full] : styles.docked,
-        // Docked owns the attention look (A2 wireframe): badge border while it needs you. It floats
+        // Docked owns the attention look (A2 wireframe): a translucent amber edge (warnEdge) while it needs you. It floats
         // over the chat, so it takes the near-opaque sheet fill; `full` is a glass card.
-        variant === 'docked' && { borderColor: !done ? theme.badge : theme.cardEdge, backgroundColor: theme.sheet },
+        variant === 'docked' && { borderColor: !done ? theme.warnEdge : theme.cardEdge, backgroundColor: theme.sheet },
         bounded && { maxHeight },
       ]}
     >
@@ -452,7 +452,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, maxHeight
                 </Text>
               )}
               <Text style={[styles.sheetLabel, { color: theme.textDim }]}>New rule · Auto</Text>
-              <Text selectable testID={`${testID}-always-glob`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
+              <Text selectable testID={`${testID}-always-glob`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border }]}>
                 {always.glob}
               </Text>
               <Text style={[styles.sheetText, { color: theme.text }]}>{APPROVAL_COPY.alwaysBody}</Text>
@@ -514,9 +514,10 @@ const styles = StyleSheet.create({
   headerTap: { minHeight: 44, marginVertical: -10 },
   headerTitle: { flex: 1 },
   headerText: { ...youText.meta, fontSize: 12 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flex: 1, fontSize: 15, ...font('600') },
-  rule: { fontSize: 12, maxWidth: '50%', ...font('400') },
+  // The rule line stacks full-width under the title (no squeeze beside a long title).
+  titleRow: { gap: 4 },
+  title: { fontSize: 15, ...font('600') },
+  rule: { fontSize: 12, ...font('400') },
   mono: { ...youText.mono, fontSize: 12, lineHeight: 17, borderRadius: 12, borderWidth: 1, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 10 },
   monoSmall: { ...youText.mono, fontSize: 11 },
   buttons: { flexDirection: 'row', gap: 8 },

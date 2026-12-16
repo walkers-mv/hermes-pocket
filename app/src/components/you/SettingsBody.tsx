@@ -371,7 +371,7 @@ export function Row({ label, theme, mono, dot, children }: { label: string; them
     <View style={styles.row}>
       <Text style={[youText.rowLabel, { color: theme.textDim }]}>{label}</Text>
       <View style={styles.rowValueLine}>
-        {dot ? <StatusDot color={dot} /> : null}
+        {dot ? <StatusDot color={dot} glow={dot === theme.accent} /> : null}
         <Text style={[youText.rowValue, styles.rowValueText, { color: theme.text }, mono && [styles.mono, styles.monoValue]]} selectable>
           {children}
         </Text>
@@ -384,13 +384,13 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40 },
   section: { marginBottom: 22 },
-  card: { paddingHorizontal: 16, paddingVertical: 8 },
-  row: { paddingVertical: 8, gap: 4 },
+  card: { paddingHorizontal: 16, paddingVertical: 10 },
+  row: { paddingVertical: 6, gap: 4 },
   rowValueLine: { flexDirection: 'row', alignItems: 'center' },
   rowValueText: { flexShrink: 1 },
   mono: youText.mono,
   monoValue: { fontSize: 15 },
-  link: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  link: { minHeight: 44, justifyContent: 'center', paddingVertical: 4 },
   linkRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   linkBody: { flex: 1, gap: 3 },
   chev: { fontSize: 22, ...font('400') },
