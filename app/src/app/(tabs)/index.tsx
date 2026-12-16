@@ -433,7 +433,7 @@ export default function SessionsScreen() {
                 >
                   <View style={styles.rowTop}>
                     {item.pinned && (
-                      <Text style={[styles.pin, { color: theme.accent }]} accessibilityLabel="Pinned">
+                      <Text style={[styles.pin, { color: theme.link }]} accessibilityLabel="Pinned">
                         ●
                       </Text>
                     )}
@@ -529,7 +529,7 @@ function RenameModal({
               <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
             </Pressable>
             <Pressable onPress={() => session && onSave(session, title)} accessibilityRole="button" style={styles.modalBtn}>
-              <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Save</Text>
+              <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Save</Text>
             </Pressable>
           </View>
         </View>

@@ -101,7 +101,7 @@ function ToolStripImpl({ tools, status, reconnecting }: Props) {
               accessibilityRole="button"
               style={({ pressed }) => [styles.more, pressed && { backgroundColor: theme.surface }]}
             >
-              <Text style={{ color: theme.accent, fontSize: 13, fontWeight: '600' }}>
+              <Text style={{ color: theme.link, fontSize: 13, fontWeight: '600' }}>
                 Show all {tools.length} ({hidden} earlier)
               </Text>
             </Pressable>

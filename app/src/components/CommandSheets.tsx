@@ -160,7 +160,7 @@ const ModelRowView = memo(function ModelRowView({
         {row.sub && <Text style={[styles.rowSub, { color: theme.textDim }]}>{row.sub}</Text>}
         {row.price !== '' && <Text style={[styles.rowSub, { color: theme.textDim }]}>{row.price}</Text>}
       </View>
-      {saving ? <ActivityIndicator color={theme.textDim} /> : checked ? <Text style={[styles.check, { color: theme.accent }]}>✓</Text> : null}
+      {saving ? <ActivityIndicator color={theme.textDim} /> : checked ? <Text style={[styles.check, { color: theme.link }]}>✓</Text> : null}
     </Pressable>
   );
 });

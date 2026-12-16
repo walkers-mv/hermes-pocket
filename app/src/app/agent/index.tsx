@@ -119,7 +119,7 @@ export default function AgentScreen() {
               <Text style={[styles.h, { color: theme.text }]}>Couldn’t load the Agent status</Text>
               <Text style={[styles.dim, { color: theme.textDim }]}>{error}</Text>
               <Pressable onPress={refresh} accessibilityRole="button" style={styles.button}>
-                <Text style={{ color: theme.accent, fontWeight: '600' }}>Try again</Text>
+                <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
               </Pressable>
             </View>
           ) : online ? (

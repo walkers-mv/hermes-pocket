@@ -89,7 +89,7 @@ export function QuoteBar({ quote, onCancel }: { quote: Quote; onCancel: () => vo
   return (
     <View testID="quote-bar" style={[styles.quote, { borderLeftColor: theme.accent, backgroundColor: theme.surface }]}>
       <View style={styles.quoteBody}>
-        <Text style={[styles.quoteRole, { color: theme.accent }]}>Replying to {who}</Text>
+        <Text style={[styles.quoteRole, { color: theme.link }]}>Replying to {who}</Text>
         <Text numberOfLines={2} style={[styles.quoteText, { color: theme.textDim }]}>
           {quote.snippet || '(no text)'}
         </Text>
@@ -399,7 +399,7 @@ export function Composer({
                 hitSlop={8}
                 accessibilityRole="button"
               >
-                <Text style={[styles.toolsText, { color: theme.accent }]}>{ptt.notice.action.label}</Text>
+                <Text style={[styles.toolsText, { color: theme.link }]}>{ptt.notice.action.label}</Text>
               </Pressable>
             )}
             <Pressable onPress={ptt.dismissNotice} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss voice message">

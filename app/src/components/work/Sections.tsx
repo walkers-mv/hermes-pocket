@@ -33,7 +33,7 @@ export function SectionHead({ title, action, testID }: { title: string; action?:
           hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
           style={styles.headAction}
         >
-          <Text style={[styles.headActionText, { color: theme.accent }]}>{action.label}</Text>
+          <Text style={[styles.headActionText, { color: theme.link }]}>{action.label}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -51,8 +51,8 @@ export function MoreRow({ label, onPress, testID }: { label: string; onPress: ()
       testID={testID}
       style={({ pressed }) => [styles.more, pressed && { opacity: 0.7 }]}
     >
-      <Text style={[styles.moreText, { color: theme.accent }]}>{label}</Text>
-      <Text style={{ color: theme.accent }} accessibilityElementsHidden importantForAccessibility="no">
+      <Text style={[styles.moreText, { color: theme.link }]}>{label}</Text>
+      <Text style={{ color: theme.link }} accessibilityElementsHidden importantForAccessibility="no">
         ›
       </Text>
     </Pressable>
@@ -75,7 +75,7 @@ export function ErrorLine({ text, onRetry, testID }: { text: string; onRetry: ()
     <View style={styles.errorRow} testID={testID}>
       <Text style={[styles.empty, styles.flex, { color: theme.danger }]}>{text}</Text>
       <Pressable onPress={onRetry} accessibilityRole="button" accessibilityLabel="Retry" testID={`${testID}-retry`} style={styles.retry}>
-        <Text style={[styles.headActionText, { color: theme.accent }]}>Retry</Text>
+        <Text style={[styles.headActionText, { color: theme.link }]}>Retry</Text>
       </Pressable>
     </View>
   );

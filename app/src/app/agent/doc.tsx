@@ -47,7 +47,7 @@ export default function AgentDocScreen() {
         <View style={styles.center}>
           <Text style={[styles.dim, { color: theme.textDim }]}>{error}</Text>
           <Pressable onPress={() => (setError(null), setAttempt((n) => n + 1))} accessibilityRole="button" style={styles.button}>
-            <Text style={{ color: theme.accent, fontWeight: '600' }}>Try again</Text>
+            <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
           </Pressable>
         </View>
       ) : !mem ? (

@@ -35,7 +35,7 @@ export function AlarmsExplainer() {
           <Text style={{ color: theme.accentText, fontWeight: '600', fontSize: 16 }}>Allow exact alarms</Text>
         </Pressable>
         <Pressable onPress={() => wikiSync.dismissExplainer()} accessibilityRole="button" testID="alarms-explainer-later" style={styles.later}>
-          <Text style={{ color: theme.accent, fontSize: 15 }}>Not now</Text>
+          <Text style={{ color: theme.link, fontSize: 15 }}>Not now</Text>
         </Pressable>
       </View>
     </Sheet>
@@ -87,7 +87,7 @@ export function NotificationsExplainer() {
           <Text style={{ color: theme.accentText, fontWeight: '600', fontSize: 16 }}>Allow notifications</Text>
         </Pressable>
         <Pressable onPress={() => wikiSync.dismissNotifAsk()} accessibilityRole="button" testID="notif-explainer-later" style={styles.later}>
-          <Text style={{ color: theme.accent, fontSize: 15 }}>Not now</Text>
+          <Text style={{ color: theme.link, fontSize: 15 }}>Not now</Text>
         </Pressable>
       </View>
     </Sheet>

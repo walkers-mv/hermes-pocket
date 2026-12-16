@@ -74,7 +74,7 @@ export function SettingsBody({
           )}
           {!editingUrl && (
             <Pressable onPress={() => setEditingUrl(true)} accessibilityRole="button" accessibilityLabel="Change address" style={styles.link}>
-              <Text style={{ color: theme.accent, fontSize: 15 }}>Change address…</Text>
+              <Text style={{ color: theme.link, fontSize: 15 }}>Change address…</Text>
             </Pressable>
           )}
           <Row label="Bridge" theme={theme}>
@@ -97,7 +97,7 @@ export function SettingsBody({
             accessibilityLabel={`Check now${healthAt ? `, last checked ${ago(healthAt)}` : ''}`}
             style={styles.link}
           >
-            <Text style={{ color: theme.accent, fontSize: 15 }}>
+            <Text style={{ color: theme.link, fontSize: 15 }}>
               Check now{healthAt ? `  ·  last checked ${ago(healthAt)}` : ''}
             </Text>
           </Pressable>
@@ -234,7 +234,7 @@ function PushSection({ theme }: { theme: Theme }) {
           {busy ? (
             <ActivityIndicator color={theme.accent} />
           ) : (
-            <Text style={{ color: theme.accent, fontSize: 15 }}>{action.label}</Text>
+            <Text style={{ color: theme.link, fontSize: 15 }}>{action.label}</Text>
           )}
         </Pressable>
       ) : null}
@@ -312,7 +312,7 @@ function UrlEditor({
           <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
         </Pressable>
         <Pressable onPress={submit} accessibilityRole="button" disabled={busy} style={styles.editorButton}>
-          {busy ? <ActivityIndicator color={theme.accent} /> : <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Save</Text>}
+          {busy ? <ActivityIndicator color={theme.accent} /> : <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Save</Text>}
         </Pressable>
       </View>
     </View>
@@ -342,7 +342,7 @@ export function SettingsLink({ label, detail, href, testID }: { label: string; d
       testID={testID}
       style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.6 }]}
     >
-      <Text style={{ color: theme.accent, fontSize: 15 }}>{label} ›</Text>
+      <Text style={{ color: theme.link, fontSize: 15 }}>{label} ›</Text>
       {detail ? <Text style={[styles.linkDetail, { color: theme.textDim }]}>{detail}</Text> : null}
     </Pressable>
   );

@@ -90,7 +90,7 @@ export default function InboxItemScreen() {
         <View style={styles.pad}>
           <Text style={{ color: theme.danger, fontSize: 15 }}>{error}</Text>
           <Pressable accessibilityRole="button" onPress={() => router.replace('/inbox')} style={styles.link}>
-            <Text style={[styles.linkText, { color: theme.accent }]}>Go to Inbox</Text>
+            <Text style={[styles.linkText, { color: theme.link }]}>Go to Inbox</Text>
           </Pressable>
         </View>
       ) : !item ? (
@@ -103,7 +103,7 @@ export default function InboxItemScreen() {
           />
           {target && target !== inboxPath(item.eventId) ? (
             <Pressable accessibilityRole="button" onPress={() => router.push(target as Href)} style={styles.link}>
-              <Text style={[styles.linkText, { color: theme.accent }]}>{OPEN_LABEL[item.kind]}</Text>
+              <Text style={[styles.linkText, { color: theme.link }]}>{OPEN_LABEL[item.kind]}</Text>
             </Pressable>
           ) : null}
           <Pressable accessibilityRole="button" onPress={() => void dismiss()} style={styles.link}>

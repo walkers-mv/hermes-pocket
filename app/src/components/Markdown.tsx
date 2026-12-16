@@ -17,7 +17,7 @@ function CodeBlock({ text, language, theme }: { text: string; language?: string;
       <View style={[styles.codeHeader, { borderBottomColor: theme.border }]}>
         <Text style={[styles.codeLang, { color: theme.textDim }]}>{language || 'code'}</Text>
         <Pressable onPress={copy} hitSlop={10} accessibilityRole="button" accessibilityLabel="Copy code">
-          <Text style={[styles.copy, { color: theme.accent }]}>{copied ? 'Copied' : 'Copy'}</Text>
+          <Text style={[styles.copy, { color: theme.link }]}>{copied ? 'Copied' : 'Copy'}</Text>
         </Pressable>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>

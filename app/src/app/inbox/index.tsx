@@ -110,7 +110,7 @@ export default function InboxScreen() {
       <View style={styles.center}>
         <Text style={[styles.emptyText, { color: theme.danger }]}>{online ? error : 'You’re offline. The Inbox loads when your box is reachable.'}</Text>
         <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}>
-          <Text style={{ color: theme.accent, fontWeight: '600', fontSize: 16 }}>Retry</Text>
+          <Text style={{ color: theme.link, fontWeight: '600', fontSize: 16 }}>Retry</Text>
         </Pressable>
       </View>
     ) : (

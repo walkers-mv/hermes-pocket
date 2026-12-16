@@ -49,7 +49,7 @@ export default function JobsScreen() {
           title: 'Scheduled jobs',
           headerRight: () => (
             <Pressable onPress={() => router.push('/jobs/new')} hitSlop={10} accessibilityRole="button" accessibilityLabel="New job">
-              <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>+ New</Text>
+              <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>+ New</Text>
             </Pressable>
           ),
         }}

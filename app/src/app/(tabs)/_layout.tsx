@@ -46,7 +46,8 @@ export default function TabsLayout() {
         headerStyle: { backgroundColor: theme.bg },
         headerTintColor: theme.text,
         headerShadowVisible: false,
-        sceneStyle: { backgroundColor: theme.bg },
+        // Glass: scenes are transparent over GlassRoot's backdrop.
+        sceneStyle: { backgroundColor: 'transparent' },
         // Wireframe nav: flat, 1px top border, room for the 56x30 pill over an 11px label.
         // A custom height replaces the library's (49 + inset), so the bottom inset is added back.
         tabBarStyle: {

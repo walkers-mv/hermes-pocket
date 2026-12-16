@@ -202,7 +202,7 @@ function CardText({ card, onAction }: { card: Card; onAction: (a: CardAction) =>
               accessibilityRole="button"
               style={({ pressed }) => [styles.button, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
             >
-              <Text style={[styles.buttonText, { color: theme.accent }]}>{b.label}</Text>
+              <Text style={[styles.buttonText, { color: theme.link }]}>{b.label}</Text>
             </Pressable>
           ))}
         </View>

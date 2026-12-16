@@ -48,7 +48,7 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
           testID="tools-reset"
           style={({ pressed }) => [styles.reset, { borderTopColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
         >
-          <Text style={{ color: theme.accent, fontWeight: '600' }}>Use all tools</Text>
+          <Text style={{ color: theme.link, fontWeight: '600' }}>Use all tools</Text>
         </Pressable>
       </Sheet>
     );
@@ -97,7 +97,7 @@ export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggl
           testID="tools-reset"
           style={({ pressed }) => [styles.reset, { borderTopColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
         >
-          <Text style={{ color: theme.accent, fontWeight: '600' }}>Use all tools</Text>
+          <Text style={{ color: theme.link, fontWeight: '600' }}>Use all tools</Text>
         </Pressable>
       )}
     </Sheet>

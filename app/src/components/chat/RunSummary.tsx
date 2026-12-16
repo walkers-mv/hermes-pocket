@@ -135,7 +135,7 @@ export function RunTimelineSheet({
           testID="run-timeline-trace"
           style={({ pressed }) => [styles.trace, { borderTopColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
         >
-          <Text style={{ color: theme.accent, fontWeight: '600' }}>Full trace (arguments and results)</Text>
+          <Text style={{ color: theme.link, fontWeight: '600' }}>Full trace (arguments and results)</Text>
         </Pressable>
       )}
     </Sheet>

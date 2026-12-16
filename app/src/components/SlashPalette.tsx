@@ -47,7 +47,7 @@ export function SlashPalette({ entries, onPick }: { entries: PaletteEntry[]; onP
                 accessibilityLabel={`Saved prompt: ${e.prompt.title}`}
                 style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
               >
-                <Text style={[styles.name, { color: theme.accent }]} numberOfLines={1}>
+                <Text style={[styles.name, { color: theme.link }]} numberOfLines={1}>
                   ★ {e.prompt.title}
                 </Text>
               </Pressable>
@@ -60,7 +60,7 @@ export function SlashPalette({ entries, onPick }: { entries: PaletteEntry[]; onP
               accessibilityRole="button"
               style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
             >
-              <Text style={[styles.hint, { color: theme.accent }]}>Saved prompts…</Text>
+              <Text style={[styles.hint, { color: theme.link }]}>Saved prompts…</Text>
             </Pressable>
           );
         })}

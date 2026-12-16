@@ -62,7 +62,7 @@ export function PromptGrid({
           testID="launcher-prompts-manage"
           style={styles.manageBtn}
         >
-          <Text style={[styles.manageText, { color: theme.accent }]}>
+          <Text style={[styles.manageText, { color: theme.link }]}>
             {prompts.length > visible.length ? `All (${prompts.length})` : 'Edit'}
           </Text>
         </Pressable>

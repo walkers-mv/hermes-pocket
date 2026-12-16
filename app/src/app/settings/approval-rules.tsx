@@ -86,7 +86,7 @@ export default function ApprovalRulesScreen() {
         <Text style={[styles.centerTitle, { color: theme.text }]}>Couldn’t load the rules</Text>
         <Text style={[styles.centerText, { color: theme.textDim }]}>{state.message}</Text>
         <Pressable onPress={() => void reload()} accessibilityRole="button" style={styles.link}>
-          <Text style={{ color: theme.accent, fontSize: 15 }}>Try again</Text>
+          <Text style={{ color: theme.link, fontSize: 15 }}>Try again</Text>
         </Pressable>
       </Centered>
     );
@@ -138,7 +138,7 @@ export default function ApprovalRulesScreen() {
             <View style={[styles.note, { backgroundColor: theme.warnBg }]} testID="smart-banner">
               <Text style={{ color: theme.warnText, fontSize: 13, lineHeight: 18 }}>{COPY.smartBanner}</Text>
               <Pressable onPress={() => propose({ type: 'mode', mode: 'manual' })} disabled={locked} accessibilityRole="button" style={styles.link}>
-                <Text style={{ color: theme.accent, fontSize: 15, fontWeight: '600' }}>{COPY.switchToManual}</Text>
+                <Text style={{ color: theme.link, fontSize: 15, fontWeight: '600' }}>{COPY.switchToManual}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -155,7 +155,7 @@ export default function ApprovalRulesScreen() {
                     <Text style={{ color: theme.textDim, fontSize: 15 }}>Dismiss</Text>
                   </Pressable>
                   <Pressable onPress={() => propose({ type: 'pattern', key: s.key, rule: 'auto' })} disabled={locked} accessibilityRole="button" hitSlop={8}>
-                    <Text style={{ color: theme.accent, fontSize: 15, fontWeight: '600' }}>Accept</Text>
+                    <Text style={{ color: theme.link, fontSize: 15, fontWeight: '600' }}>Accept</Text>
                   </Pressable>
                 </View>
               </View>
@@ -205,7 +205,7 @@ export default function ApprovalRulesScreen() {
             style={styles.link}
             testID="add-custom"
           >
-            <Text style={{ color: theme.accent, fontSize: 15 }}>Add a rule…</Text>
+            <Text style={{ color: theme.link, fontSize: 15 }}>Add a rule…</Text>
           </Pressable>
         </Section>
       </ScrollView>
@@ -244,7 +244,7 @@ function ConfirmSheet({ state, onCancel, onSave }: { state: RulesState; onCancel
             <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
           </Pressable>
           <Pressable onPress={onSave} disabled={saving} accessibilityRole="button" hitSlop={8} testID="confirm-save">
-            {saving ? <ActivityIndicator color={theme.accent} /> : <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Save</Text>}
+            {saving ? <ActivityIndicator color={theme.accent} /> : <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Save</Text>}
           </Pressable>
         </View>
       </View>
@@ -300,7 +300,7 @@ function GlobEditor({
           <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
         </Pressable>
         <Pressable onPress={submit} accessibilityRole="button" hitSlop={8} testID="glob-done">
-          <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Review</Text>
+          <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Review</Text>
         </Pressable>
       </View>
     </Sheet>
@@ -324,7 +324,7 @@ function CustomItem({ c, theme, disabled, onEdit, onDelete }: { c: CustomRow; th
       </Text>
       <Text style={{ color: c.rule === 'block' ? theme.danger : theme.textDim, fontSize: 13 }}>{RULE_LABEL[c.rule]}</Text>
       <Pressable onPress={onEdit} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Edit ${c.glob}`} hitSlop={8}>
-        <Text style={{ color: theme.accent, fontSize: 14 }}>Edit</Text>
+        <Text style={{ color: theme.link, fontSize: 14 }}>Edit</Text>
       </Pressable>
       <Pressable onPress={onDelete} disabled={disabled} accessibilityRole="button" accessibilityLabel={`Delete ${c.glob}`} hitSlop={8}>
         <Text style={{ color: theme.danger, fontSize: 14 }}>Delete</Text>

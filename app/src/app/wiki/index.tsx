@@ -235,7 +235,7 @@ export default function WikiTreeScreen() {
       {error ? (
         <Text style={[styles.notice, { backgroundColor: theme.warnBg, color: theme.warnText }]}>
           Couldn’t refresh ({error}).{' '}
-          <Text style={{ color: theme.accent }} onPress={refresh} accessibilityRole="button">
+          <Text style={{ color: theme.link }} onPress={refresh} accessibilityRole="button">
             Retry
           </Text>
         </Text>
@@ -282,7 +282,7 @@ export default function WikiTreeScreen() {
           headerRight: () => (
             <View style={styles.headerRow}>
               <Pressable onPress={() => router.push('/wiki/agenda')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Agenda" testID="wiki-agenda">
-                <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Agenda</Text>
+                <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Agenda</Text>
               </Pressable>
               {writable ? (
                 <Pressable
@@ -292,7 +292,7 @@ export default function WikiTreeScreen() {
                   accessibilityLabel="New page"
                   testID="wiki-new"
                 >
-                  <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>+ New</Text>
+                  <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>+ New</Text>
                 </Pressable>
               ) : null}
             </View>

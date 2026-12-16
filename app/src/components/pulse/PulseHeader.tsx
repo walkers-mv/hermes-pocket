@@ -53,7 +53,7 @@ function SectionHead({ label, count, more, testID }: { label: string; count?: nu
           testID={`${testID}-more`}
           style={styles.more}
         >
-          <Text style={[styles.moreText, { color: theme.accent }]}>{PULSE_COPY.more(more)}</Text>
+          <Text style={[styles.moreText, { color: theme.link }]}>{PULSE_COPY.more(more)}</Text>
         </Pressable>
       )}
     </View>

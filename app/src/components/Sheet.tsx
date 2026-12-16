@@ -26,7 +26,7 @@ export function Sheet({
             {title}
           </Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
-            <Text style={[styles.done, { color: theme.accent }]}>Done</Text>
+            <Text style={[styles.done, { color: theme.link }]}>Done</Text>
           </Pressable>
         </View>
         {children}

@@ -70,7 +70,7 @@ export function ContextSheet({
               accessibilityRole="button"
               style={({ pressed }) => [styles.action, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
             >
-              <Text style={{ color: theme.accent, fontWeight: '600' }}>Compress this chat…</Text>
+              <Text style={{ color: theme.link, fontWeight: '600' }}>Compress this chat…</Text>
             </Pressable>
           )}
         </View>
@@ -128,7 +128,7 @@ export function ToolScopeSheet({ visible, onClose, toolsets }: { visible: boolea
         ))}
         {off.length > 0 && (
           <Pressable onPress={() => setShowOff((v) => !v)} accessibilityRole="button" style={styles.offToggle}>
-            <Text style={{ color: theme.accent, fontWeight: '600' }}>
+            <Text style={{ color: theme.link, fontWeight: '600' }}>
               {showOff ? 'Hide' : 'Show'} {off.length} off
             </Text>
           </Pressable>

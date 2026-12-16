@@ -412,7 +412,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
           testID={`${testID}-make-rule`}
           style={styles.makeRule}
         >
-          <Text style={{ color: theme.accent, fontSize: 13 }}>Make a rule…</Text>
+          <Text style={{ color: theme.link, fontSize: 13 }}>Make a rule…</Text>
         </Pressable>
       )}
       <Sheet

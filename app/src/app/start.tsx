@@ -63,7 +63,7 @@ export default function StartScreen() {
             accessibilityRole="button"
             style={styles.button}
           >
-            <Text style={{ color: theme.accent, fontWeight: '600' }}>Try again</Text>
+            <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
           </Pressable>
         </>
       ) : attempt === 0 ? (

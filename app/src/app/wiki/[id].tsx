@@ -115,11 +115,11 @@ export default function WikiPageScreen() {
   const headerRight = () =>
     editing ? (
       <Pressable onPress={done} hitSlop={10} accessibilityRole="button" accessibilityLabel="Done editing" testID="wiki-done">
-        <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Done</Text>
+        <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Done</Text>
       </Pressable>
     ) : canEdit ? (
       <Pressable onPress={() => setEditing(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit page" testID="wiki-edit">
-        <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Edit</Text>
+        <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Edit</Text>
       </Pressable>
     ) : null;
 
@@ -154,7 +154,7 @@ export default function WikiPageScreen() {
           {crumbs.length ? (
             <View style={styles.crumbs} accessibilityRole="header">
               {crumbs.map((c) => (
-                <Text key={c.id} style={{ color: theme.accent, fontSize: 13 }} onPress={() => open(c.id)} accessibilityRole="link">
+                <Text key={c.id} style={{ color: theme.link, fontSize: 13 }} onPress={() => open(c.id)} accessibilityRole="link">
                   {c.title} ›{' '}
                 </Text>
               ))}
@@ -181,7 +181,7 @@ export default function WikiPageScreen() {
               testID="wiki-ask-hermes"
               style={[styles.ask, { borderColor: theme.border, opacity: online ? 1 : 0.5 }]}
             >
-              <Text style={{ color: theme.accent, fontSize: 15, fontWeight: '600' }}>Ask Hermes to edit</Text>
+              <Text style={{ color: theme.link, fontSize: 15, fontWeight: '600' }}>Ask Hermes to edit</Text>
               <Text style={{ color: theme.textDim, fontSize: 12, marginTop: 2 }}>Read-only on the phone; Hermes follows this wiki’s rules.</Text>
             </Pressable>
           ) : null}

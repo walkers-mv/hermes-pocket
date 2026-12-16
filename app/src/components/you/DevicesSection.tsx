@@ -82,7 +82,7 @@ export function DevicesSection() {
               {error}
             </Text>
             <Pressable onPress={retry} accessibilityRole="button" accessibilityLabel="Load devices again" style={styles.action} testID="devices-retry">
-              <Text style={{ color: theme.accent, fontWeight: '600' }}>Retry</Text>
+              <Text style={{ color: theme.link, fontWeight: '600' }}>Retry</Text>
             </Pressable>
           </View>
         ) : online ? (

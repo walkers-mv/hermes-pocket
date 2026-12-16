@@ -1,10 +1,12 @@
 // A1: the JS fatal-error handler goes in first, before anything else can throw.
 import '@/lib/crash/install';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CrashReportHost } from '@/components/CrashReportHost';
+import { GlassRoot } from '@/components/glass';
 import { ShareIntentHandler } from '@/components/ShareIntentHandler';
 import { useTheme } from '@/components/theme';
 import { WikiSyncHost } from '@/components/WikiSyncHost';
@@ -14,12 +16,13 @@ import { useStartScreenRedirect } from '@/lib/launch';
 // Defines the background reconcile task at module scope (a headless start has no tree).
 import '@/lib/wikiBackground';
 
-function RootStack() {
+function RootStack({ fontsReady }: { fontsReady: boolean }) {
   const { ready, creds } = useApp();
   const theme = useTheme();
   // Open to Launcher (You tab): a cold start with no deep link or share lands on /launcher.
   const { pending: launchPending } = useStartScreenRedirect();
-  if (!ready || launchPending) {
+  // Glass: nothing with text renders before Inter is in (no system-font flash).
+  if (!ready || launchPending || !fontsReady) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.bg }}>
         <ActivityIndicator color={theme.textDim} />
@@ -35,7 +38,8 @@ function RootStack() {
           headerStyle: { backgroundColor: theme.bg },
           headerTintColor: theme.text,
           headerShadowVisible: false,
-          contentStyle: { backgroundColor: theme.bg },
+          // Glass: screens are transparent over GlassRoot's one static backdrop.
+          contentStyle: { backgroundColor: 'transparent' },
         }}
       >
         <Stack.Protected guard={paired}>
@@ -81,11 +85,15 @@ function RootStack() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <RootStack />
-      </AppProvider>
+      <GlassRoot>
+        <AppProvider>
+          {/* A font that fails to load falls back to the system font rather than blocking the app. */}
+          <RootStack fontsReady={fontsLoaded || !!fontError} />
+        </AppProvider>
+      </GlassRoot>
     </SafeAreaProvider>
   );
 }

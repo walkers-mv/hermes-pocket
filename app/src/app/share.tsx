@@ -58,7 +58,7 @@ export default function ShareScreen() {
         <Text style={[styles.title, { color: theme.text }]}>Nothing to share</Text>
         <Text style={[styles.body, { color: theme.textDim }]}>The shared item is gone. Share it again from the other app.</Text>
         <Pressable onPress={cancel} accessibilityRole="button" style={styles.button}>
-          <Text style={{ color: theme.accent, fontWeight: '600', fontSize: 15 }}>Back to chats</Text>
+          <Text style={{ color: theme.link, fontWeight: '600', fontSize: 15 }}>Back to chats</Text>
         </Pressable>
       </SafeAreaView>
     );

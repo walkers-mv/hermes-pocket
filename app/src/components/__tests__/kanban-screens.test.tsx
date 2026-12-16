@@ -8,6 +8,7 @@ import { StyleSheet } from 'react-native';
 import KanbanTaskScreen from '../../app/kanban/[id]';
 import KanbanBoardScreen from '../../app/kanban/index';
 import { decisionPatch, overlayStore, parseTask } from '../../lib/kanban';
+import { THEMES } from '../theme';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -273,9 +274,9 @@ describe('board', () => {
     handler = boardServer({ running: [task()], blocked: [task({ id: 'k_b', lane: 'blocked' })] });
     await render(<KanbanBoardScreen />);
     await screen.findByText('Fixture task one');
-    expect(StyleSheet.flatten(screen.getByTestId('lane-tab-running').props.style)).toMatchObject({ height: 44, borderRadius: 22, backgroundColor: '#8AA2F7' });
-    expect(StyleSheet.flatten(screen.getByTestId('lane-tab-todo').props.style)).toMatchObject({ backgroundColor: '#1F1F1F' });
-    expect(StyleSheet.flatten(screen.getByTestId('blocked-alert-dot').props.style)).toMatchObject({ width: 8, height: 8, backgroundColor: '#F2A65A' });
+    expect(StyleSheet.flatten(screen.getByTestId('lane-tab-running').props.style)).toMatchObject({ height: 44, borderRadius: 22, backgroundColor: THEMES.dark.kanban.tabActive });
+    expect(StyleSheet.flatten(screen.getByTestId('lane-tab-todo').props.style)).toMatchObject({ backgroundColor: THEMES.dark.kanban.tab });
+    expect(StyleSheet.flatten(screen.getByTestId('blocked-alert-dot').props.style)).toMatchObject({ width: 8, height: 8, backgroundColor: THEMES.dark.kanban.alert });
     jest.restoreAllMocks();
   });
 });

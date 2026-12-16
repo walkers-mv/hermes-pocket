@@ -127,7 +127,7 @@ export default function JobDetailScreen() {
                   hitSlop={10}
                   accessibilityRole="button"
                 >
-                  <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Edit</Text>
+                  <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Edit</Text>
                 </Pressable>
               )
             : undefined,

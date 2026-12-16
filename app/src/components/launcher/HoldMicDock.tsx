@@ -231,7 +231,7 @@ export function HoldMicDock({
               testID="launcher-ptt-notice-action"
               style={styles.noticeAction}
             >
-              <Text style={[styles.noticeActionText, { color: theme.accent }]}>{pttNotice.action.label}</Text>
+              <Text style={[styles.noticeActionText, { color: theme.link }]}>{pttNotice.action.label}</Text>
             </Pressable>
           )}
           <Pressable

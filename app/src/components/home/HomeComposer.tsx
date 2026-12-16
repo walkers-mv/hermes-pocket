@@ -198,7 +198,7 @@ export function HomeComposer({ client, conn, onSent, onTemporary, reportError }:
               accessibilityRole="button"
               style={styles.noticeBtn}
             >
-              <Text style={[styles.noticeText, { color: theme.accent }]}>{ptt.notice.action.label}</Text>
+              <Text style={[styles.noticeText, { color: theme.link }]}>{ptt.notice.action.label}</Text>
             </Pressable>
           )}
           <Pressable onPress={ptt.dismissNotice} accessibilityRole="button" accessibilityLabel="Dismiss voice message" style={styles.noticeBtn}>

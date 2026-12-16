@@ -135,7 +135,7 @@ export default function ArtifactScreen() {
             accessibilityRole="button"
             style={styles.retry}
           >
-            <Text style={{ color: theme.accent, fontWeight: '600' }}>Try again</Text>
+            <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
           </Pressable>
         </View>
       ) : !url ? (
