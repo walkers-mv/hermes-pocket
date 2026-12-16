@@ -37,6 +37,8 @@ export type LibraryItem = {
   thumbUrl: string | null;
   url: string | null;
   pinned: boolean;
+  /** RD-B9: ≤200 chars of the artifact's text (tags/scripts stripped by the bridge); null/absent on an older bridge. */
+  previewText?: string | null;
 };
 
 export type LibraryPage = { items: LibraryItem[]; nextCursor: string | null };
@@ -71,6 +73,7 @@ export function parseLibraryItem(raw: unknown, baseUrl: string): LibraryItem | n
     thumbUrl: signed(baseUrl, o.thumb_url),
     url: signed(baseUrl, o.url),
     pinned: o.pinned === true,
+    previewText: typeof o.preview_text === 'string' && o.preview_text.trim() ? o.preview_text.trim().slice(0, 200) : null,
   };
 }
 
@@ -149,6 +152,7 @@ export function legacyItems(list: LibraryArtifact[]): LibraryItem[] {
     thumbUrl: null,
     url: null,
     pinned: false,
+    previewText: null,
   }));
 }
 

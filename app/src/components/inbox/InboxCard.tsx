@@ -1,31 +1,24 @@
 /**
- * Inbox cards (w1-inbox): one per notification kind, the approval card's
- * buttons and countdown, and a swipe-to-dismiss row built on PanResponder (no
- * gesture-handler dependency). Shared by the Inbox list and the item page.
+ * Inbox cards (w1-inbox, RD): one per notification kind and a swipe-to-dismiss row
+ * built on PanResponder (no gesture-handler dependency). Shared by the Inbox list,
+ * the item page and the Work tab.
+ *
+ * Approvals render the one shared ApprovalCard (cmp/ApprovalCard.tsx), which owns
+ * the answer (once|deny bound to the approval_id, R1/R2), the countdown and the
+ * stale/expired/offline/unbound states.
  *
  * R4: an approval notification is content-free. The card fetches what the run is
- * waiting on from the bridge (GET …/runs/{run_id}/approval) and enables "Approve
- * once" only after it has shown that command, for the notification's own
- * approval_id. Can't fetch it (expired, answered, unreachable): Approve stays off;
- * Deny stays available (it is bound to the same id, and saying no is always safe).
+ * waiting on from the bridge (GET …/runs/{run_id}/approval) and gives ApprovalCard
+ * that command only for the notification's own approval_id. Can't fetch it (expired,
+ * answered, unreachable): the model has no command, so Approve stays off; Deny stays
+ * available (bound to the same id; saying no is always safe).
  */
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Markdown } from '@/components/Markdown';
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ApprovalCard } from '@/components/ApprovalCard';
 import { useTheme, type Theme } from '@/components/theme';
 import { speakableText } from '@/lib/chatSurface';
-import {
-  approvalView,
-  canAnswer,
-  formatCountdown,
-  KIND_LABEL,
-  pendingFor,
-  type ApprovalChoice,
-  type ApprovalLocal,
-  type ApprovalView,
-  type InboxItem,
-  type PendingApproval,
-} from '@/lib/inbox';
+import { approvalModelFor, isPendingApproval, KIND_LABEL, pendingFor, type InboxItem, type PendingApproval } from '@/lib/inbox';
 import { useInboxClient } from './useInboxClient';
 
 /** Seconds since the epoch, ticking once a second while `active`. */
@@ -57,36 +50,22 @@ function kindColor(item: InboxItem, theme: Theme): string {
   return item.kind === 'approval' || item.kind === 'job_failed' || item.kind === 'alert' ? theme.danger : theme.accent;
 }
 
-const RESOLVED_COPY: Record<ApprovalChoice, string> = { once: 'Approved once', deny: 'Denied' };
-
-export function approvalStatusText(view: ApprovalView): string {
-  switch (view.status) {
-    case 'pending':
-      return view.secondsLeft === null ? 'Waiting for you' : `Expires in ${formatCountdown(view.secondsLeft)}`;
-    case 'sending':
-      return 'Sending…';
-    case 'resolved':
-      return view.choice ? RESOLVED_COPY[view.choice] : 'Answered';
-    case 'expired':
-      return 'Expired: Hermes denied it';
-    case 'closed':
-      return 'No longer waiting for an answer';
-  }
-}
-
 type CardProps = {
   item: InboxItem;
-  now: number;
-  /** Approval only. */
-  local?: ApprovalLocal;
-  online: boolean;
   onPress?: () => void;
-  onAnswer?: (choice: ApprovalChoice) => void;
-  /** The item page: show the whole body. */
-  expanded?: boolean;
+  /** Approval only: after this phone answered it (once/deny/always), e.g. to mark it read. */
+  onAnswered?: (choice: 'once' | 'deny' | 'always') => void;
+  /** Approval only: the chat it is about (ApprovalCard header). */
+  onOpenChat?: () => void;
+  /**
+   * The item page: show the whole body through this renderer (the page passes
+   * <Markdown>, so list surfaces don't load the markdown stack).
+   */
+  renderBody?: (body: string) => ReactNode;
 };
 
-export function InboxCard({ item, now, local = { phase: 'idle' }, online, onPress, onAnswer, expanded }: CardProps) {
+export function InboxCard({ item, onPress, onAnswered, onOpenChat, renderBody }: CardProps) {
+  const expanded = !!renderBody;
   const theme = useTheme();
   const unread = item.readAt === null;
   const body = item.kind === 'approval' ? null : item.body;
@@ -103,7 +82,7 @@ export function InboxCard({ item, now, local = { phase: 'idle' }, online, onPres
       {body ? (
         expanded ? (
           <View testID="inbox-card-body" style={styles.bodyMd}>
-            <Markdown value={body} />
+            {renderBody(body)}
           </View>
         ) : (
           // The list preview stays plain text (it truncates), with the markdown syntax stripped.
@@ -112,9 +91,7 @@ export function InboxCard({ item, now, local = { phase: 'idle' }, online, onPres
           </Text>
         )
       ) : null}
-      {item.kind === 'approval' ? (
-        <ApprovalBlock item={item} now={now} local={local} online={online} onAnswer={onAnswer} />
-      ) : null}
+      {item.kind === 'approval' ? <ApprovalBlock item={item} onAnswered={onAnswered} onOpenChat={onOpenChat} /> : null}
     </>
   );
   // Nothing to press (the item page): a plain View. A disabled Pressable is still an
@@ -143,126 +120,74 @@ export function InboxCard({ item, now, local = { phase: 'idle' }, online, onPres
 }
 
 /** R4: the command this notification's approval is about, as the bridge has it. */
-type Detail = { phase: 'loading' } | { phase: 'ready'; approval: PendingApproval } | { phase: 'unavailable' };
+export type ApprovalDetail = { phase: 'loading' } | { phase: 'ready'; approval: PendingApproval } | { phase: 'unavailable' };
 
-function useApprovalDetail(item: InboxItem, wanted: boolean, online: boolean): Detail {
+/** GET …/runs/{run_id}/approval for this notification, matched by its own approval_id. */
+export function useApprovalDetail(item: InboxItem, wanted: boolean): ApprovalDetail {
   const client = useInboxClient();
-  const [detail, setDetail] = useState<Detail>({ phase: 'loading' });
   const { sessionId, runId, approvalId } = item;
+  const routable = !!client && !!sessionId && !!runId && !!approvalId;
+  // The answer for the request it was made for; anything else is still loading.
+  const key = `${sessionId}/${runId}/${approvalId}`;
+  const [got, setGot] = useState<{ key: string; client: unknown; detail: ApprovalDetail } | null>(null);
   useEffect(() => {
-    if (!wanted) return;
-    if (!client || !sessionId || !runId || !approvalId) {
-      setDetail({ phase: 'unavailable' });
-      return;
-    }
+    if (!wanted || !client || !sessionId || !runId || !approvalId) return;
     let alive = true;
-    setDetail({ phase: 'loading' });
+    const k = `${sessionId}/${runId}/${approvalId}`;
     client.pendingApprovals(sessionId, runId).then(
       (list) => {
         if (!alive) return;
         const p = pendingFor({ approvalId }, list);
-        setDetail(p ? { phase: 'ready', approval: p } : { phase: 'unavailable' });
+        setGot({ key: k, client, detail: p ? { phase: 'ready', approval: p } : { phase: 'unavailable' } });
       },
       () => {
-        if (alive) setDetail({ phase: 'unavailable' });
+        if (alive) setGot({ key: k, client, detail: { phase: 'unavailable' } });
       },
     );
     return () => {
       alive = false;
     };
-  }, [client, sessionId, runId, approvalId, wanted, online]);
-  return detail;
+  }, [client, sessionId, runId, approvalId, wanted]);
+  if (!routable) return { phase: 'unavailable' };
+  return got && got.key === key && got.client === client ? got.detail : { phase: 'loading' };
 }
 
 function ApprovalBlock({
   item,
-  now,
-  local,
-  online,
-  onAnswer,
+  onAnswered,
+  onOpenChat,
 }: {
   item: InboxItem;
-  now: number;
-  local: ApprovalLocal;
-  online: boolean;
-  onAnswer?: (choice: ApprovalChoice) => void;
+  onAnswered?: (choice: 'once' | 'deny' | 'always') => void;
+  onOpenChat?: () => void;
 }) {
   const theme = useTheme();
-  const view = approvalView(item, local, now);
-  const routable = item.sessionId !== null && item.runId !== null && item.approvalId !== null;
-  const showButtons = view.status === 'pending' || view.status === 'sending';
-  const detail = useApprovalDetail(item, view.status === 'pending' && routable, online);
-  const enabled = canAnswer(view) && online && routable && !!onAnswer;
-  // Approve only what was shown: the fetched command, for this notification's approval_id.
-  const shown = detail.phase === 'ready' && detail.approval.approvalId === item.approvalId ? detail.approval : null;
+  const open = isPendingApproval(item);
+  const detail = useApprovalDetail(item, open);
+  const model = approvalModelFor(item, detail.phase === 'ready' ? detail.approval : null);
+  if (!model) {
+    return (
+      <Text testID="approval-detail" style={[styles.status, { color: theme.textDim }]}>
+        This request can’t be answered from the phone.
+      </Text>
+    );
+  }
+  if (open && detail.phase === 'loading') {
+    return (
+      <Text testID="approval-detail" style={[styles.status, { color: theme.textDim }]}>
+        Loading the command…
+      </Text>
+    );
+  }
   return (
-    <View>
-      {shown?.description ? (
-        <Text testID="approval-description" style={[styles.status, { color: theme.text }]}>
-          {shown.description}
-        </Text>
-      ) : null}
-      {shown?.command ? (
-        <Text testID="approval-command" style={[styles.command, { backgroundColor: theme.code, color: theme.text }]} selectable>
-          {shown.command}
-        </Text>
-      ) : null}
-      {view.status === 'pending' && routable && detail.phase === 'loading' ? (
-        <Text testID="approval-detail" style={[styles.status, { color: theme.textDim }]}>
-          Loading the command…
-        </Text>
-      ) : null}
-      {view.status === 'pending' && routable && detail.phase === 'unavailable' ? (
+    <View style={styles.approval}>
+      {open && detail.phase === 'unavailable' ? (
         <Text testID="approval-detail" style={[styles.status, { color: theme.textDim }]}>
           Can’t show the command, so it can’t be approved here. You can still deny it.
         </Text>
       ) : null}
-      <Text testID="approval-status" style={[styles.status, { color: view.status === 'pending' ? theme.danger : theme.textDim }]}>
-        {approvalStatusText(view)}
-      </Text>
-      {view.status === 'pending' && view.error ? <Text style={[styles.status, { color: theme.danger }]}>{view.error}</Text> : null}
-      {showButtons && !routable ? (
-        <Text style={[styles.status, { color: theme.textDim }]}>This request can’t be answered from the phone.</Text>
-      ) : null}
-      {showButtons && routable && !online ? (
-        <Text style={[styles.status, { color: theme.textDim }]}>Offline: answer when your box is reachable.</Text>
-      ) : null}
-      {showButtons ? (
-        <View style={styles.buttons}>
-          <ApprovalButton
-            label="Approve once"
-            busy={view.status === 'sending' && view.choice === 'once'}
-            disabled={!enabled || !shown}
-            onPress={() => onAnswer?.('once')}
-            bg={theme.accent}
-            fg={theme.accentText}
-          />
-          <ApprovalButton
-            label="Deny"
-            busy={view.status === 'sending' && view.choice === 'deny'}
-            disabled={!enabled}
-            onPress={() => onAnswer?.('deny')}
-            bg={theme.surfaceAlt}
-            fg={theme.text}
-          />
-        </View>
-      ) : null}
+      <ApprovalCard model={model} variant="full" onAnswered={onAnswered} onOpenChat={onOpenChat} testID={`inbox-approval-${item.eventId}`} />
     </View>
-  );
-}
-
-function ApprovalButton(p: { label: string; busy: boolean; disabled: boolean; onPress: () => void; bg: string; fg: string }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={p.label}
-      accessibilityState={{ disabled: p.disabled, busy: p.busy }}
-      disabled={p.disabled}
-      onPress={p.onPress}
-      style={({ pressed }) => [styles.button, { backgroundColor: p.bg, opacity: p.disabled ? 0.4 : pressed ? 0.8 : 1 }]}
-    >
-      {p.busy ? <ActivityIndicator color={p.fg} /> : <Text style={[styles.buttonText, { color: p.fg }]}>{p.label}</Text>}
-    </Pressable>
   );
 }
 
@@ -324,11 +249,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 16 },
   body: { fontSize: 14, lineHeight: 20, marginTop: 4 },
   bodyMd: { marginTop: 4 },
-  command: { fontFamily: 'monospace', fontSize: 13, padding: 10, borderRadius: 8, marginTop: 8 },
   status: { fontSize: 13, marginTop: 8 },
-  buttons: { flexDirection: 'row', gap: 10, marginTop: 10 },
-  button: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { fontSize: 15, fontWeight: '600' },
+  approval: { marginTop: 10, gap: 8 },
   swipeWrap: { marginHorizontal: 16, marginVertical: 5 },
   swipeBg: { borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
 });
