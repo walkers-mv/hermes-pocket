@@ -160,7 +160,7 @@ describe('sendFromHome (C4)', () => {
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(nav.push).toHaveBeenCalledWith({
       pathname: '/session/[id]',
-      params: { id: 'sess_42', title: '', draft: 'Check the cameras', send: '1' },
+      params: { id: 'sess_42', title: '', draft: 'Check the cameras', send: '1', handoff: expect.stringMatching(/^h_[a-z0-9_]{8,}$/) },
     });
   });
 
@@ -178,7 +178,7 @@ describe('sendFromHome (C4)', () => {
     await sendFromHome('Hello', { client: { createSession }, router: nav, toolsets: ['web', 'home'] });
     expect(nav.push).toHaveBeenCalledWith({
       pathname: '/session/[id]',
-      params: { id: 'sess_43', title: 'T', draft: 'Hello', send: '1', toolsets: 'web,home' },
+      params: { id: 'sess_43', title: 'T', draft: 'Hello', send: '1', toolsets: 'web,home', handoff: expect.any(String) },
     });
   });
 

@@ -23,10 +23,31 @@ type Props = {
   toggles: ToggleState;
   onFlip: (name: string) => void;
   onReset: () => void;
+  /** F4: a restriction is stored but the list/capability isn't known yet. */
+  pending?: boolean;
 };
 
-export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggles, onFlip, onReset }: Props) {
+export function ToolsSheet({ visible, onClose, togglable, scope, toolsets, toggles, onFlip, onReset, pending = false }: Props) {
   const theme = useTheme();
+  if (pending) {
+    return (
+      <Sheet visible={visible} title="Tools for this chat" onClose={onClose}>
+        <Text testID="tools-pending" style={[styles.hint, { color: theme.textDim }]}>
+          This chat uses fewer tools, and the box’s tool list isn’t loaded yet, so messages wait. Use all tools to send now
+          without the restriction.
+        </Text>
+        <Pressable
+          onPress={onReset}
+          accessibilityRole="button"
+          accessibilityLabel="Use all tools"
+          testID="tools-reset"
+          style={({ pressed }) => [styles.reset, { borderTopColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
+        >
+          <Text style={{ color: theme.accent, fontWeight: '600' }}>Use all tools</Text>
+        </Pressable>
+      </Sheet>
+    );
+  }
   if (!togglable || toolsets.length < 2) return <ToolScopeSheet visible={visible} onClose={onClose} toolsets={scope} />;
   const isNarrowed = narrowed(toggles, toolsets);
   const onCount = toolsets.filter((t) => isOn(toggles, t.name)).length;

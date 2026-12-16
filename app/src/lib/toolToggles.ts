@@ -85,6 +85,24 @@ export function toggleSummary(s: ToggleState, all: Toolset[]): string | null {
   return `Tools: ${on} of ${all.length}`;
 }
 
+/**
+ * F4: the three states of a chat's tool scope.
+ * - 'all': nothing restricted; sends omit `toolsets`.
+ * - 'narrowed': a restriction resolved against the box's list; sent with every new turn.
+ * - 'unresolved': a restriction is stored (or C4 asked for one) but the list or the
+ *   capability isn't known yet (still loading, offline, failed, or the box lost
+ *   tool_toggles). No new turn may go out in this state: it would run unrestricted.
+ *   The user can wait, or reset to all tools explicitly.
+ */
+export type ToolScopeStatus = 'all' | 'narrowed' | 'unresolved';
+
+export function toolScopeStatus(stored: ToggleState, enabled: Toolset[], visible: boolean, awaitingInitial = false): ToolScopeStatus {
+  if (awaitingInitial) return 'unresolved';
+  if (stored.off.length === 0) return 'all';
+  if (!visible || enabled.length === 0) return 'unresolved';
+  return narrowed(liveOff(stored, enabled), enabled) ? 'narrowed' : 'all';
+}
+
 /** Header chip text: "all tools" until narrowed, then "<n> tools" (n = on). Null hides the chip (no list yet). */
 export function toolsChipLabel(s: ToggleState, all: Toolset[], visible: boolean): string | null {
   if (all.length === 0) return null;
@@ -222,22 +240,31 @@ export function useToolToggles(
     setRaw({ off: store.load(sessionId) ?? [] });
   }, [sessionId]);
 
-  const pendingOn = useRef(initialOn);
+  // C4's `toolsets` (names that are ON) waits for the list; until then the chat is unresolved.
+  const [awaitingOn, setAwaitingOn] = useState<string[] | null>(() => (initialOn && initialOn.length ? initialOn : null));
   useEffect(() => {
-    const on = pendingOn.current;
-    if (!on || enabled.length === 0) return;
-    pendingOn.current = null;
-    const next = stateFromOn(on, enabled);
+    if (!awaitingOn || enabled.length === 0) return;
+    const next = stateFromOn(awaitingOn, enabled);
+    // Resolving C4's request against the list just fetched, and storing it: a one-time sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAwaitingOn(null);
     if (next) {
       store.save(sessionId, next.off);
       setRaw(next);
     }
-  }, [enabled, sessionId]);
+  }, [awaitingOn, enabled, sessionId]);
 
   const toggles = useMemo(() => (enabled.length ? liveOff(raw, enabled) : raw), [raw, enabled]);
+  const status = toolScopeStatus(raw, enabled, visible, awaitingOn !== null);
+  // Stable identity: screens pass send callbacks built on it to memoized cells.
+  const narrowTo = useMemo(
+    () => (status === 'narrowed' ? toolsetsForSend(toggles, enabled, visible) : undefined),
+    [status, toggles, enabled, visible],
+  );
   const set = useCallback(
     (next: ToggleState) => {
       store.save(sessionId, next.off);
+      setAwaitingOn(null);
       setRaw(next);
     },
     [sessionId],
@@ -249,8 +276,10 @@ export function useToolToggles(
     toggles,
     flip,
     reset,
-    /** The per-turn `toolsets` send field (undefined = omit). */
-    narrowTo: toolsetsForSend(toggles, enabled, visible),
-    chipLabel: toolsChipLabel(toggles, enabled, visible),
+    /** F4: 'all' | 'narrowed' | 'unresolved' (a restriction exists but can't be honoured yet). */
+    status,
+    /** The per-turn `toolsets` send field (undefined = omit). Only meaningful when status is not 'unresolved'. */
+    narrowTo,
+    chipLabel: status === 'unresolved' ? 'tools …' : toolsChipLabel(toggles, enabled, visible),
   };
 }

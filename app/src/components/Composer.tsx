@@ -63,6 +63,8 @@ type Props = {
   stopping?: boolean;
   /** RD-A2: this chat's sticky tool narrowing (toolsetsForSend); sent with every new turn, never with a steer. */
   toolsets?: string[];
+  /** F4: this chat has a tool restriction that isn't resolved yet: no new turn may go out (it would run unrestricted). */
+  toolsPending?: boolean;
   /** The screen's normal submit (slash commands, outbox, steer): used when there are no attachments or narrowed tools (or while busy). */
   onSubmit: () => void;
   /** useChat().sendWith: returns the local id, or null if it can't send now. */
@@ -104,6 +106,10 @@ export function QuoteBar({ quote, onCancel }: { quote: Quote; onCancel: () => vo
   );
 }
 
+/** F4: shown (draft kept) while a stored tool restriction isn't resolved. */
+export const TOOLS_LOADING_NOTICE = 'Tool settings are loading. Your message is kept: send it when they’re ready, or use all tools from the tools chip.';
+export const NARROWED_REPLY_NOTICE = 'This chat uses fewer tools, so a reply can’t wait in the queue. It’s kept here: send it when Hermes is done.';
+
 let keyCounter = 0;
 const newKey = () => `att_${Date.now().toString(36)}_${(keyCounter++).toString(36)}`;
 
@@ -123,6 +129,7 @@ export function Composer({
   onStop,
   stopping = false,
   toolsets: narrowing,
+  toolsPending = false,
   onSubmit,
   sendWith,
   uploader,
@@ -320,8 +327,19 @@ export function Composer({
       if (plan.reason) setNotice(plan.reason);
       return;
     }
+    const isCommand = !!exactCommand(draft);
+    // F4: a stored restriction that can't be honoured yet: keep everything, send nothing.
+    if (!isCommand && !busy && toolsPending) {
+      setNotice(TOOLS_LOADING_NOTICE);
+      return;
+    }
+    // A reply while busy is queued (RX-FWD), and the outbox can't keep a tool restriction.
+    if (!isCommand && busy && quote && (toolsPending || !!narrowing?.length)) {
+      setNotice(NARROWED_REPLY_NOTICE);
+      return;
+    }
     // A slash command is the screen's business; attachments (and a quote) stay for the next message.
-    if (exactCommand(draft) || (plan.kind === 'plain' && !quote)) {
+    if (isCommand || (plan.kind === 'plain' && !quote)) {
       if (!draft.trim()) return;
       onSubmit();
       return;
