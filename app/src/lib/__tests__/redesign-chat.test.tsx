@@ -355,11 +355,19 @@ describe('useChat: opened and noQueue', () => {
     const onRestoreDraft = jest.fn();
     const onNotice = jest.fn();
     const r = await renderHook(() => useChat('s1', { onRestoreDraft, onNotice }));
-    await act(async () => r.result.current.send('hello', { noQueue: true }));
-    expect(onRestoreDraft).toHaveBeenCalledWith('hello');
+    let d: string | undefined;
+    await act(async () => {
+      d = r.result.current.send('hello', { noQueue: true });
+    });
+    // F5: a synchronous refusal says so and leaves the text with the caller (no restore → no duplicate).
+    expect(d).toBe('refused');
+    expect(onRestoreDraft).not.toHaveBeenCalled();
     expect(onNotice).toHaveBeenCalledWith(NARROWED_NOT_QUEUED_NOTICE);
     expect(mockApp.outbox.forSession('s1')).toEqual([]);
-    await act(async () => r.result.current.send('plain'));
+    await act(async () => {
+      d = r.result.current.send('plain');
+    });
+    expect(d).toBe('queued');
     expect(mockApp.outbox.forSession('s1').map((e) => e.text)).toEqual(['plain']);
   });
 });
@@ -374,5 +382,44 @@ describe('forgetToolToggles', () => {
       tt.forgetToolToggles('s1');
     });
     expect(runSync).toHaveBeenCalledWith('DELETE FROM kv WHERE k = ?', ['tools-off:v1:s1']);
+  });
+});
+
+describe('F6 handoff ids', () => {
+  const h = jest.requireActual('../handoff') as typeof import('../handoff');
+  beforeEach(() => h.clearHandoffs());
+
+  it('keys by a valid id, else by session; never by text', () => {
+    expect(h.handoffKey('h_abc_12345678', 's1')).toBe('h:h_abc_12345678');
+    expect(h.handoffKey('bad id!', 's1')).toBe('s:s1');
+    expect(h.handoffKey(undefined, 's1')).toBe('s:s1');
+    expect(h.newHandoffId()).toMatch(/^h_[a-z0-9]+_[a-z0-9]{16}$/);
+    expect(h.newHandoffId()).not.toBe(h.newHandoffId());
+  });
+
+  it('consumed once, bounded, cleared on teardown', () => {
+    expect(h.consumeHandoff('h:a')).toBe(true);
+    expect(h.consumeHandoff('h:a')).toBe(false);
+    for (let i = 0; i < 200; i++) h.consumeHandoff(`h:x${i}`);
+    expect(h.handoffCount()).toBe(h.HANDOFF_MAX);
+    expect(h.handoffSeen('h:a')).toBe(false); // the oldest dropped out
+    h.clearHandoffs();
+    expect(h.handoffCount()).toBe(0);
+  });
+});
+
+describe('F4 tool scope status', () => {
+  const on = [
+    { name: 'web', label: 'Web', description: null },
+    { name: 'terminal', label: 'Terminal', description: null },
+  ];
+  it('all / narrowed / unresolved', () => {
+    const { toolScopeStatus } = jest.requireActual('../toolToggles') as typeof import('../toolToggles');
+    expect(toolScopeStatus({ off: [] }, [], false)).toBe('all');
+    expect(toolScopeStatus({ off: ['terminal'] }, on, true)).toBe('narrowed');
+    expect(toolScopeStatus({ off: ['terminal'] }, [], true)).toBe('unresolved'); // list not loaded
+    expect(toolScopeStatus({ off: ['terminal'] }, on, false)).toBe('unresolved'); // capability unknown/off
+    expect(toolScopeStatus({ off: ['gone'] }, on, true)).toBe('all'); // only a stale name
+    expect(toolScopeStatus({ off: [] }, [], true, true)).toBe('unresolved'); // C4 request pending
   });
 });

@@ -79,7 +79,9 @@ export const steerPreview = (text: string) => (text.length > 60 ? `${text.slice(
  * every tool on). It steers the live run, or comes back to the composer with a notice.
  */
 export type SendOptions = { noQueue?: boolean };
-export const NARROWED_NOT_QUEUED_NOTICE = 'Not sent: this chat uses fewer tools, and a queued message can’t keep that. It’s back in the composer.';
+export const NARROWED_NOT_QUEUED_NOTICE = 'Not sent: this chat uses fewer tools, and a queued message can’t keep that. It’s kept in the composer.';
+/** F5: see send(). */
+export type SendDisposition = 'sent' | 'steered' | 'queued' | 'refused';
 export const NARROWED_TURN_ENDED_NOTICE = 'The turn ended before your steer. Your message is back in the composer; send it now.';
 
 /** 409 codes for a turn_id the bridge already knows and won't start again. */
@@ -451,36 +453,43 @@ export function useChat(sessionId: string, hooks: ChatHooks = {}) {
     [client, sessionId, enqueue, reportError],
   );
 
+  /**
+   * F5: what became of the text. 'sent' (a new turn), 'steered' (handed to the running
+   * turn; if the bridge refuses later, onRestoreDraft gives it back), 'queued' (outbox),
+   * 'refused' (nothing happened: the caller still holds the text, so it is NOT handed
+   * back through onRestoreDraft; onNotice says why). Callers clear their input only
+   * when the text was accepted.
+   */
   const send = useCallback(
-    (raw: string, opts: SendOptions = {}) => {
+    (raw: string, opts: SendOptions = {}): SendDisposition => {
       const text = raw.trim();
-      if (!text) return;
-      const keep = () => {
-        hooksRef.current.onRestoreDraft?.(text);
+      if (!text) return 'refused';
+      const refuse = (): SendDisposition => {
         hooksRef.current.onNotice?.(NARROWED_NOT_QUEUED_NOTICE);
+        return 'refused';
       };
       // Messages already waiting go first: never steer (or send) ahead of them.
       const queuedAhead = outbox.forSession(sessionId).length > 0;
       if (conn === 'ok' && runningRef.current && !stoppingRef.current && client && !queuedAhead) {
         if (canSteer) {
           void steer(text, opts.noQueue === true);
-          return;
+          return 'steered';
         }
-        if (opts.noQueue) return keep();
+        if (opts.noQueue) return refuse();
         enqueue(text);
         hooksRef.current.onNotice?.(STEER_UNSUPPORTED_NOTICE);
-        return;
+        return 'queued';
       }
       const localId = newLocalId();
       if (conn === 'ok' && !runningRef.current && !queuedAhead) {
         turnIdsRef.current.set(localId, newTurnId());
         dispatch({ type: 'send', localId, text, queued: false });
         void run(localId, text, false);
-      } else if (opts.noQueue) {
-        keep();
-      } else {
-        enqueue(text);
+        return 'sent';
       }
+      if (opts.noQueue) return refuse();
+      enqueue(text);
+      return 'queued';
     },
     [conn, client, canSteer, steer, enqueue, outbox, sessionId, run],
   );

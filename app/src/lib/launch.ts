@@ -11,6 +11,7 @@
  *
  * Never logs message text or prompts.
  */
+import { newHandoffId } from './handoff';
 import * as Linking from 'expo-linking';
 import { router as expoRouter, usePathname, useRootNavigationState } from 'expo-router';
 import { ShareIntentModule } from 'expo-share-intent';
@@ -51,6 +52,8 @@ export async function sendFromHome(text: string, opts: SendFromHomeOpts): Promis
     title: session.title ?? '',
     draft,
     send: '1',
+    // F6: an opaque id the chat dedupes this handoff by (never the text).
+    handoff: newHandoffId(),
   };
   if (opts.toolsets && opts.toolsets.length > 0) {
     params.toolsets = opts.toolsets.join(',');

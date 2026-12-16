@@ -76,11 +76,12 @@ const TOOLSETS = {
     { name: 'terminal', label: 'Terminal', description: null, enabled: true },
   ],
 };
-const mockRequest = jest.fn(async (path: string, _init?: unknown): Promise<unknown> => {
+const defaultRequest = async (path: string, _init?: unknown): Promise<unknown> => {
   if (path === '/toolsets') return TOOLSETS;
   if (path.endsWith('/context')) return { percent: null, model: 'anthropic/claude-x' };
   return null;
-});
+};
+const mockRequest = jest.fn(defaultRequest);
 const mockApp = {
   client: { request: mockRequest, baseUrl: 'https://box', authHeaders: () => ({}) },
   conn: 'ok',
@@ -151,6 +152,7 @@ const withApproval = (): ChatState => ({
 let saved: Record<string, string[]>;
 beforeEach(() => {
   jest.clearAllMocks();
+  mockRequest.mockImplementation(defaultRequest);
   mockParams = { id: 's1', title: 'Frigate keeps dropping' };
   mockChat.state = { items: [], busy: false, runId: null, lastSeq: -1 };
   mockChat.opened = true;
@@ -293,7 +295,96 @@ describe('approval dock: expiry and repaint', () => {
   });
 });
 
+async function typeAndSend(text: string) {
+  await act(async () => {
+    fireEvent.changeText(screen.getByLabelText('Message'), text);
+  });
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('composer-send'));
+  });
+}
+
+describe('F4: a stored tool restriction that isn’t resolved yet', () => {
+  it('slow /toolsets: nothing is sent or queued, the draft stays, "Tool settings are loading"; reset sends unrestricted', async () => {
+    saved.s1 = ['terminal'];
+    mockRequest.mockImplementation(async (path: string) => {
+      if (path === '/toolsets') return new Promise(() => {}); // never answers
+      if (path.endsWith('/context')) return { percent: null, model: null };
+      return null;
+    });
+    await render(<ChatScreen />);
+    expect(screen.getByTestId('chip-tools')).toHaveTextContent('tools … ▾');
+    await typeAndSend('check the cameras');
+    expect(mockChat.send).not.toHaveBeenCalled();
+    expect(mockChat.sendWith).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Message').props.value).toBe('check the cameras');
+    expect(screen.getByText(/Tool settings are loading/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('chip-tools'));
+    expect(screen.getByTestId('tools-pending')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('tools-reset'));
+    expect(saved.s1).toEqual([]);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('composer-send'));
+    });
+    expect(mockChat.send).toHaveBeenCalledWith('check the cameras', undefined);
+  });
+
+  it('the box lost tool toggles (capability off): still unresolved, never unrestricted', async () => {
+    saved.s1 = ['terminal'];
+    const prevHealth = mockApp.health;
+    mockApp.health = parseHealth({ status: 'ok', commands: { steer: { available: true, reason: null } } });
+    try {
+      await render(<ChatScreen />);
+      await typeAndSend('hello');
+      expect(mockChat.send).not.toHaveBeenCalled();
+      expect(mockChat.sendWith).not.toHaveBeenCalled();
+    } finally {
+      mockApp.health = prevHealth;
+    }
+  });
+
+  it('a card reply button in a narrowed chat carries the toolsets', async () => {
+    saved.s1 = ['terminal'];
+    const card = parseCard({ v: 1, id: 'c1', kind: 'custom', text: 'Pick', actions: [{ id: 'b', label: 'Yes', action: { type: 'reply', text: 'yes please' } }] })!;
+    mockChat.state = { items: [{ id: 'm1', role: 'assistant', content: 'q', status: 'done', tools: [], cards: [card] }], busy: false, runId: null, lastSeq: 1 };
+    await render(<ChatScreen />);
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾'));
+    await fireEvent.press(screen.getByText('Yes'));
+    expect(mockChat.sendWith).toHaveBeenCalledWith('yes please', { toolsets: ['web'] });
+    expect(mockChat.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('F5: a refused send keeps the text and the warning', () => {
+  it('refused (sync): the draft is not cleared', async () => {
+    mockChat.send.mockReturnValueOnce('refused');
+    await render(<ChatScreen />);
+    await typeAndSend('keep me');
+    expect(mockChat.send).toHaveBeenCalledWith('keep me', undefined);
+    expect(screen.getByLabelText('Message').props.value).toBe('keep me');
+  });
+
+  it('accepted: the draft is cleared', async () => {
+    mockChat.send.mockReturnValueOnce('sent');
+    await render(<ChatScreen />);
+    await typeAndSend('go');
+    expect(screen.getByLabelText('Message').props.value).toBe('');
+  });
+});
+
 describe('C4 send on open', () => {
+  it('F6: dedupe is by the opaque handoff id: a new handoff with the same text and session still sends', async () => {
+    mockParams = { id: 's9', title: '', draft: 'same text', send: '1', handoff: 'h_abc_12345678' };
+    const a = await render(<ChatScreen />);
+    await a.unmount();
+    await render(<ChatScreen />); // same handoff: consumed
+    expect(mockChat.send).toHaveBeenCalledTimes(1);
+    mockParams = { id: 's9', title: '', draft: 'same text', send: '1', handoff: 'h_def_87654321' };
+    await render(<ChatScreen />);
+    expect(mockChat.send).toHaveBeenCalledTimes(2);
+  });
+
   it('send=1 + draft: sent once, not prefilled, params cleared; a remount does not send again', async () => {
     mockParams = { id: 's9', title: '', draft: 'what broke overnight?', send: '1' };
     const first = await render(<ChatScreen />);

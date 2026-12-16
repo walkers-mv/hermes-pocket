@@ -3,7 +3,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Composer } from '@/components/Composer';
+import { Composer, TOOLS_LOADING_NOTICE } from '@/components/Composer';
 import { ModelSheet, PromptsSheet, SkillsSheet, UsageSheet } from '@/components/CommandSheets';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { ApprovalCard } from '@/components/ApprovalCard';
@@ -30,7 +30,7 @@ import { VoiceMode, VoiceModeIcon } from '@/components/VoiceMode';
 import { useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import { cache } from '@/lib/cache';
-import { ApiError } from '@/lib/api';
+import { ApiError, type SendExtras } from '@/lib/api';
 import { takeArtifactHandoff } from '@/lib/artifactActions';
 import type { Card, CardAction } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
@@ -69,11 +69,12 @@ import {
   usePendingAnswers,
   useQuote,
 } from '@/lib/reactions';
+import { clearHandoffs, consumeHandoff, handoffKey, handoffSeen } from '@/lib/handoff';
 import { fetchRuns, runDurations } from '@/lib/runs';
 import { useSavedPrompts } from '@/lib/savedPrompts';
 import { takeShare } from '@/lib/share';
 import { forgetToolToggles, parseToolsetsParam, toolTogglesVisible, useToolToggles } from '@/lib/toolToggles';
-import { useChat } from '@/lib/useChat';
+import { NARROWED_NOT_QUEUED_NOTICE, useChat } from '@/lib/useChat';
 import { temporaryFromParams, useTemporaryLeave } from '@/lib/temporary';
 
 type SheetName = 'model' | 'skills' | 'usage' | 'prompts' | 'menu' | 'context' | 'tools' | 'regenerate' | null;
@@ -81,13 +82,8 @@ type SheetName = 'model' | 'skills' | 'usage' | 'prompts' | 'menu' | 'context' |
 /** An older bridge without the W2 route: hide the feature quietly instead of reporting an error. */
 const missingRoute = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405 || e.status === 501);
 
-/**
- * C4 (send=1): drafts already sent on open, by "<session>\n<draft>", so a remount
- * (or a param that outlives router.setParams) never sends twice.
- */
-const sentOnOpen = new Set<string>();
-/** Tests only. */
-export const __resetSentOnOpen = () => sentOnOpen.clear();
+/** Tests only (F6: the handoff ids live in lib/handoff.ts, never message text). */
+export const __resetSentOnOpen = () => clearHandoffs();
 
 const openChat = (id: string, title: string | null, how: 'push' | 'replace', draft?: string | null) => {
   const params = { id, title: title ?? '', ...(draft ? { draft } : {}) };
@@ -107,6 +103,7 @@ export default function ChatScreen() {
     share: shareKey,
     send: sendParam,
     toolsets: toolsetsParam,
+    handoff: handoffParam,
   } = useLocalSearchParams<{
     id: string;
     title?: string;
@@ -121,14 +118,17 @@ export default function ChatScreen() {
     send?: string;
     /** C4: comma-separated toolsets that are on (this chat's sticky narrowing). */
     toolsets?: string;
+    /** C4/F6: the sender's opaque id for this send=1 handoff (dedupe key). */
+    handoff?: string;
   }>();
   const theme = useTheme();
   const [shared] = useState(() => takeShare(shareKey));
   // C4: a draft to send on open is not prefilled; it goes out once the chat is ready.
   const [autoSend] = useState(() => {
     const text = sendParam === '1' && typeof initialDraft === 'string' ? initialDraft.trim() : '';
-    const key = `${id}\n${text}`;
-    if (!text || sentOnOpen.has(key)) return null;
+    // F6: keyed by the sender's opaque handoff id (or the session id), never by the text.
+    const key = handoffKey(handoffParam, id);
+    if (!text || handoffSeen(key)) return null;
     return { key, text, toolsets: parseToolsetsParam(toolsetsParam) };
   });
   const [draft, setDraft] = useState(() => shared?.text ?? (sendParam === '1' ? '' : initialDraft) ?? '');
@@ -216,6 +216,37 @@ export default function ChatScreen() {
   const togglable = toolTogglesVisible(health);
   const tools = useToolToggles(id, toolsets, togglable, autoSend?.toolsets ?? null);
   const narrowTo = tools.narrowTo;
+  const toolStatus = tools.status;
+  /**
+   * F4: sends that don't come from the composer (card reply buttons, an artifact's reply,
+   * reaction answers) keep this chat's tool scope too: unresolved → nothing goes out;
+   * narrowed → the toolsets ride along (and such a send is never queued: if it can't go
+   * now, the text lands in the composer with a notice).
+   */
+  const keepInComposer = useCallback((text: string) => setDraft((cur) => (cur.trim() ? `${text}\n${cur}` : text)), []);
+  const sendScoped = useCallback(
+    (text: string) => {
+      if (toolStatus === 'unresolved') {
+        keepInComposer(text);
+        setNotice(TOOLS_LOADING_NOTICE);
+        return;
+      }
+      if (!narrowTo) {
+        send(text);
+        return;
+      }
+      if (!sendWith(text, { toolsets: narrowTo })) {
+        keepInComposer(text);
+        setNotice(NARROWED_NOT_QUEUED_NOTICE);
+      }
+    },
+    [toolStatus, narrowTo, send, sendWith, keepInComposer],
+  );
+  const sendWithScoped = useCallback(
+    (text: string, extra: SendExtras): string | null =>
+      toolStatus === 'unresolved' ? null : sendWith(text, narrowTo ? { ...extra, toolsets: narrowTo } : extra),
+    [toolStatus, narrowTo, sendWith],
+  );
 
   // RD-B6 (optional): whole-run durations for reloaded replies; quietly off on an older bridge.
   const [durations, setDurations] = useState<Record<string, number>>({});
@@ -387,8 +418,8 @@ export default function ChatScreen() {
   const { add: addPendingAnswer } = pendingAnswers;
   const onReact = useCallback(
     (item: ChatItem, kind: ReactionKind) =>
-      onChip(item, kind, { sendWith, react: postReaction, addPendingAnswer, notice: setNotice }),
-    [sendWith, postReaction, addPendingAnswer],
+      onChip(item, kind, { sendWith: sendWithScoped, react: postReaction, addPendingAnswer, notice: setNotice }),
+    [sendWithScoped, postReaction, addPendingAnswer],
   );
 
   const lastReplyId = useMemo(() => lastAssistantId(state.items), [state.items]);
@@ -512,9 +543,9 @@ export default function ChatScreen() {
           if (a.confirm) {
             Alert.alert('Send this?', a.text, [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Send', onPress: () => send(a.text) },
+              { text: 'Send', onPress: () => sendScoped(a.text) },
             ]);
-          } else send(a.text); // the button label shows what it sends
+          } else sendScoped(a.text); // the button label shows what it sends
           return;
         case 'prefill':
           setDraft(a.text);
@@ -528,7 +559,7 @@ export default function ChatScreen() {
           return;
       }
     },
-    [send, id],
+    [sendScoped, id],
   );
 
   // Back from an artifact this chat opened: a reply the user confirmed there is sent
@@ -537,9 +568,9 @@ export default function ChatScreen() {
     useCallback(() => {
       const h = takeArtifactHandoff(id);
       if (!h) return;
-      if (h.verb === 'reply') send(h.text);
+      if (h.verb === 'reply') sendScoped(h.text);
       else setDraft(h.text);
-    }, [id, send]),
+    }, [id, sendScoped]),
   );
 
   // Inverted list keeps the newest message pinned to the bottom while streaming.
@@ -556,9 +587,16 @@ export default function ChatScreen() {
       return;
     }
     // A narrowed chat's text is never queued (the outbox can't keep the narrowing).
-    send(draft, narrowTo ? { noQueue: true } : undefined);
-    setDraft('');
+    // F4: a stored tool restriction that isn't resolved yet: nothing may start a new turn.
+    if (tools.status === 'unresolved' && !state.busy) {
+      setNotice(TOOLS_LOADING_NOTICE);
+      return;
+    }
+    // A restricted chat's text is never queued (the outbox can't keep the restriction).
+    // F5: clear the composer only when the text was taken; a refusal keeps it and its notice.
     setNotice(null);
+    const done = send(draft, narrowTo || tools.status === 'unresolved' ? { noQueue: true } : undefined);
+    if (done !== 'refused') setDraft('');
   };
 
   // C4: send the Chats tab's draft once, when the open-time run check is done
@@ -568,8 +606,8 @@ export default function ChatScreen() {
     if (!autoSend || autoSent.current) return;
     if (!opened && conn === 'ok') return;
     autoSent.current = true;
-    sentOnOpen.add(autoSend.key);
-    router.setParams({ send: undefined, draft: undefined, toolsets: undefined });
+    router.setParams({ send: undefined, draft: undefined, toolsets: undefined, handoff: undefined });
+    if (!consumeHandoff(autoSend.key)) return; // another mount took it first
     if (autoSend.toolsets) {
       if (!sendWith(autoSend.text, { toolsets: autoSend.toolsets })) {
         // One-time fallback for a send the chat refused (offline): hand the text to the composer.
@@ -617,7 +655,7 @@ export default function ChatScreen() {
         model={context?.model ?? null}
         onModel={client && commandStatus(health, 'model').available ? () => setSheet('model') : undefined}
         toolsLabel={tools.chipLabel}
-        toolsNarrowed={!!narrowTo}
+        toolsNarrowed={tools.status !== 'all'}
         onTools={() => setSheet('tools')}
         context={context}
         onContext={() => setSheet('context')}
@@ -685,6 +723,7 @@ export default function ChatScreen() {
           onStop={stop}
           stopping={!!state.stopping}
           toolsets={narrowTo}
+          toolsPending={tools.status === 'unresolved'}
           onSubmit={submit}
           sendWith={sendWith}
           initialFiles={shared?.files}
@@ -777,6 +816,7 @@ export default function ChatScreen() {
         toolsets={tools.toolsets}
         toggles={tools.toggles}
         onFlip={tools.flip}
+        pending={tools.status === 'unresolved'}
         onReset={tools.reset}
       />
       {voiceOpen && (

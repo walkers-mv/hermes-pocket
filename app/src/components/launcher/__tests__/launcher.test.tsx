@@ -596,7 +596,7 @@ describe('LauncherScreen', () => {
     await waitFor(() =>
       expect(mockRouter.push).toHaveBeenCalledWith({
         pathname: '/session/[id]',
-        params: { id: 's_new', title: '', draft: 'Turn off all living room lights', send: '1' },
+        params: { id: 's_new', title: '', draft: 'Turn off all living room lights', send: '1', handoff: expect.any(String) },
       }),
     );
   });
