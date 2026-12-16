@@ -23,7 +23,15 @@ jest.mock('expo-router', () => {
   return {
     router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn() },
     // The header title (with the chips) renders inline so tests can reach it.
-    Stack: { Screen: ({ options }: { options?: { headerTitle?: (p: object) => unknown } }) => (options?.headerTitle ? options.headerTitle({}) : null) },
+    // The header title and right-hand buttons render inline so tests can reach them.
+    Stack: {
+      Screen: ({ options }: { options?: { headerTitle?: (p: object) => unknown; headerRight?: (p: object) => unknown } }) => (
+        <>
+          {options?.headerTitle ? options.headerTitle({}) : null}
+          {options?.headerRight ? options.headerRight({}) : null}
+        </>
+      ),
+    },
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
     useLocalSearchParams: () => mockParams,
     useNavigation: () => ({ dispatch: jest.fn() }),
@@ -49,7 +57,32 @@ jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
 jest.mock('expo-speech-recognition', () => ({ ExpoSpeechRecognitionModule: { addListener: () => ({ remove: () => {} }) } }));
 jest.mock('@/components/ConnectionBanner', () => ({ ConnectionBanner: () => null }));
 jest.mock('@/components/StreamKeepAwake', () => ({ StreamKeepAwake: () => null }));
-jest.mock('@/components/VoiceMode', () => ({ VoiceMode: () => null, VoiceModeIcon: () => null }));
+// Voice mode answers through the chat's own handler (approvals.onAnswer): expose it.
+jest.mock('@/components/VoiceMode', () => {
+  const { Pressable, Text } = jest.requireActual('react-native');
+  return {
+    VoiceModeIcon: () => null,
+    VoiceMode: ({
+      approvals,
+    }: {
+      approvals: {
+        onAnswer: (c: unknown, ch: 'once' | 'deny') => void;
+        allCards: { id: string; approval?: unknown }[];
+        locals: Record<string, { phase: string; message?: string }>;
+      };
+    }) => {
+      const card = approvals.allCards.find((c) => c.approval);
+      const local = card ? approvals.locals[card.id] : undefined;
+      return (
+        <>
+          <Pressable testID="vm-once" onPress={() => approvals.onAnswer(card, 'once')} />
+          <Pressable testID="vm-deny" onPress={() => approvals.onAnswer(card, 'deny')} />
+          <Text testID="vm-local">{local ? `${local.phase}${local.message ? `: ${local.message}` : ''}` : 'idle'}</Text>
+        </>
+      );
+    },
+  };
+});
 jest.mock('@/components/CommandSheets', () => {
   const { Text } = jest.requireActual('react-native');
   return {
@@ -353,6 +386,67 @@ describe('F4: a stored tool restriction that isn’t resolved yet', () => {
     await fireEvent.press(screen.getByText('Yes'));
     expect(mockChat.sendWith).toHaveBeenCalledWith('yes please', { toolsets: ['web'] });
     expect(mockChat.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('F1: the chat’s own answer path (voice mode) asks approvalActions', () => {
+  const cardWith = (approval: Record<string, unknown>, text = 'Approval needed: Update the app. Answer it in an app that supports approvals; unanswered means denied.') =>
+    parseCard({
+      v: 1,
+      id: 'c_ap_v',
+      kind: 'approval',
+      author: 'bridge',
+      actions: [
+        { id: 'once', label: 'Allow once', action: { type: 'approve', approval: 'run_1', approval_id: AP, choice: 'once' } },
+        { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_1', approval_id: AP, choice: 'deny' } },
+      ],
+      text,
+      approval: { run_id: 'run_1', approval_id: AP, ...approval },
+    })!;
+  const open = async (card: ReturnType<typeof cardWith>) => {
+    mockChat.state = { ...withApproval(), items: [withApproval().items[0], { ...withApproval().items[1], cards: [card] }] };
+    await render(<ChatScreen />);
+    await fireEvent.press(screen.getByTestId('voice-mode-open'));
+  };
+  const posts = () => mockRequest.mock.calls.filter(([p]) => p.endsWith('/approval'));
+
+  it.each([
+    ['description only', { command: '', description: 'Update the application' }],
+    ['whitespace command', { command: '   ', description: 'x' }],
+    ['bridge says incomplete', { command: 'rm -rf /tmp/x', description: '', command_complete: false }],
+    ['no structured command (fallback text only)', {}],
+  ])('%s: once is refused locally, nothing posted; deny still goes', async (_n, approval) => {
+    await open(cardWith(approval));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('vm-once'));
+    });
+    expect(posts()).toHaveLength(0);
+    expect(screen.getByTestId('vm-local')).toHaveTextContent(/error: The full command isn’t available/);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('vm-deny'));
+    });
+    expect(posts()).toEqual([['/sessions/s1/runs/run_1/approval', { method: 'POST', body: { choice: 'deny', approval_id: AP } }]]);
+  });
+
+  it('complete command: once is posted, bound to the approval id', async () => {
+    await open(cardWith({ command: 'systemctl restart frigate', description: '', command_complete: true }));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('vm-once'));
+    });
+    expect(posts()).toEqual([['/sessions/s1/runs/run_1/approval', { method: 'POST', body: { choice: 'once', approval_id: AP } }]]);
+  });
+
+  it('the bridge refusing an incomplete once (409 approval_incomplete) says so, not "answered elsewhere"', async () => {
+    const { ApiError } = jest.requireActual('@/lib/api');
+    mockRequest.mockImplementation(async (path: string, init?: unknown) => {
+      if (path.endsWith('/approval')) throw new ApiError('incomplete', 409, 'http', { code: 'approval_incomplete' });
+      return defaultRequest(path, init);
+    });
+    await open(cardWith({ command: 'ls', description: '', command_complete: true }));
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('vm-once'));
+    });
+    await waitFor(() => expect(screen.getByTestId('vm-local')).toHaveTextContent(/error: The full command isn’t available/));
   });
 });
 

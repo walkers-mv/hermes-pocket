@@ -7,6 +7,7 @@ import { Composer, TOOLS_LOADING_NOTICE } from '@/components/Composer';
 import { ModelSheet, PromptsSheet, SkillsSheet, UsageSheet } from '@/components/CommandSheets';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { ApprovalCard } from '@/components/ApprovalCard';
+import { APPROVAL_ACTION_COPY, approvalActions, approvalFromCard } from '@/lib/approvals';
 import { ApprovalDock, useDockedApproval } from '@/components/chat/ApprovalDock';
 import { HeaderChips } from '@/components/chat/HeaderChips';
 import { ToolsSheet } from '@/components/chat/ToolsSheet';
@@ -475,6 +476,13 @@ export default function ChatScreen() {
 
   // Approval cards: this phone's answers per card; Hermes's approval.responded is in state.
   const [approvalLocals, setApprovalLocals] = useState<Record<string, ApprovalLocal>>({});
+  /**
+   * The chat's own answer path (voice mode's card). F1/R4: it asks the same shared rule
+   * every approval surface uses (approvalActions): `once` needs the complete, exact
+   * command (a description, a fallback-text reconstruction or a cut command is not
+   * enough); `deny` needs only a bound approval. A refusal is shown on the card, and
+   * nothing is posted. The bridge refuses an incomplete `once` too (409 approval_incomplete).
+   */
   const answerApproval = useCallback(
     async (card: Card, choice: 'once' | 'deny') => {
       const runId = card.approval?.runId;
@@ -482,6 +490,13 @@ export default function ChatScreen() {
       if (!client || !runId || !approvalId) return;
       const cur = approvalLocals[card.id];
       if (cur && (cur.phase === 'sending' || cur.phase === 'answered')) return;
+      const model = approvalFromCard(card, id, title || null);
+      const acts = model ? approvalActions(model, { canAnswer: true, health }) : null;
+      if (!acts || (choice === 'once' ? !acts.once : !acts.deny)) {
+        const message = acts?.reason ?? APPROVAL_ACTION_COPY.incomplete;
+        setApprovalLocals((m) => ({ ...m, [card.id]: { phase: 'error', message } }));
+        return;
+      }
       setApprovalLocals((m) => ({ ...m, [card.id]: { phase: 'sending', choice } }));
       let err: unknown = null;
       try {
@@ -490,9 +505,13 @@ export default function ChatScreen() {
         err = e;
         reportError(e);
       }
-      setApprovalLocals((m) => ({ ...m, [card.id]: approvalOutcome(choice, err) }));
+      const incomplete = err instanceof ApiError && err.serverCode === 'approval_incomplete';
+      setApprovalLocals((m) => ({
+        ...m,
+        [card.id]: incomplete ? { phase: 'error', message: APPROVAL_ACTION_COPY.incomplete } : approvalOutcome(choice, err),
+      }));
     },
-    [client, id, approvalLocals, reportError],
+    [client, id, title, health, approvalLocals, reportError],
   );
   const allCards = useMemo(() => state.items.flatMap((it) => it.cards ?? []), [state.items]);
   // Voice mode and the dock read this; the list gets `listApprovals` (adds the dock).

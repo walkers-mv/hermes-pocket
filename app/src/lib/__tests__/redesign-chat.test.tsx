@@ -95,6 +95,20 @@ describe('B3 approval.trigger on cards', () => {
     expect(c.approval?.trigger).toBeNull();
   });
 
+  it('F2: approval.command_complete is kept only as a boolean; absent → undefined (fail closed downstream)', () => {
+    expect(parseCard(approvalWire({ command: 'ls', command_complete: true }))!.approval?.commandComplete).toBe(true);
+    expect(parseCard(approvalWire({ command: 'ls', command_complete: false }))!.approval?.commandComplete).toBe(false);
+    expect(parseCard(approvalWire({ command: 'ls' }))!.approval?.commandComplete).toBeUndefined();
+    expect(parseCard(approvalWire({ command: 'ls', command_complete: 'true' }))!.approval?.commandComplete).toBeUndefined();
+    // Another approval's fields are dropped with it.
+    expect(parseCard(approvalWire({ approval_id: 'ffffffffffffffffffffffff', command_complete: true }))!.approval?.commandComplete).toBeUndefined();
+    // approvalFromCard reads it: false → not complete even with a command.
+    const m = approvalFromCard(parseCard(approvalWire({ command: 'ls', command_complete: false }))!, 's1', null)!;
+    expect(m.commandComplete).toBe(false);
+    const fallback = approvalFromCard(parseCard(approvalWire(undefined))!, 's1', null)!;
+    expect(fallback.commandComplete).toBe(false); // reconstructed from text: display only
+  });
+
   it('artifact card title: the card title, else the fallback text without its prefix', () => {
     expect(artifactTitle({ title: 'Frigate uptime', text: 'Artifact: x' })).toBe('Frigate uptime');
     expect(artifactTitle({ text: 'Artifact: Frigate uptime' })).toBe('Frigate uptime');

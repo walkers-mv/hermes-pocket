@@ -39,6 +39,12 @@ export type CardApproval = {
   command?: string;
   description?: string;
   /**
+   * F2: the bridge's `approval.command_complete`: true only when `command` is the whole
+   * command (not cut by any limit). Absent on an older bridge → undefined, and
+   * lib/approvals.ts decides fail-closed. Approve/Always need it (approvalActions).
+   */
+  commandComplete?: boolean;
+  /**
    * RD-B3 `approval.trigger`, sanitised but kept in its wire shape so the shared
    * lib/approvals.ts parseTrigger (approvalFromCard) reads it unchanged. Null when
    * absent or unreadable (a bridge without B3: no rule line).
@@ -167,6 +173,8 @@ export function parseCard(raw: unknown): Card | null {
             ? {
                 ...(typeof ap.command === 'string' ? { command: ap.command } : {}),
                 ...(typeof ap.description === 'string' ? { description: ap.description } : {}),
+                // Only a real boolean counts; anything else is treated as absent (fail closed downstream).
+                ...(typeof ap.command_complete === 'boolean' ? { commandComplete: ap.command_complete } : {}),
                 trigger: parseCardTrigger(ap.trigger),
               }
             : { trigger: null }),
