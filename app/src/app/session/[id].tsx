@@ -246,15 +246,12 @@ export default function ChatScreen() {
     [toolStatus, pendingNotice, narrowTo, send, sendWith, keepInComposer],
   );
   /**
-   * R2: voice mode's sender. Same scope rules as every other send (sendScoped). VoiceMode's
-   * `send` returns nothing, so a refused turn can't be reported in-loop: the dictated text
-   * goes to the composer with the notice, and voice mode closes rather than wait for a
-   * reply that will never come.
+   * R2: voice mode's sender. Same scope rules as every other send (sendScoped). A refused
+   * turn returns false: the dictated text goes to the composer with the notice, and voice
+   * mode says so in place ("Not sent: kept in the chat's message box") and stays open.
    */
   const voiceSend = useCallback(
-    (text: string) => {
-      if (!sendScoped(text)) setVoiceOpen(false);
-    },
+    (text: string): boolean => sendScoped(text),
     [sendScoped],
   );
   const sendWithScoped = useCallback(

@@ -474,26 +474,26 @@ describe('R2: chat voice mode sends keep the chat’s tool scope', () => {
     expect(screen.getByTestId('vm-local')).toBeTruthy(); // still in voice mode
   });
 
-  it('narrowed but it can’t go now (offline/busy): not queued; text kept in the composer, voice mode closes', async () => {
+  it('narrowed but it can’t go now (offline/busy): not queued; text kept in the composer, voice mode stays open (it says Not sent)', async () => {
     saved.s1 = ['terminal'];
     mockChat.sendWith.mockReturnValueOnce(null);
     await openVoice();
     await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾'));
     await say();
     expect(mockChat.send).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('vm-say')).toBeNull();
+    expect(screen.getByTestId('vm-say')).toBeTruthy(); // VoiceMode got false: shows 'Not sent' in place
     expect(screen.getByLabelText('Message').props.value).toBe('dictated words');
     expect(screen.getByText(/can’t keep that/)).toBeTruthy();
   });
 
-  it('unresolved (tool list never loads): nothing goes out; kept, notice, voice mode closes', async () => {
+  it('unresolved (tool list never loads): nothing goes out; kept, notice, voice mode stays open (it says Not sent)', async () => {
     saved.s1 = ['terminal'];
     mockRequest.mockImplementation(async (path: string, init?: unknown) => (path === '/toolsets' ? new Promise(() => {}) : defaultRequest(path, init)));
     await openVoice();
     await say();
     expect(mockChat.send).not.toHaveBeenCalled();
     expect(mockChat.sendWith).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('vm-say')).toBeNull();
+    expect(screen.getByTestId('vm-say')).toBeTruthy(); // VoiceMode got false: shows 'Not sent' in place
     expect(screen.getByLabelText('Message').props.value).toBe('dictated words');
     expect(screen.getByText(/Tool settings are loading/)).toBeTruthy();
   });
