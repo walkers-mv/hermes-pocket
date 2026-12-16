@@ -68,6 +68,18 @@ it('/ is the Chats tab, with four tabs and the Work dot from Pulse counts', asyn
   expect((await screen.findAllByTestId('work-tab-dot')).length).toBeGreaterThan(0);
 });
 
+it('glass: the Work dot sits inside the 52x36 chrome ring, clear of its 2px stroke', async () => {
+  const { StyleSheet } = jest.requireActual('react-native');
+  await renderRouter(ROUTES, { initialUrl: '/' });
+  const [dot] = await screen.findAllByTestId('work-tab-dot');
+  const st = StyleSheet.flatten(dot.props.style);
+  const stroke = 2;
+  expect(st.top).toBeGreaterThanOrEqual(stroke + 2);
+  expect(st.right).toBeGreaterThanOrEqual(stroke + 2);
+  expect(st.top + st.height).toBeLessThanOrEqual(36 - stroke - 2);
+  expect(st.right + st.width).toBeLessThanOrEqual(52 - stroke - 2);
+});
+
 it.each([
   ['/inbox', 'inbox'],
   ['/jobs', 'jobs'],

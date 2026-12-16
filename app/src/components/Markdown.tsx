@@ -37,6 +37,18 @@ class AppRenderer extends SafeRenderer {
   code(text: string, language?: string, _c?: ViewStyle, _t?: TextStyle): ReactNode {
     return <CodeBlock key={this.getKey()} text={text} language={language} theme={this.theme} />;
   }
+  /** Glass: a table sits in a rounded surface container; its grid is hairlines, its outer edge is the container's. */
+  table(header: ReactNode[][], rows: ReactNode[][][], tableStyle?: ViewStyle, rowStyle?: ViewStyle, cellStyle?: ViewStyle): ReactNode {
+    const t = this.theme;
+    return (
+      <View key={this.getKey()} style={[styles.table, { backgroundColor: t.surface, borderColor: t.chipBorder }]}>
+        {/* The grid's own outer hairline sits just outside the clip, under the container's edge. */}
+        <View style={styles.tableGrid}>
+          {super.table(header, rows, { ...tableStyle, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border }, rowStyle, cellStyle)}
+        </View>
+      </View>
+    );
+  }
 }
 
 function MarkdownImpl({ value }: { value: string }) {
@@ -67,6 +79,8 @@ function MarkdownImpl({ value }: { value: string }) {
 export const Markdown = memo(MarkdownImpl);
 
 const styles = StyleSheet.create({
+  table: { borderWidth: 1, borderRadius: 12, overflow: 'hidden', marginVertical: 6 },
+  tableGrid: { margin: -StyleSheet.hairlineWidth },
   code: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, marginVertical: 6, overflow: 'hidden' },
   codeHeader: {
     flexDirection: 'row',
