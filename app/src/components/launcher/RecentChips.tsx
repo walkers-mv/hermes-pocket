@@ -7,6 +7,8 @@ import { sizes, typography, useTheme } from '@/components/theme';
 import { chatTitle, type ChatSession } from '@/lib/chatlist';
 
 export const MAX_RECENT_CHIPS = 4;
+/** The launcher scroll body's horizontal padding, which the chip strip bleeds through. */
+const EDGE = 20;
 
 export type RecentChipsProps = {
   sessions: ChatSession[];
@@ -26,6 +28,7 @@ export function RecentChips({ sessions, onOpenChat }: RecentChipsProps) {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.bleed}
         contentContainerStyle={styles.row}
         keyboardShouldPersistTaps="handled"
       >
@@ -59,10 +62,12 @@ export function RecentChips({ sessions, onOpenChat }: RecentChipsProps) {
 
 const styles = StyleSheet.create({
   section: { gap: 10 },
+  // Bleed to the screen edges (the launcher body pads EDGE); the inset lives in the content instead.
+  bleed: { marginHorizontal: -EDGE },
   row: {
     flexDirection: 'row',
     gap: 8,
-    paddingRight: 4,
+    paddingHorizontal: EDGE,
   },
   chip: {
     minHeight: 44,

@@ -84,12 +84,11 @@ export function PromptGrid({
                     style={({ pressed }) => [
                       styles.tile,
                       styles.addTile,
-                      {
-                        borderColor: theme.chipBorder,
-                        backgroundColor: pressed ? theme.surfaceAlt : 'transparent',
-                      },
+                      { backgroundColor: pressed ? theme.surfaceAlt : theme.surface },
                     ]}
                   >
+                    {/* Dashed slot: textDim at low opacity reads ~.16 on the dark canvas, where chipBorder (.10) vanished. */}
+                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.addDash, { borderColor: theme.textDim }]} />
                     <Text style={[styles.addPlus, { color: theme.textDim }]}>+</Text>
                     <Text style={[styles.addLabel, { color: theme.textDim }]}>Save prompt</Text>
                   </Pressable>
@@ -189,7 +188,13 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   addTile: {
+    borderColor: 'transparent',
+  },
+  addDash: {
+    borderWidth: 1,
     borderStyle: 'dashed',
+    borderRadius: radii.input,
+    opacity: 0.35,
   },
   addPlus: {
     fontSize: 18,

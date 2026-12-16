@@ -266,7 +266,7 @@ export function HoldMicDock({
       )}
 
       <View style={styles.inputRow}>
-        <RimEdge radius={radii.input} style={styles.rim}>
+        <RimEdge radius={radii.composer} style={styles.rim}>
         <TextInput
           value={draft}
           onChangeText={onChangeDraft}
@@ -392,9 +392,9 @@ const styles = StyleSheet.create({
   input: {
     minHeight: sizes.composer - 3,
     maxHeight: 132,
-    borderRadius: radii.input,
+    borderRadius: radii.composer,
     borderWidth: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingVertical: 14,
     fontSize: 16,
     lineHeight: 20,
