@@ -7,6 +7,7 @@ import { useId } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { radii, sizes, useTheme } from '@/components/theme';
+import { stopProps } from './svgColor';
 
 export type ChromeRingProps = {
   width?: number;
@@ -31,7 +32,7 @@ export function ChromeRing({ width = sizes.tabIcon.width, height = sizes.tabIcon
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
             {chrome.colors.map((c, i) => (
-              <Stop key={i} offset={String(chrome.locations[i])} stopColor={c} />
+              <Stop key={i} offset={String(chrome.locations[i])} {...stopProps(c)} />
             ))}
           </LinearGradient>
         </Defs>

@@ -23,6 +23,7 @@ import { StyleSheet, View } from 'react-native';
 import { useTheme } from '@/components/theme';
 import { Backdrop } from './Backdrop';
 import { BlurBar } from './BlurBar';
+import { EdgeFade } from './EdgeFade';
 
 export function ScreenCanvas({ children }: { children: ReactNode }) {
   const theme = useTheme();
@@ -40,6 +41,8 @@ export function ScreenCanvas({ children }: { children: ReactNode }) {
       <View style={[styles.fill, { marginTop: headerHeight }]} testID="screen-canvas-content">
         {children}
       </View>
+      {/* Glass polish: content scrolling up under the header dissolves into it (no blur, no hard cut). */}
+      {headerHeight > 0 && <EdgeFade edge="top" style={{ top: headerHeight }} testID="screen-header-fade" />}
     </View>
   );
 }

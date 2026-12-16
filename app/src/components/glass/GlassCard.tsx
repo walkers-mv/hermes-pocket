@@ -1,9 +1,8 @@
 /**
  * GlassCard: translucent list/section card (no blur: cards scroll). `theme.card` fill,
- * 1px `theme.cardEdge`, radius 20, a soft lift shadow on iOS only (Android elevation paints
- * an opaque shadow through a translucent fill). Pass onPress/onLongPress to make it a Pressable.
+ * 1px `theme.cardEdge`, radius 20, edge highlight + lift from `theme.cardShadow`. Pass onPress/onLongPress to make it a Pressable.
  */
-import { Platform, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { radii, useTheme, type Theme } from '@/components/theme';
 
 type Common = { radius?: number; style?: StyleProp<ViewStyle>; children?: React.ReactNode };
@@ -13,15 +12,18 @@ export type GlassCardProps = Common &
     | (Omit<PressableProps, 'style' | 'children'> & { onPress?: PressableProps['onPress']; onLongPress?: PressableProps['onLongPress'] })
   );
 
+/**
+ * Glass polish #4: edge + lift via RN `boxShadow` (theme.cardShadow) on iOS and Android 9+:
+ * a top inner highlight, in light mode an outer hairline, and the soft lift. Outset shadows are
+ * clipped outside the card, so (unlike elevation) nothing darkens the translucent fill.
+ */
 export function cardStyle(theme: Theme, radius: number = radii.card): ViewStyle {
   return {
     backgroundColor: theme.card,
     borderColor: theme.cardEdge,
     borderWidth: 1,
     borderRadius: radius,
-    ...(Platform.OS === 'ios'
-      ? { shadowColor: theme.lift.color, shadowOpacity: theme.lift.opacity, shadowRadius: theme.lift.radius, shadowOffset: { width: 0, height: theme.lift.offsetY } }
-      : null),
+    boxShadow: theme.cardShadow,
   };
 }
 
