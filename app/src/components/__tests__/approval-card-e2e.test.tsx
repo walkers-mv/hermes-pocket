@@ -89,3 +89,55 @@ describe('the structured command must be what is shown', () => {
     expect(p.onAnswer).not.toHaveBeenCalled();
   });
 });
+
+// ------------------------------------------------------------------ N2: Deny always
+
+describe('N2: a bound approval always offers Deny', () => {
+  type Raw = Record<string, unknown> & { actions: { id: string }[]; approval: Record<string, unknown> };
+  const from = (n: number, actions: (a: Raw['actions']) => unknown[]) => {
+    const raw = (fix2 as Record<string, unknown>)[String(n)] as Raw;
+    return parseCard({ ...raw, actions: actions(raw.actions) })!;
+  };
+
+  it.each([
+    ['empty actions, complete command', 1200, () => []],
+    ['empty actions, cut command (4001)', 4001, () => []],
+    ['missing actions', 1800, () => undefined as unknown as unknown[]],
+    ['once only (upstream choices left out deny)', 1200, (a: Raw['actions']) => a.filter((b) => b.id === 'once')],
+    ['deny-only fixture with its deny dropped, incomplete command', 4001, (a: Raw['actions']) => a.filter((b) => b.id === 'once')],
+  ])('%s: still bound, Deny rendered and answers', async (_n, n, actions) => {
+    const card = from(n, actions);
+    expect(card.approval).toMatchObject({ runId: expect.any(String), approvalId: expect.any(String) });
+    const p = props();
+    await render(<CardView card={card} baseUrl={null} online onAction={jest.fn()} approval={p} />);
+    const deny = screen.getByTestId('approval-deny');
+    expect(deny.props.accessibilityState.disabled).toBe(false);
+    await fireEvent.press(deny);
+    expect(p.onAnswer).toHaveBeenCalledWith('deny');
+  });
+
+  it('no offered once button → no Approve, even for a complete command', async () => {
+    await render(<CardView card={from(1200, () => [])} baseUrl={null} online onAction={jest.fn()} approval={props()} />);
+    expect(screen.queryByTestId('approval-once')).toBeNull();
+    expect(screen.getByTestId('approval-command').props.children.endsWith('END1200')).toBe(true);
+  });
+
+  it('once offered without deny: Approve for a complete shown command, plus Deny', async () => {
+    const p = props();
+    await render(<CardView card={from(1200, (a) => a.filter((b) => b.id === 'once'))} baseUrl={null} online onAction={jest.fn()} approval={p} />);
+    expect(screen.getByTestId('approval-once').props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByTestId('approval-deny')).toBeTruthy();
+  });
+
+  it('once offered but the command is cut (4001): Approve stays off', async () => {
+    const p = props();
+    // The bridge never offers once here; forge one (as upstream `choices: ['once']` might) without deny.
+    const forgedOnce = (a: Raw['actions']) =>
+      a.map((b) => ({ ...b, id: 'once', label: 'Allow once', action: { ...(b as unknown as { action: object }).action, choice: 'once' } }));
+    await render(<CardView card={from(4001, forgedOnce)} baseUrl={null} online onAction={jest.fn()} approval={p} />);
+    const once = screen.getByTestId('approval-once');
+    expect(once.props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(once);
+    expect(p.onAnswer).not.toHaveBeenCalled();
+  });
+});

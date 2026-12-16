@@ -168,16 +168,18 @@ export function parseCard(raw: unknown): Card | null {
           runId: act.runId,
           approvalId: act.approvalId,
           expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null,
-          ...(sameApproval
-            ? {
-                ...(typeof ap.command === 'string' ? { command: ap.command } : {}),
-                ...(typeof ap.description === 'string' ? { description: ap.description } : {}),
-                ...('command_complete' in ap ? { commandComplete: ap.command_complete === true } : {}),
-                trigger: parseCardTrigger(ap.trigger),
-              }
-            : { trigger: null }),
+          ...(sameApproval ? structuredFields(ap) : { trigger: null }),
         };
       else buttons.splice(0, buttons.length, ...buttons.filter((b) => b.action.type !== 'approve'));
+    } else {
+      // N2: no recognised approve button (upstream choices left out `deny`, or a minimal
+      // card), but the structured `approval` names a bound approval: it stays answerable.
+      // Deny needs only the binding; Approve still needs approvalActions().once and a
+      // rendered, matching complete command (CardView), and an offered once button.
+      const runId = str(ap.run_id);
+      const approvalId = str(ap.approval_id);
+      if (runId && RUN_ID.test(runId) && approvalId && APPROVAL_ID.test(approvalId))
+        approval = { runId, approvalId, expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null, ...structuredFields(ap) };
     }
   }
   return {
@@ -193,6 +195,16 @@ export function parseCard(raw: unknown): Card | null {
     artifactId: str(obj(c.artifact).id) ?? str(obj(c.fallback).artifact),
     approval,
     ...(str(c.title)?.trim() ? { title: (str(c.title) as string).trim().slice(0, 200) } : {}),
+  };
+}
+
+/** RD-B3 / F2 structured fields of a bridge approval card, as CardApproval carries them. */
+function structuredFields(ap: Record<string, unknown>): Pick<CardApproval, 'command' | 'description' | 'commandComplete' | 'trigger'> {
+  return {
+    ...(typeof ap.command === 'string' ? { command: ap.command } : {}),
+    ...(typeof ap.description === 'string' ? { description: ap.description } : {}),
+    ...('command_complete' in ap ? { commandComplete: ap.command_complete === true } : {}),
+    trigger: parseCardTrigger(ap.trigger),
   };
 }
 

@@ -219,6 +219,16 @@ describe('approvals (D13): read aloud, mic closed, tap only', () => {
     expect(approvals.onAnswer).toHaveBeenCalledWith(long, 'once');
   });
 
+  it('N2: a bound card with no actions still stops voice mode and offers Deny', async () => {
+    const bare = parseCard({ ...cardRaw, actions: [], approval: { ...cardRaw.approval, run_id: 'run_abc', approval_id: '0123456789abcdef0123456789abcdef' } })!;
+    const approvals = ctx({ allCards: [bare] });
+    await render(<VoiceMode {...base({ items: [user(), reply('streaming', '', [bare])], busy: true, approvals })} />);
+    await waitFor(() => expect(screen.getByTestId('voice-phase').props.children).toBe('Approval needed'));
+    expect(screen.queryByTestId('approval-once')).toBeNull();
+    await fireEvent.press(screen.getByTestId('approval-deny'));
+    expect(approvals.onAnswer).toHaveBeenCalledWith(bare, 'deny');
+  });
+
   it('R1: description only → read aloud, Approve off, Deny on', async () => {
     const desc = parseCard({ ...JSON.parse(JSON.stringify(cardRaw)), approval: { command: '', description: 'Update the application' } })!;
     const approvals = ctx({ allCards: [desc] });
