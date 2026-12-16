@@ -8,7 +8,21 @@ import { Alert } from 'react-native';
 import JobDetailScreen from '../../app/jobs/[id]/index';
 import RunLogScreen from '../../app/jobs/[id]/runs/[sid]';
 import JobsScreen from '../../app/jobs/index';
+import EditJobScreen from '../../app/jobs/[id]/edit';
 import NewJobScreen from '../../app/jobs/new';
+
+// Glass fix #2: a pass-through KeyboardAvoidingView that leaves its offset on the host view
+// (jest has no keyboard, so the real one only adds layout we can't measure here).
+jest.mock('react-native/Libraries/Components/Keyboard/KeyboardAvoidingView', () => {
+  const { View } = jest.requireActual('react-native');
+  const KAV = ({ behavior: _b, ...p }: Record<string, unknown>) => <View {...p} />;
+  return { __esModule: true, default: KAV };
+});
+/** Every KeyboardAvoidingView's keyboardVerticalOffset in the tree (host views carry the prop through). */
+const kavOffsets = (c: { queryAll: (p: (n: { props: Record<string, unknown> }) => boolean) => { props: Record<string, unknown> }[] }) => [
+  ...new Set(c.queryAll((n) => typeof n.props.keyboardVerticalOffset === 'number').map((n) => n.props.keyboardVerticalOffset)),
+];
+
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -136,6 +150,18 @@ describe('new job form', () => {
       if (c.method === 'PUT' && c.path === '/jobs/newjob000001/app-delivery') return { body: { mode: c.body.mode } };
       return undefined;
     };
+  });
+
+  it('glass fix #2: new and edit job forms take the measured header height as keyboard offset', async () => {
+    const { HeaderHeightContext } = jest.requireActual('expo-router/react-navigation');
+    for (const Screen of [NewJobScreen, EditJobScreen]) {
+      const { container } = await render(
+        <HeaderHeightContext.Provider value={64}>
+          <Screen />
+        </HeaderHeightContext.Provider>,
+      );
+      expect(kavOffsets(container)).toEqual([64]);
+    }
   });
 
   it('shows the live preview (human text + next 5 runs) and creates the job', async () => {

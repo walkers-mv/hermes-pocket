@@ -4,8 +4,11 @@ import { KeyboardAvoidingView, StyleSheet } from 'react-native';
 import { JobFormView, type JobFormSubmit } from '@/components/JobForm';
 import { useApp } from '@/lib/AppContext';
 import { useJobsApi } from '@/lib/jobs';
+import { useKeyboardOffset } from '@/components/glass';
 
 export default function NewJobScreen() {
+  // Glass fix #2: the KAV's parent starts at the measured header bottom (ScreenCanvas).
+  const keyboardOffset = useKeyboardOffset();
   const { reportError } = useApp();
   const api = useJobsApi();
   if (!api) return <Redirect href="/pair" />;
@@ -31,7 +34,7 @@ export default function NewJobScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={keyboardOffset}>
       <Stack.Screen options={{ title: 'New job' }} />
       <JobFormView api={api} withAppDelivery submitLabel="Create job" onSubmit={create} />
     </KeyboardAvoidingView>

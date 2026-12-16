@@ -6,8 +6,11 @@ import { JobFormView, type JobFormSubmit } from '@/components/JobForm';
 import { useTheme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import { jobPatch, useJobsApi, type Job } from '@/lib/jobs';
+import { useKeyboardOffset } from '@/components/glass';
 
 export default function EditJobScreen() {
+  // Glass fix #2: the KAV's parent starts at the measured header bottom (ScreenCanvas).
+  const keyboardOffset = useKeyboardOffset();
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
   const { reportError } = useApp();
@@ -49,7 +52,7 @@ export default function EditJobScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={keyboardOffset}>
       <Stack.Screen options={{ title: 'Edit job' }} />
       {error ? (
         <Text style={[styles.pad, { color: theme.danger }]}>{error}</Text>

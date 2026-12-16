@@ -8,7 +8,7 @@ import { ModelSheet, PromptsSheet, SkillsSheet, UsageSheet } from '@/components/
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { ApprovalCard } from '@/components/ApprovalCard';
 import { APPROVAL_ACTION_COPY, approvalActions, approvalFromCard } from '@/lib/approvals';
-import { ApprovalDock, useDockedApproval } from '@/components/chat/ApprovalDock';
+import { ApprovalDock, dockMaxHeight, useDockedApproval } from '@/components/chat/ApprovalDock';
 import { HeaderChips } from '@/components/chat/HeaderChips';
 import { ToolsSheet } from '@/components/chat/ToolsSheet';
 import { ContextSheet } from '@/components/ContextMeter';
@@ -77,6 +77,7 @@ import { takeShare } from '@/lib/share';
 import { forgetToolToggles, parseToolsetsParam, toolTogglesVisible, useToolToggles } from '@/lib/toolToggles';
 import { NARROWED_NOT_QUEUED_NOTICE, useChat } from '@/lib/useChat';
 import { temporaryFromParams, useTemporaryLeave } from '@/lib/temporary';
+import { useKeyboardOffset } from '@/components/glass';
 
 type SheetName = 'model' | 'skills' | 'usage' | 'prompts' | 'menu' | 'context' | 'tools' | 'regenerate' | null;
 
@@ -93,6 +94,8 @@ const openChat = (id: string, title: string | null, how: 'push' | 'replace', dra
 };
 
 export default function ChatScreen() {
+  // Glass fix #2: the KAV's parent starts at the measured header bottom (ScreenCanvas).
+  const keyboardOffset = useKeyboardOffset();
   const {
     id,
     title,
@@ -175,6 +178,8 @@ export default function ChatScreen() {
   const [traceFor, setTraceFor] = useState<ChatItem | null>(null);
   const speech = useSpeech();
   const [voiceOpen, setVoiceOpen] = useState(false);
+  // Glass fix #5: the chat column's height above the keyboard; the approval dock takes at most DOCK_SHARE of it.
+  const [columnHeight, setColumnHeight] = useState(0);
 
   // W2-A1 header data: context meter (refreshed after each reply) and tool scope.
   const [context, setContext] = useState<ContextInfo | null>(null);
@@ -694,75 +699,84 @@ export default function ChatScreen() {
       <ConnectionBanner />
       {temp.temporary && <TemporaryBanner expiresAt={temp.expiresAt} />}
       {state.busy && <StreamKeepAwake />}
-      <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={90}>
-        <FlatList
-          inverted
-          data={data}
-          extraData={cellExtra}
-          keyExtractor={(it) => it.id}
-          renderItem={({ item }) => (
-            <MessageBubble
-              item={item}
-              onRetry={retry}
-              onRetryStream={retryStream}
-              baseUrl={client?.baseUrl ?? null}
-              online={conn === 'ok' || conn === 'degraded'}
-              onCardAction={onCardAction}
-              onLongPress={
-                (item.role === 'user' && item.status === 'sent') ||
-                (item.role === 'assistant' && (item.status === 'done' || item.status === 'stopped'))
-                  ? setActionsFor
-                  : undefined
-              }
-              approvals={listApprovals}
-              onReact={canReact ? onReact : undefined}
-              reaction={reactionFor(item)}
-              replyLine={replyLineFor[item.id] ?? null}
-              runDurationMs={durations[item.id] ?? null}
-              onTrace={setTraceFor}
-            />
-          )}
-          // STEER: the inverted list's header sits below the newest item, i.e. after the live reply.
-          ListHeaderComponent={state.steers?.length ? <SteerChips steers={state.steers} /> : undefined}
-          contentContainerStyle={styles.list}
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <Text style={[styles.empty, { color: theme.textDim, transform: [{ scaleY: -1 }] }]}>Ask Hermes anything.</Text>
-          }
-        />
-        {(status || notice) && (
-          <View style={styles.noticeRow} accessibilityLiveRegion="polite">
-            {status && <ActivityIndicator size="small" color={theme.textDim} />}
-            <Text style={[styles.notice, { color: theme.textDim }]} numberOfLines={3}>
-              {status ?? notice}
-            </Text>
-            {!status && (
-              <Pressable onPress={() => setNotice(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Dismiss">
-                <Text style={[styles.noticeX, { color: theme.textDim }]}>✕</Text>
-              </Pressable>
+      <KeyboardAvoidingView behavior="padding" style={styles.flex} keyboardVerticalOffset={keyboardOffset}>
+        {/* The space the KAV leaves above the keyboard (its padding excluded): list, notices, dock, composer. */}
+        <View style={styles.flex} testID="chat-column" onLayout={(e) => setColumnHeight(e.nativeEvent.layout.height)}>
+          <FlatList
+            inverted
+            data={data}
+            extraData={cellExtra}
+            keyExtractor={(it) => it.id}
+            renderItem={({ item }) => (
+              <MessageBubble
+                item={item}
+                onRetry={retry}
+                onRetryStream={retryStream}
+                baseUrl={client?.baseUrl ?? null}
+                online={conn === 'ok' || conn === 'degraded'}
+                onCardAction={onCardAction}
+                onLongPress={
+                  (item.role === 'user' && item.status === 'sent') ||
+                  (item.role === 'assistant' && (item.status === 'done' || item.status === 'stopped'))
+                    ? setActionsFor
+                    : undefined
+                }
+                approvals={listApprovals}
+                onReact={canReact ? onReact : undefined}
+                reaction={reactionFor(item)}
+                replyLine={replyLineFor[item.id] ?? null}
+                runDurationMs={durations[item.id] ?? null}
+                onTrace={setTraceFor}
+              />
             )}
-          </View>
-        )}
-        <ApprovalDock docked={docked} sessionId={id} sessionTitle={title || null} onAnswered={onDockAnswered} />
-        {query !== null && <SlashPalette entries={entries} onPick={pick} />}
-        <Composer
-          sessionId={id}
-          draft={draft}
-          onChangeDraft={setDraft}
-          busy={state.busy}
-          onStop={stop}
-          stopping={!!state.stopping}
-          toolsets={narrowTo}
-          toolsPending={tools.status === 'unresolved'}
-          toolsPendingNotice={pendingNotice}
-          onSubmit={submit}
-          sendWith={sendWith}
-          initialFiles={shared?.files}
-          quote={canReply ? quoteBar.quote : null}
-          onCancelQuote={quoteBar.cancel}
-          onQuoteSent={quoteBar.sent}
-        />
+            // STEER: the inverted list's header sits below the newest item, i.e. after the live reply.
+            ListHeaderComponent={state.steers?.length ? <SteerChips steers={state.steers} /> : undefined}
+            contentContainerStyle={styles.list}
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            ListEmptyComponent={
+              <Text style={[styles.empty, { color: theme.textDim, transform: [{ scaleY: -1 }] }]}>Ask Hermes anything.</Text>
+            }
+          />
+          {(status || notice) && (
+            <View style={styles.noticeRow} accessibilityLiveRegion="polite">
+              {status && <ActivityIndicator size="small" color={theme.textDim} />}
+              <Text style={[styles.notice, { color: theme.textDim }]} numberOfLines={3}>
+                {status ?? notice}
+              </Text>
+              {!status && (
+                <Pressable onPress={() => setNotice(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Dismiss">
+                  <Text style={[styles.noticeX, { color: theme.textDim }]}>✕</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          <ApprovalDock
+            docked={docked}
+            sessionId={id}
+            sessionTitle={title || null}
+            onAnswered={onDockAnswered}
+            maxHeight={dockMaxHeight(columnHeight)}
+          />
+          {query !== null && <SlashPalette entries={entries} onPick={pick} />}
+          <Composer
+            sessionId={id}
+            draft={draft}
+            onChangeDraft={setDraft}
+            busy={state.busy}
+            onStop={stop}
+            stopping={!!state.stopping}
+            toolsets={narrowTo}
+            toolsPending={tools.status === 'unresolved'}
+            toolsPendingNotice={pendingNotice}
+            onSubmit={submit}
+            sendWith={sendWith}
+            initialFiles={shared?.files}
+            quote={canReply ? quoteBar.quote : null}
+            onCancelQuote={quoteBar.cancel}
+            onQuoteSent={quoteBar.sent}
+          />
+        </View>
       </KeyboardAvoidingView>
       {client && (
         <>

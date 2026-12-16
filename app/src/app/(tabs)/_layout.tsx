@@ -33,7 +33,8 @@ function TabIcon({ Icon, color, focused, dot }: { Icon: ComponentType<{ color: s
 /** Glass tab bar background: real blur (BlurBar) under the translucent `tabBar` fill. */
 function TabBarBackground() {
   const theme = useTheme();
-  return <BlurBar fill={theme.tabBar} style={StyleSheet.absoluteFill} />;
+  // Background only: never takes a touch meant for the tab items above it.
+  return <BlurBar pointerEvents="none" fill={theme.tabBar} style={StyleSheet.absoluteFill} />;
 }
 
 export default function TabsLayout() {
