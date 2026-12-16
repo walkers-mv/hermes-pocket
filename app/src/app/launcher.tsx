@@ -21,7 +21,8 @@ import { LauncherVoiceHost } from '@/components/launcher/LauncherVoiceHost';
 import { PromptGrid } from '@/components/launcher/PromptGrid';
 import { RecentChips } from '@/components/launcher/RecentChips';
 import { StatusPill } from '@/components/launcher/StatusPill';
-import { useTheme, type Theme } from '@/components/theme';
+import { GlowButton } from '@/components/glass';
+import { font, radii, sizes, typography, useTheme, type Theme } from '@/components/theme';
 import { useApp } from '@/lib/AppContext';
 import { cache } from '@/lib/cache';
 import { asChatSession, ChatListApi, visibleChats, type ChatSession } from '@/lib/chatlist';
@@ -47,8 +48,11 @@ function connLabel(conn: ConnState): string {
   }
 }
 
+/** The unpaired screen's Pair button (GlowButton needs a fixed width). */
+const PAIR_BTN_WIDTH = 200;
+
 function connDotColor(conn: ConnState, theme: Theme): string {
-  if (conn === 'ok') return theme.successText;
+  if (conn === 'ok') return theme.accent;
   if (conn === 'checking') return theme.textDim;
   return theme.badge;
 }
@@ -187,32 +191,31 @@ export default function LauncherScreen() {
 
   if (!creds) {
     return (
-      <SafeAreaView style={[styles.flex, { backgroundColor: theme.bg }]} testID="launcher-unpaired">
+      <SafeAreaView style={styles.flex} testID="launcher-unpaired">
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.unpaired}>
           <Text style={[styles.unpairedTitle, { color: theme.text }]}>Connect to Hermes</Text>
           <Text style={[styles.unpairedSub, { color: theme.textDim }]}>
             Pair this phone with your Hermes box to start chats and use voice mode.
           </Text>
-          <Pressable
+          <GlowButton
+            size={sizes.input}
+            width={PAIR_BTN_WIDTH}
             onPress={() => router.replace('/pair')}
             accessibilityRole="button"
             accessibilityLabel="Pair this phone"
             testID="launcher-pair-btn"
-            style={({ pressed }) => [
-              styles.pairBtn,
-              { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 },
-            ]}
+            style={styles.pairBtn}
           >
-            <Text style={[styles.pairBtnText, { color: theme.accentText }]}>Pair device</Text>
-          </Pressable>
+            Pair device
+          </GlowButton>
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: theme.bg }]} testID="launcher-screen">
+    <SafeAreaView style={styles.flex} testID="launcher-screen">
       <Stack.Screen options={{ headerShown: false }} />
 
       <View style={styles.topBar}>
@@ -223,14 +226,19 @@ export default function LauncherScreen() {
           testID="launcher-all-chats"
           style={({ pressed }) => [
             styles.allChatsBtn,
-            { backgroundColor: pressed ? theme.surfaceAlt : 'transparent' },
+            { backgroundColor: pressed ? theme.surfaceAlt : theme.surface, borderColor: theme.border },
           ]}
         >
           <MenuIcon color={theme.text} size={20} />
           <Text style={[styles.allChatsText, { color: theme.text }]}>All chats</Text>
         </Pressable>
 
-        <View style={styles.connRow} testID="launcher-conn-status" accessible accessibilityLabel={connLabel(conn)}>
+        <View
+          style={[styles.connRow, { backgroundColor: theme.surface, borderColor: theme.border }]}
+          testID="launcher-conn-status"
+          accessible
+          accessibilityLabel={connLabel(conn)}
+        >
           <View style={[styles.connDot, { backgroundColor: connDotColor(conn, theme) }]} />
           <Text style={[styles.connText, { color: theme.textDim }]} numberOfLines={1}>
             {connLabel(conn)}
@@ -244,7 +252,7 @@ export default function LauncherScreen() {
           testID="launcher-settings"
           style={({ pressed }) => [
             styles.iconBtn,
-            { backgroundColor: pressed ? theme.surfaceAlt : 'transparent' },
+            { backgroundColor: pressed ? theme.surfaceAlt : theme.surface, borderColor: theme.border },
           ]}
         >
           <YouIcon color={theme.text} size={22} />
@@ -344,23 +352,28 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   allChatsBtn: {
-    minHeight: 44,
+    minHeight: sizes.iconButton,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    borderRadius: 22,
+    paddingHorizontal: 14,
+    borderRadius: radii.iconButton,
+    borderWidth: 1,
   },
   allChatsText: {
     fontSize: 14,
-    fontWeight: '600',
+    ...font('600'),
   },
   connRow: {
-    flex: 1,
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
   connDot: {
     width: 7,
@@ -368,12 +381,14 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   connText: {
-    fontSize: 12,
+    ...typography.meta,
+    flexShrink: 1,
   },
   iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: sizes.iconButton,
+    height: sizes.iconButton,
+    borderRadius: radii.iconButton,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -387,10 +402,8 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   title: {
-    fontSize: 30,
-    lineHeight: 35,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    ...typography.title,
+    lineHeight: 36,
   },
   unpaired: {
     flex: 1,
@@ -400,23 +413,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   unpairedTitle: {
+    ...typography.heading,
     fontSize: 22,
-    fontWeight: '700',
   },
   unpairedSub: {
+    ...typography.body,
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
   },
   pairBtn: {
-    minHeight: 44,
-    borderRadius: 12,
-    paddingHorizontal: 24,
-    justifyContent: 'center',
     marginTop: 8,
-  },
-  pairBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
 });

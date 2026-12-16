@@ -7,6 +7,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { font, radii, sizes, useTheme } from '@/components/theme';
 
 export const SWIPE_THRESHOLD = 80;
 
@@ -37,6 +38,7 @@ export function SwipeRow({
   children: ReactNode;
   testID?: string;
 }) {
+  const theme = useTheme();
   const [dx] = useState(() => new Animated.Value(0));
 
   // Created once: the list re-renders on every poll, and a responder rebuilt
@@ -69,13 +71,17 @@ export function SwipeRow({
       ]}
       onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'left' ? left.onAction() : right.onAction())}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, styles.under, { backgroundColor: left.color, opacity: leftOpacity }]}>
-        <Text style={[styles.label, { color: left.textColor }]}>{left.label}</Text>
+      {/* Glass: the action is a pill in the strip the row uncovers, not a full-bleed fill
+          (rows are transparent over the backdrop). */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.under, { opacity: leftOpacity }]}>
+        <View style={[styles.pill, { backgroundColor: left.color, borderColor: theme.chipBorder }]}>
+          <Text style={[styles.label, { color: left.textColor }]}>{left.label}</Text>
+        </View>
       </Animated.View>
-      <Animated.View
-        style={[StyleSheet.absoluteFill, styles.under, styles.underRight, { backgroundColor: right.color, opacity: rightOpacity }]}
-      >
-        <Text style={[styles.label, { color: right.textColor }]}>{right.label}</Text>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.under, styles.underRight, { opacity: rightOpacity }]}>
+        <View style={[styles.pill, { backgroundColor: right.color, borderColor: theme.chipBorder }]}>
+          <Text style={[styles.label, { color: right.textColor }]}>{right.label}</Text>
+        </View>
       </Animated.View>
       <Animated.View style={{ transform: [{ translateX: dx }] }} {...responder.panHandlers}>
         {children}
@@ -85,7 +91,8 @@ export function SwipeRow({
 }
 
 const styles = StyleSheet.create({
-  under: { justifyContent: 'center', paddingHorizontal: 20 },
+  under: { justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: 12 },
   underRight: { alignItems: 'flex-end' },
-  label: { fontSize: 15, fontWeight: '600' },
+  pill: { height: sizes.chip, borderRadius: radii.chip, borderWidth: 1, paddingHorizontal: 16, justifyContent: 'center' },
+  label: { fontSize: 15, ...font('600') },
 });

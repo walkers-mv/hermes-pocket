@@ -5,13 +5,15 @@
  *   3 Today: notification cards "7:00 · scheduled" → targetFor(item)
  * Each section shows at most PULSE_SECTION_CAP rows; "+N more" goes to the Work tab.
  * Empty sections hide; all empty → one line. Older bridge: the old run strip + a hint.
+ * Glass (G1): Running rows, Today cards and the run strip are glass cards (translucent, no blur).
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApprovalCard } from '@/components/ApprovalCard';
+import { cardStyle } from '@/components/glass';
 import { MenuSheet } from '@/components/Sheet';
-import { useTheme } from '@/components/theme';
+import { font, radii, typography, useTheme } from '@/components/theme';
 import type { ActiveRun } from '@/lib/chatlist';
 import { targetFor, type InboxItem } from '@/lib/inbox';
 import type { RunningRun } from '@/lib/pulse';
@@ -41,7 +43,7 @@ function SectionHead({ label, count, more, testID }: { label: string; count?: nu
   const theme = useTheme();
   return (
     <View style={styles.head}>
-      <Text style={[styles.tag, { color: theme.textDim }]} accessibilityRole="header" testID={`${testID}-head`}>
+      <Text style={[typography.sectionLabel, { color: theme.textDim }]} accessibilityRole="header" testID={`${testID}-head`}>
         {count !== undefined ? `${label} · ${count}` : label}
       </Text>
       {more > 0 && (
@@ -80,7 +82,7 @@ function NeedsYouItem({ row, onOpenChat, onAnswered }: { row: NeedsYouRow } & Pi
       accessibilityRole="button"
       accessibilityLabel={`Blocked: ${PULSE_COPY.blocked(t.title)}`}
       testID={`pulse-blocked-${t.taskId}`}
-      style={({ pressed }) => [styles.blocked, { backgroundColor: theme.warnBg, opacity: pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [styles.blocked, { backgroundColor: theme.warnBg, borderColor: theme.cardEdge, opacity: pressed ? 0.7 : 1 }]}
     >
       <Text style={[styles.blockedText, { color: theme.warnText }]} numberOfLines={2}>
         <Text style={styles.bold}>Blocked</Text> · {PULSE_COPY.blocked(t.title)}
@@ -104,7 +106,7 @@ function RunningItem({ run, onOpenRun }: { run: RunningRun; onOpenRun: PulseHead
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${line}${elapsed ? `, ${elapsed}` : ''}`}
       testID={`run-${run.runId}`}
-      style={({ pressed }) => [styles.running, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [cardStyle(theme, radii.input), styles.running, { opacity: pressed ? 0.7 : 1 }]}
     >
       <View style={styles.runTop}>
         <Text style={[styles.runTitle, { color: theme.text }]} numberOfLines={1}>
@@ -138,12 +140,12 @@ function TodayCard({ item, onOpen, onMenu, onDismiss }: { item: InboxItem; onOpe
         if (e.nativeEvent.actionName === 'dismiss') onDismiss();
       }}
       testID={`today-${item.eventId}`}
-      style={({ pressed }) => [styles.today, { borderColor: theme.chipBorder, opacity: pressed ? 0.7 : read ? 0.6 : 1 }]}
+      style={({ pressed }) => [cardStyle(theme, radii.input), styles.today, { opacity: pressed ? 0.7 : read ? 0.6 : 1 }]}
     >
       <Text style={[styles.small, { color: theme.textDim }]} numberOfLines={1}>
         {todayLabel(item)}
       </Text>
-      <Text style={[styles.todayTitle, { color: theme.text }, !read && styles.bold]} numberOfLines={2}>
+      <Text style={[styles.todayTitle, { color: theme.text }, !read && styles.unread]} numberOfLines={2}>
         {item.title}
       </Text>
       {!!item.body.trim() && (
@@ -159,8 +161,8 @@ function TodayCard({ item, onOpen, onMenu, onDismiss }: { item: InboxItem; onOpe
 export function RunStrip({ runs, titleOf, onOpenRun }: Pick<PulseHeaderProps, 'titleOf' | 'onOpenRun'> & { runs: ActiveRun[] }) {
   const theme = useTheme();
   return (
-    <View style={[styles.strip, { backgroundColor: theme.surface, borderColor: theme.border }]} testID="run-strip">
-      <Text style={[styles.stripHead, { color: theme.textDim }]} accessibilityRole="header">
+    <View style={[cardStyle(theme, radii.input), styles.strip]} testID="run-strip">
+      <Text style={[typography.sectionLabel, styles.stripHead, { color: theme.textDim }]} accessibilityRole="header">
         Running in background
       </Text>
       {runs.map((r) => {
@@ -176,7 +178,7 @@ export function RunStrip({ runs, titleOf, onOpenRun }: Pick<PulseHeaderProps, 't
             testID={`run-${r.runId}`}
             style={({ pressed }) => [styles.stripRow, pressed && { opacity: 0.6 }]}
           >
-            <ActivityIndicator size="small" color={theme.accent} />
+            <ActivityIndicator size="small" color={theme.link} />
             <Text style={[styles.stripTitle, { color: theme.text }]} numberOfLines={1}>
               {title}
             </Text>
@@ -285,27 +287,37 @@ export function PulseHeader({
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 16, paddingTop: 4, gap: 14 },
-  section: { gap: 8 },
+  wrap: { paddingHorizontal: 20, paddingTop: 8, gap: 18 },
+  section: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', minHeight: 24 },
-  tag: { fontSize: 11, fontWeight: '600', letterSpacing: 0.66, textTransform: 'uppercase' },
   more: { marginLeft: 'auto', minHeight: 24, justifyContent: 'center' },
-  moreText: { fontSize: 12, fontWeight: '500' },
-  blocked: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, minHeight: 44 },
-  blockedText: { flex: 1, fontSize: 13 },
-  bold: { fontWeight: '700' },
-  running: { gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, minHeight: 44 },
+  moreText: { fontSize: 13, ...font('500') },
+  blocked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: radii.input,
+    borderWidth: 1,
+    minHeight: 44,
+  },
+  blockedText: { flex: 1, fontSize: 14, ...font('400') },
+  bold: { ...font('700') },
+  unread: { ...font('600') },
+  running: { gap: 6, paddingVertical: 13, paddingHorizontal: 16, minHeight: 44 },
   runTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  runTitle: { flex: 1, fontSize: 14, fontWeight: '500' },
-  small: { fontSize: 12 },
-  todayScroll: { marginHorizontal: -16, flexGrow: 0 },
-  todayRow: { gap: 10, paddingHorizontal: 16 },
-  today: { width: TODAY_CARD_WIDTH, borderWidth: 1.5, borderRadius: 12, padding: 12, gap: 6, minHeight: 44 },
-  todayTitle: { fontSize: 14, fontWeight: '600' },
-  quiet: { fontSize: 13, paddingVertical: 2 },
-  hint: { fontSize: 12 },
-  strip: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
-  stripHead: { fontSize: 12, fontWeight: '600', paddingHorizontal: 12, paddingVertical: 2, textTransform: 'uppercase' },
-  stripRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, minHeight: 44 },
-  stripTitle: { flex: 1, fontSize: 15, fontWeight: '500' },
+  runTitle: { flex: 1, fontSize: 15, ...font('600') },
+  small: { ...typography.meta },
+  todayScroll: { marginHorizontal: -20, flexGrow: 0 },
+  // Vertical room for the cards' iOS lift shadow inside the clipping scroller.
+  todayRow: { gap: 10, paddingHorizontal: 20, paddingBottom: 6 },
+  today: { width: TODAY_CARD_WIDTH, padding: 14, gap: 6, minHeight: 44 },
+  todayTitle: { fontSize: 15, ...font('500') },
+  quiet: { ...typography.body, paddingVertical: 2 },
+  hint: { ...typography.meta },
+  strip: { paddingVertical: 8 },
+  stripHead: { paddingHorizontal: 16, paddingVertical: 4 },
+  stripRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8, minHeight: 44 },
+  stripTitle: { flex: 1, fontSize: 15, ...font('500') },
 });

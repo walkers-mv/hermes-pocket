@@ -5,7 +5,8 @@
  * offline notice rather than a silent no-op. Long-press = put prompt text into the input field.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useTheme } from '@/components/theme';
+import { cardStyle } from '@/components/glass';
+import { font, radii, typography, useTheme } from '@/components/theme';
 import type { SavedPrompt } from '@/lib/commands';
 
 export const MAX_LAUNCHER_PROMPTS = 5;
@@ -51,7 +52,7 @@ export function PromptGrid({
   return (
     <View style={styles.section} testID="launcher-prompt-grid">
       <View style={styles.header}>
-        <Text style={[styles.tag, { color: theme.textDim }]} accessibilityRole="header">
+        <Text style={[typography.sectionLabel, { color: theme.textDim }]} accessibilityRole="header">
           Pinned prompts
         </Text>
         <Pressable
@@ -112,16 +113,16 @@ export function PromptGrid({
                   accessibilityState={{ disabled: sending }}
                   testID={`launcher-prompt-${p.id}`}
                   style={({ pressed }) => [
+                    cardStyle(theme, radii.input),
                     styles.tile,
                     {
-                      borderColor: theme.chipBorder,
-                      backgroundColor: pressed ? theme.surfaceAlt : 'transparent',
                       opacity: offline || sending ? 0.65 : 1,
                     },
+                    pressed && { backgroundColor: theme.surfaceAlt },
                   ]}
                 >
                   <View
-                    style={[styles.iconBox, { backgroundColor: theme.surfaceAlt }]}
+                    style={[styles.iconBox, { backgroundColor: theme.surface, borderColor: theme.chipBorder }]}
                     accessibilityElementsHidden
                     importantForAccessibility="no"
                   >
@@ -149,12 +150,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 32,
   },
-  tag: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.66,
-    textTransform: 'uppercase',
-  },
   manageBtn: {
     minHeight: 44,
     minWidth: 44,
@@ -163,34 +158,35 @@ const styles = StyleSheet.create({
   },
   manageText: {
     fontSize: 13,
-    fontWeight: '600',
+    ...font('600'),
   },
   grid: { gap: 8 },
   row: { flexDirection: 'row', gap: 8 },
   tile: {
     flex: 1,
-    minHeight: 68,
-    borderWidth: 1.5,
-    borderRadius: 14,
-    padding: 11,
+    minHeight: 72,
+    borderWidth: 1,
+    borderRadius: radii.input,
+    padding: 12,
     justifyContent: 'space-between',
     gap: 6,
   },
   iconBox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   iconGlyph: {
     fontSize: 11,
-    fontWeight: '600',
+    ...font('600'),
   },
   tileTitle: {
-    fontSize: 13,
-    fontWeight: '500',
-    lineHeight: 17,
+    fontSize: 14,
+    ...font('500'),
+    lineHeight: 18,
   },
   addTile: {
     borderStyle: 'dashed',
@@ -198,11 +194,11 @@ const styles = StyleSheet.create({
   addPlus: {
     fontSize: 18,
     lineHeight: 22,
-    fontWeight: '500',
+    ...font('500'),
   },
   addLabel: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 14,
+    ...font('500'),
   },
   spacer: { flex: 1 },
 });

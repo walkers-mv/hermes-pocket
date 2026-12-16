@@ -4,7 +4,7 @@
  * dimmed "Offline · Work" when offline so stale counts are never shown as live.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useTheme } from '@/components/theme';
+import { font, typography, useTheme } from '@/components/theme';
 import type { Pulse } from '@/lib/pulse';
 
 export type StatusPillProps = {
@@ -36,7 +36,7 @@ export function StatusPill({
           styles.offlinePill,
           {
             borderColor: theme.chipBorder,
-            backgroundColor: pressed ? theme.surfaceAlt : theme.bg,
+            backgroundColor: pressed ? theme.surfaceAlt : theme.surface,
           },
         ]}
       >
@@ -72,7 +72,7 @@ export function StatusPill({
         styles.pill,
         {
           borderColor: theme.chipBorder,
-          backgroundColor: pressed ? theme.surfaceAlt : theme.bg,
+          backgroundColor: pressed ? theme.surfaceAlt : theme.surface,
         },
       ]}
     >
@@ -112,7 +112,7 @@ export function StatusPill({
         </>
       ) : (
         <View style={styles.segment}>
-          <View style={[styles.dot, { backgroundColor: theme.successText }]} />
+          <View style={[styles.dot, { backgroundColor: theme.accent }]} />
           <Text style={[styles.text, { color: theme.textDim }]} testID="launcher-pill-quiet">
             All quiet · Work
           </Text>
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderRadius: 22,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -151,16 +151,17 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   text: {
-    fontSize: 13,
+    ...typography.meta,
   },
   count: {
-    fontWeight: '700',
+    ...font('700'),
   },
   sep: {
-    fontSize: 13,
+    ...typography.meta,
   },
   chev: {
     fontSize: 16,
+    ...font('400'),
     marginLeft: 2,
   },
 });

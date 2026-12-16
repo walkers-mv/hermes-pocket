@@ -11,12 +11,14 @@
  * Not connected: typing and dictation still work; send, prompt chips and Temp chat are
  * disabled, with a line saying why (none while the first health check runs).
  * Never logs the text.
+ * Glass (G1): a blurred dock; the input carries the screen's one RimEdge; mic/send glow.
  */
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BlurBar, GlowButton, RimEdge } from '@/components/glass';
 import { MicIcon } from '@/components/MicIcon';
 import { Sheet } from '@/components/Sheet';
-import { useTheme } from '@/components/theme';
+import { font, radii, sizes, typography, useTheme } from '@/components/theme';
 import type { BridgeClient } from '@/lib/api';
 import type { ConnState } from '@/lib/connectivity';
 import { asChatSession, type ChatSession } from '@/lib/chatlist';
@@ -61,7 +63,7 @@ export function connNotice(conn: ConnState): string | null {
   }
 }
 
-/** Chips are 32dp tall; this makes each tap target 44dp (the row pads 6dp above and below). */
+/** Chips are 38dp tall; this makes each tap target 50dp (the row pads 6dp above and below). */
 const CHIP_SLOP = { top: 6, bottom: 6, left: 0, right: 0 };
 
 export function HomeComposer({ client, conn, onSent, onTemporary, reportError }: Props) {
@@ -121,11 +123,11 @@ export function HomeComposer({ client, conn, onSent, onTemporary, reportError }:
 
   const chipStyle = (disabled: boolean) => ({ pressed }: { pressed: boolean }) => [
     styles.chip,
-    { borderColor: theme.chipBorder, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
+    { backgroundColor: theme.surface, borderColor: theme.chipBorder, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
   ];
 
   return (
-    <View style={[styles.dock, { borderTopColor: theme.border, backgroundColor: theme.bg }]} testID="home-composer">
+    <BlurBar style={[styles.dock, { borderTopColor: theme.border }]} testID="home-composer">
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -180,7 +182,7 @@ export function HomeComposer({ client, conn, onSent, onTemporary, reportError }:
           accessibilityLabel="Save a prompt"
           hitSlop={CHIP_SLOP}
           testID="prompt-chip-add"
-          style={chipStyle(false)}
+          style={(state) => [chipStyle(false)(state), styles.addChip]}
         >
           <Text style={[styles.chipText, { color: theme.text }]}>+</Text>
         </Pressable>
@@ -212,46 +214,48 @@ export function HomeComposer({ client, conn, onSent, onTemporary, reportError }:
         </Text>
       )}
       <View style={styles.row}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder={HOME_COMPOSER_COPY.placeholder}
-          placeholderTextColor={theme.textDim}
-          multiline
-          accessibilityLabel="Ask Hermes"
-          testID="home-input"
-          style={[styles.input, { backgroundColor: theme.surface, color: theme.text }]}
-        />
+        <RimEdge radius={radii.composer} style={styles.rim} contentStyle={styles.rimContent}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={HOME_COMPOSER_COPY.placeholder}
+            placeholderTextColor={theme.textDim}
+            multiline
+            accessibilityLabel="Ask Hermes"
+            testID="home-input"
+            style={[styles.input, { color: theme.text }]}
+          />
+        </RimEdge>
         {hasText && !listening ? (
-          <Pressable
+          <GlowButton
+            size={sizes.composer}
             onPress={() => void send(text, 'box')}
             disabled={!canSend}
             accessibilityRole="button"
             accessibilityLabel="Send"
             accessibilityState={{ disabled: !canSend, busy: busy === 'send' }}
             testID="home-send"
-            style={({ pressed }) => [styles.main, { backgroundColor: theme.accent, opacity: !canSend ? 0.4 : pressed ? 0.8 : 1 }]}
+            contentStyle={!canSend ? styles.dim : null}
           >
             {busy === 'send' ? <ActivityIndicator color={theme.accentText} /> : <Text style={[styles.sendGlyph, { color: theme.accentText }]}>↑</Text>}
-          </Pressable>
+          </GlowButton>
         ) : (
-          <Pressable
+          <GlowButton
+            size={sizes.composer}
             onPress={ptt.toggle}
             disabled={busy !== null}
+            glow={!listening}
             accessibilityRole="button"
             accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
             accessibilityState={{ busy: ptt.phase === 'starting', selected: listening, disabled: busy !== null }}
             testID="home-mic"
-            style={({ pressed }) => [
-              styles.main,
-              {
-                backgroundColor: listening ? theme.danger : theme.accent,
-                opacity: busy !== null ? 0.4 : pressed || ptt.phase === 'starting' ? 0.7 : 1,
-              },
+            contentStyle={[
+              listening && { backgroundColor: theme.danger },
+              busy !== null ? styles.dim : ptt.phase === 'starting' ? styles.starting : null,
             ]}
           >
-            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.accentText }]} /> : <MicIcon color={theme.accentText} />}
-          </Pressable>
+            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.accentText }]} /> : <MicIcon color={theme.accentText} size={22} />}
+          </GlowButton>
         )}
       </View>
       <SavePromptSheet
@@ -263,7 +267,7 @@ export function HomeComposer({ client, conn, onSent, onTemporary, reportError }:
           setSaving(null);
         }}
       />
-    </View>
+    </BlurBar>
   );
 }
 
@@ -303,23 +307,37 @@ function SavePromptSheet({ initial, onClose, onSave }: { initial: string | null;
 }
 
 const styles = StyleSheet.create({
-  dock: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, gap: 4 },
+  // Bottom/right room for the mic's Android halo (BlurBar clips its children).
+  dock: { paddingHorizontal: 14, paddingTop: 4, paddingBottom: 12, borderTopWidth: 1, gap: 6 },
   chipsScroll: { flexGrow: 0, flexShrink: 0 },
-  // 6dp above and below: the chips' hitSlop reaches 44dp without overlapping the input.
-  chips: { gap: 6, alignItems: 'center', paddingVertical: 6 },
-  chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, height: 32, minWidth: 44, justifyContent: 'center', alignItems: 'center', maxWidth: 200 },
-  chipText: { fontSize: 12, lineHeight: 16 },
+  // 6dp above and below: the chips' hitSlop reaches past 44dp without overlapping the input.
+  chips: { gap: 8, alignItems: 'center', paddingVertical: 6 },
+  chip: {
+    borderWidth: 1,
+    borderRadius: radii.chip,
+    paddingHorizontal: 16,
+    height: sizes.chip,
+    minWidth: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    maxWidth: 200,
+  },
+  addChip: { width: sizes.composer, paddingHorizontal: 0 },
+  chipText: { ...typography.chip, lineHeight: 20 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   noticeBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  noticeText: { fontSize: 13, flexShrink: 1 },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  input: { flex: 1, minHeight: 48, maxHeight: 140, borderRadius: 24, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, fontSize: 15 },
-  main: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  sendGlyph: { fontSize: 22, fontWeight: '700' },
+  noticeText: { ...typography.meta, flexShrink: 1 },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  rim: { flex: 1 },
+  rimContent: { justifyContent: 'center' },
+  input: { minHeight: sizes.composer - 3, maxHeight: 140, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 14, fontSize: 16, ...font('400') },
+  dim: { opacity: 0.4 },
+  starting: { opacity: 0.7 },
+  sendGlyph: { fontSize: 22, ...font('700') },
   stopSquare: { width: 14, height: 14, borderRadius: 2 },
   // Sheet already pads 16dp horizontally.
   sheetBody: { gap: 12 },
-  sheetInput: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, fontSize: 15, minHeight: 80, textAlignVertical: 'top' },
-  saveBtn: { height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  saveText: { fontSize: 15, fontWeight: '600' },
+  sheetInput: { borderWidth: 1, borderRadius: radii.input, padding: 12, fontSize: 15, ...font('400'), minHeight: 80, textAlignVertical: 'top' },
+  saveBtn: { height: 44, borderRadius: radii.iconButton, alignItems: 'center', justifyContent: 'center' },
+  saveText: { fontSize: 15, ...font('600') },
 });
