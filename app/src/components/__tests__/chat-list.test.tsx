@@ -1,6 +1,7 @@
 /**
  * Chat list v2 screen (artboard 1) against a fake bridge: background strip,
- * swipe archive with Undo, rollback on failure, filter chips, header entry points.
+ * swipe archive with Undo, rollback on failure, filter chips. On a bridge without
+ * /pulse the old background strip stays (the Pulse itself: components/pulse/__tests__).
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '@/lib/api';
@@ -11,8 +12,8 @@ jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     router: { push: (...a: unknown[]) => mockPush(...a) },
-    // Render the header's menu button inline so it can be pressed.
-    Stack: { Screen: ({ options }: { options: { headerLeft?: () => unknown } }) => options.headerLeft?.() ?? null },
+    // Render the header's New chat button inline (no drawer, no FABs since the redesign).
+    Stack: { Screen: ({ options }: { options: { headerRight?: () => unknown } }) => options.headerRight?.() ?? null },
     useFocusEffect: (cb: () => void | (() => void)) => useEffect(cb, [cb]),
   };
 });
