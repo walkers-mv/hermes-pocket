@@ -281,10 +281,9 @@ def build(ctx: Ctx) -> APIRouter:
 
     MEMORY_FILES = (("memory", "memories/MEMORY.md"), ("user", "memories/USER.md"), ("persona", "SOUL.md"))
 
-    @router.get("/agent/memory")
-    async def agent_memory(p: Principal = Depends(principal)):
-        """MEMORY.md, USER.md (<home>/memories/) and SOUL.md (<home>/): {text, mtime} or
-        null each, ≤ 256 KB (cut, with an `errors` note). Read-only (D12); never logged."""
+    def agent_docs(p: Principal) -> tuple[dict[str, Any], dict[str, str]]:
+        """({memory|user|persona: {text, mtime} | None}, errors) for the caller's profile
+        (GET /agent/memory, RD-B7 search). Read-only, capped, never logged."""
         home = agent_mod.hermes_home(p.profile)
         out: dict[str, Any] = {}
         errors: dict[str, str] = {}
@@ -297,6 +296,13 @@ def build(ctx: Ctx) -> APIRouter:
             if got is not None and got["truncated"]:
                 errors[name] = f"truncated at {agent_mod.MEMORY_MAX_BYTES} bytes (file is {got['size']})"
             out[name] = {"text": got["text"], "mtime": got["mtime"]} if got else None
+        return out, errors
+
+    @router.get("/agent/memory")
+    async def agent_memory(p: Principal = Depends(principal)):
+        """MEMORY.md, USER.md (<home>/memories/) and SOUL.md (<home>/): {text, mtime} or
+        null each, ≤ 256 KB (cut, with an `errors` note). Read-only (D12); never logged."""
+        out, errors = agent_docs(p)
         log.info("agent memory present=%s", ",".join(k for k, v in out.items() if v) or "-")
         return {**out, "errors": errors} if errors else out
 
@@ -305,4 +311,5 @@ def build(ctx: Ctx) -> APIRouter:
         return await skills(p)
 
 
+    ctx.export(agent_docs)
     return router

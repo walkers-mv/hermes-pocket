@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import html
 import json
+from html.parser import HTMLParser
 import os
 import re
 import secrets
@@ -222,6 +223,54 @@ def state_summary(rows: Iterable, nonce: Optional[str] = None) -> Optional[str]:
     return "\n".join(out)
 
 
+# RD-B9 preview text
+PREVIEW_TEXT_MAX = 200
+PREVIEW_READ_MAX = 64 * 1024
+PREVIEW_CACHE_MAX = 4096
+_HIDDEN_TAGS = frozenset({"script", "style", "head", "title", "noscript", "template", "svg", "iframe",
+                          "object", "canvas", "math"})
+
+
+class _TextOnly(HTMLParser):
+    def __init__(self, limit: int):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.size, self.limit, self.hidden = 0, limit, 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _HIDDEN_TAGS:
+            self.hidden += 1
+        else:
+            self.parts.append(" ")  # a tag boundary separates words (<br>, </p>, ...)
+
+    def handle_startendtag(self, tag, attrs):
+        if tag not in _HIDDEN_TAGS:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in _HIDDEN_TAGS:
+            self.hidden = max(0, self.hidden - 1)
+        else:
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.hidden and self.size < self.limit * 4:
+            self.parts.append(data)
+            self.size += len(data)
+
+
+def visible_text(raw: str, limit: int = PREVIEW_TEXT_MAX) -> str:
+    """Visible text of an HTML document, whitespace collapsed, at most `limit` chars."""
+    p = _TextOnly(limit)
+    try:
+        p.feed(raw)
+        p.close()
+    except Exception:  # noqa: BLE001 - html.parser is lenient; never fail a listing
+        pass
+    text = " ".join("".join(p.parts).split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
 @dataclass(frozen=True)
 class Artifact:
     id: str
@@ -251,6 +300,7 @@ class ArtifactStore:
         # Per-process key: a bridge restart invalidates open view URLs, and the
         # app simply asks for a new one. Nothing is written to disk.
         self._secret = secret or secrets.token_bytes(32)
+        self._previews: dict[str, tuple[tuple[float, int], str]] = {}  # RD-B9
 
     @property
     def enabled(self) -> bool:
@@ -325,6 +375,26 @@ class ArtifactStore:
             return None
         t = " ".join(html.unescape(m.group(1)).split())
         return t[:200] or None
+
+    def preview_text(self, art: Artifact) -> str:
+        """RD-B9: up to PREVIEW_TEXT_MAX chars of the page's visible text (tags, <head>,
+        scripts, styles stripped), from its first PREVIEW_READ_MAX bytes. Cached by
+        (path, mtime, size); '' when unreadable or empty."""
+        key = str(art.entry)
+        stamp = (art.mtime, art.size)
+        hit = self._previews.get(key)
+        if hit is not None and hit[0] == stamp:
+            return hit[1]
+        try:
+            with open(art.entry, "rb") as f:
+                raw = f.read(PREVIEW_READ_MAX).decode("utf-8", "replace")
+        except OSError:
+            return ""
+        text = visible_text(raw, PREVIEW_TEXT_MAX)
+        if len(self._previews) >= PREVIEW_CACHE_MAX:
+            self._previews.clear()
+        self._previews[key] = (stamp, text)
+        return text
 
     def resolve_file(self, profile: str, artifact_id: str, subpath: str) -> Optional[Path]:
         """Map a URL path inside an artifact to a readable file, or None."""

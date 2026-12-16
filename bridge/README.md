@@ -82,13 +82,15 @@ Routes live in `routes/`, one `build(ctx) -> APIRouter` per area, included in th
 | `routes/cards.py` | `/artifacts/{id}`, `/favicon.ico`, `/kit/*`, `/c/*`, `/a/*`, uploads (`POST .../uploads`, `/uploads/{id}`, `/u/*`) |
 | `routes/notifications.py` | `/devices/push-token`, `/notifications/*`, `POST /internal/notify`, relay approval hooks |
 | `routes/rules.py` | `GET/PUT /approval-rules` |
-| `routes/chat.py` | `POST .../messages` (SSE), resume, cancel, run approval, `GET /runs`, the relay (`start_turn`, pump/produce, `follow`) |
+| `routes/chat.py` | `POST .../messages` (SSE), resume, cancel, run approval, `GET /approvals`, `GET /runs`, `GET /sessions/{id}/runs`, the relay (`start_turn`, pump/produce, `follow`) |
 | `routes/commands.py` | `/skills`, `/models`, model/usage/undo/retry/compress/fork/branch/context/edit/remember/save-skill, `/toolsets` |
 | `routes/devices.py` | `POST /pair`, `DELETE /devices/me`, `DELETE /devices/{id}` |
 | `routes/library.py` | `/library*` |
 | `routes/wiki.py` | `/wiki/*` |
 | `routes/health.py` | `GET /health`, `/agent/*`, `/diagnostics/*` |
 | `routes/kanban.py` | `/kanban/*` |
+| `routes/pulse.py` | `GET /pulse` (RD-B1) |
+| `routes/search.py` | `GET /search` (RD-B7) |
 
 The order matters: an area reads only helpers an earlier one exported on `ctx`, and where
 paths overlap Starlette tries routes in order (GET `.../messages` in sessions before POST in
@@ -219,7 +221,7 @@ errors (e.g. `404 session_not_found`) pass through with their status.
 | POST | `/sessions/{id}/steer` `{text}` | `runs` only: `POST /p/{profile}/v1/runs/{run_id}/steer` `{text}` (host patch `hermes-0.19.0-steer`) → `{steered: true, session_id, run_id}`. See Steering |
 | GET | `/sessions/{id}/runs/{run_id}/events?after=<seq>` | — resume: replay from the bridge's buffer, then tail live (see Resuming a stream) |
 | POST | `/sessions/{id}/runs/{run_id}/approval` `{choice: once\|deny, approval_id}` | `runs` only. R2: `once`/`deny` only, for every user (`session`/`always` → `400 invalid_approval_choice`; permanent rules go through `PUT /approval-rules`). R1: `approval_id` (from the card's button or the GET below; missing/malformed → `400 invalid_approval_id`) must be one this run's `approval.request` carried and still pending, else `409 approval_stale` (answered, expired, unknown, other run), and Hermes must advertise `features.run_approval_binding` (host patch `hermes-0.19.0-approval-binding`), else `409 approval_binding_unavailable`. Forwarded as `POST /p/{profile}/v1/runs/{run_id}/approval {choice, approval_id}`; Hermes resolves exactly that approval or answers 409, which the bridge returns as `409 approval_stale`. `404 run_not_available` for another user's or session's run; `409 approval_not_supported` for a `session`-path run |
-| GET | `/sessions/{id}/runs/{run_id}/approval` | R4: `{object: list, run_id, bound, data: [{approval_id, command, description, expires_at}]}`, the run's pending approvals oldest first, from bridge state (Hermes-redacted text; never logged). Empty once answered, expired, the run ended, or after a bridge restart; empty with `bound: false` without the binding patch. Same 404 scoping as POST. The Inbox shows this command and enables Approve only for its notification's `approval_id` |
+| GET | `/sessions/{id}/runs/{run_id}/approval` | R4: `{object: list, run_id, bound, data: [{approval_id, command, description, expires_at, trigger}]}` (`trigger`: RD-B3, see Redesign routes), the run's pending approvals oldest first, from bridge state (Hermes-redacted text; never logged). Empty once answered, expired, the run ended, or after a bridge restart; empty with `bound: false` without the binding patch. Same 404 scoping as POST. The Inbox shows this command and enables Approve only for its notification's `approval_id` |
 | GET | `/skills` | `GET /p/{profile}/v1/skills` → `{object: list, data: [{name, description, category}]}` (nothing else passes through) |
 | GET | `/models` | `GET /p/{profile}/v1/models` → `{data: [{id, root, default, provider, price, price_status, price_note}], selectable: {available, reason}, pricing: {...}}` — same order as Hermes (its cost order); see Model prices |
 | GET / POST | `/sessions/{id}/model` `{model: str\|null}` | bridge DB only (per user + profile + session). `400 unknown_model` if not in `/models`; `null` clears. Sent as `model` on `/v1/runs` |
@@ -234,7 +236,7 @@ errors (e.g. `404 session_not_found`) pass through with their status.
 | POST | `/devices/push-token` `{token, platform: unifiedpush\|fcm\|apns, device_name}` | — register or rotate this device's push token (for `unifiedpush`, `token` is the endpoint URL from the distributor) → `{registered, platform, rotated}`; `400 invalid_push_endpoint` if the endpoint isn't on `HERMES_MOBILE_PUSH_ORIGINS` |
 | DELETE | `/devices/push-token` | — remove the **calling** device's stored push token/endpoint (unregister, unpair). Always `204`, also when nothing was stored; never touches other devices or users |
 | DELETE | `/devices/me` | — unpair: the **calling** device revokes itself (token and push endpoint gone at once) → `200 {revoked: true, device_id}` |
-| GET | `/notifications?kind&since&limit` | — the Inbox, newest first, this user only (see Notifications) |
+| GET | `/notifications?kind&since&limit` | — the Inbox, newest first, this user only (see Notifications); `unread` (RD-B5) = this user's notifications neither read nor dismissed, capped at 999 |
 | GET | `/notifications/{event_id}` | — full content, fetched after a push ping; `404 notification_not_found` |
 | POST | `/notifications/{event_id}/read`, `/dismiss` | — idempotent, returns the notification |
 | POST | `/internal/notify` `{user, kind, title, body, data}` | — **internal listener only** (404 on the main one), no device token (`HERMES_MOBILE_INTERNAL_TOKEN` if set); for cron jobs and skills → `201 {event_id}` |
@@ -1165,6 +1167,72 @@ All routes need a device token and are profile-scoped. Everything under `/agent`
 - `PUT` / `DELETE /library/{artifact|upload}/{id}/pin` → 204, idempotent; 404
   `library_item_not_found` for an unknown or foreign item. Table `library_pins`; deleting
   an upload drops its pin. Access log masks `/library/artifact/<id>/pin`.
+
+## Redesign routes (RD-B1..B9)
+
+For the four-tab app (Chats · Work · Library · You). All need a device token and answer
+for the caller's user **and** profile only; another user's runs and approvals never
+appear. Logs carry counts and codes only: never commands, previews, queries, titles or
+snippets.
+
+- **RD-B3 approval trigger.** Every pending approval carries `trigger: {label, rule:
+  auto|ask|block|null, pattern_keys: [str], smart: bool}`: on `GET
+  /sessions/{id}/runs/{run_id}/approval` items, on `GET /approvals` items, and on the
+  bridge approval card as `card.approval = {run_id, approval_id, command, description,
+  expires_at, trigger}`. `pattern_keys` are Hermes's dangerous-pattern keys from the
+  `approval.request` (malformed ones dropped); `smart` = Hermes's smart mode escalated it
+  (`smart_denied`). `rule` is the configured rule of the first key, read from the same
+  `config.yaml` as `GET /approval-rules` (cached by mtime): denylist → `block`, allowlist
+  → `auto`, else `ask`; `null` when there is no key, the config can't be read, or the
+  profile isn't `default` (the rules route serves only that one). `label`: `"Smart mode
+  escalated"`, `"<Rule> · <description>"`, `"Manual mode"` (no key, mode manual) or
+  `"Approval needed"`. Pushes and notifications stay content-free.
+- **RD-B2 `GET /approvals`** → `{object: list, bound, data: [{approval_id, session_id,
+  run_id, session_title, command, description, expires_at, trigger}]}`: every live
+  pending approval of the caller across their runs (bridge memory), soonest deadline
+  first, at most 50. Empty with `bound: false` when Hermes lacks the approval-binding
+  patch (nothing would be answerable). Answers still go to the per-run POST
+  (`once`/`deny` only).
+- **RD-B4 `GET /runs?active=1`** items add `step` (tool.started count), `current_tool`,
+  `current_preview` (≤ 120 chars of the running tool's argument preview; memory only,
+  never persisted or logged; null between tools), `tool_count` (tools finished),
+  `awaiting_approval`, `session_title` (Hermes's title, asked once per run, then at most
+  once a minute while untitled, 2 s timeout; null if none).
+- **RD-B5** `GET /notifications` adds top-level `unread` (see the API table).
+- **RD-B1 `GET /pulse?since=<epoch s, default 24 h ago>&cap=<1..10, default 3>`** →
+  `{needs_you: {approvals: [<B2 item>], approvals_total, blocked: [{task_id, title,
+  question}], blocked_total}, running: {items: [<B4 item>], total}, today: {items:
+  [<notification>]}, up_next: [{job_id, name, next_run_at, enabled}], counts: {unread,
+  approvals, running, blocked}, errors: [code]}`. Built from the same functions as
+  `/approvals`, `/runs`, the kanban board (blocked tasks with a question for you; the
+  board is the profile's, as on `/kanban`), `/notifications` (kinds brief, alert,
+  job_failed, run_finished; `created_at ≥ since`; not dismissed; newest first) and
+  `/jobs` (enabled jobs due in `[now, since + 1 day)`, soonest first). Lists are capped at
+  `cap`; totals are not. Meant to be polled every 10 s: no Hermes call per poll except
+  the job list, cached 30 s per profile (10 s after a failure). A failing part is empty
+  with a code in `errors` (`jobs_unavailable`, `kanban_unavailable`), never a 5xx for
+  the whole pulse; no kanban configured → empty and 0, no error.
+- **RD-B9** `GET /library` artifact items add `preview_text`: ≤ 200 chars of the page's
+  visible text (`<head>`, scripts, styles, svg, noscript stripped; whitespace collapsed),
+  from its first 64 KB, cached by (path, mtime, size).
+- **RD-B7 `GET /search?q=<2..200 chars>&types=artifact,note,skill,agent&limit=<1..50,
+  default 20>`** → `{items: [{type, id, title, snippet, updated_at, session_id?, root?,
+  path?, url?, url_expires_at?}], truncated, errors}`. artifact: title or preview text
+  (the profile's artifacts, as `/library`; signed `url`); note: the wiki search (the
+  caller's visible roots; `root`, `path`; folders left out); skill: name or description
+  (`GET /skills`, cached 60 s; `id` = name, `updated_at` null); agent: MEMORY.md /
+  USER.md / SOUL.md of the caller's profile (`id` = memory|user|persona). Title hits
+  first, then newest. A failing source is skipped and named in `errors`
+  (`skill_unavailable`, `note_unavailable`, `note_truncated`). `400 invalid_request` for a
+  bad q, types or limit.
+- **RD-B8 `GET /library/recent?limit=<1..40, default 20>`** → `{items: [{type:
+  artifact|note, id, title, preview, updated_at, session_id?, root?, path?, url?,
+  url_expires_at?}]}`, newest first: artifacts by mtime, wiki pages by their file's
+  mtime (tree scan). Skills are left out: the bridge can't get a modification time for them.
+- **RD-B6 `GET /sessions/{id}/runs?limit=<1..50, default 20>`** → `[{run_id, started_at,
+  ended_at, status, tool_count, duration_s}]`, the caller's runs of that chat newest
+  first (`duration_s` null while running; a live run's `tool_count` from memory). Migration:
+  `runs.tool_count`, `runs.tool_ms` (INTEGER, additive, written when a run ends).
 
 ## Notes / wiki (WIKI1, Wave 1)
 

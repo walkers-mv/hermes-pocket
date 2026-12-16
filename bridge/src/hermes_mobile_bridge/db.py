@@ -724,6 +724,14 @@ class Store:
             " last_used_at REAL,"
             " revoked_at REAL)")
         # ---- end R7
+        # ---- RD-B6 (redesign): per-run tool summary for GET /sessions/{id}/runs. Counts and
+        # milliseconds only (never tool names or arguments). Additive; older code ignores them.
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(runs)")}
+        for col in ("tool_count", "tool_ms"):
+            if col not in cols:
+                self.conn.execute(f"ALTER TABLE runs ADD COLUMN {col} INTEGER")
+        self.conn.execute("CREATE INDEX IF NOT EXISTS runs_session ON runs(user_id, profile, session_id)")
+        # ---- end RD-B6
 
     def close(self) -> None:
         self.conn.close()
@@ -949,7 +957,8 @@ class Store:
         return cur.lastrowid
 
     def update_run(self, run_row: int, **fields) -> None:
-        allowed = {"run_id", "first_delta_ms", "ended_at", "last_seq", "event_count", "status", "input_tokens", "api_calls"}
+        allowed = {"run_id", "first_delta_ms", "ended_at", "last_seq", "event_count", "status", "input_tokens", "api_calls",
+                   "tool_count", "tool_ms"}
         assert set(fields) <= allowed, fields
         cols = ", ".join(f"{k}=?" for k in fields)
         self.conn.execute(f"UPDATE runs SET {cols} WHERE id=?", (*fields.values(), run_row))
@@ -971,6 +980,13 @@ class Store:
             f"UPDATE runs SET status='orphaned', ended_at=? WHERE ended_at IS NULL AND status IN ({marks})",
             (time.time() if now is None else now, *self.ORPHANABLE_RUN_STATUSES))
         return cur.rowcount
+
+    def list_runs(self, p: Principal, session_id: str, limit: int) -> list[sqlite3.Row]:
+        """RD-B6: this user's runs of one session (profile-scoped), newest first."""
+        return self.conn.execute(
+            "SELECT id, run_id, started_at, ended_at, status, tool_count FROM runs "
+            "WHERE user_id=? AND profile=? AND session_id=? ORDER BY started_at DESC, id DESC LIMIT ?",
+            (p.user_id, p.profile, session_id, limit)).fetchall()
 
     def get_run(self, run_row: int) -> sqlite3.Row:
         return self.conn.execute("SELECT * FROM runs WHERE id=?", (run_row,)).fetchone()

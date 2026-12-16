@@ -1109,7 +1109,7 @@ class WikiStore:
 
     # ------------------------------------------------------------ Wave 2: search
     def search(self, aud: Audience, q: str, *, root_id: Optional[str] = None,
-               limit: int = SEARCH_DEFAULT) -> dict:
+               limit: int = SEARCH_DEFAULT, with_updated: bool = False) -> dict:
         """Case-insensitive substring over titles + bodies of the audience's roots (or
         one), from the same scan + file cache as the tree. Title hits rank first, then
         root order, then path. q, titles and snippets go to the device, never a log."""
@@ -1135,10 +1135,28 @@ class WikiStore:
         for _, _, _, rid, n, matched, body in hits[:limit]:
             item = {"id": n.id, "root": rid, "title": n.title, "path": n.rel,
                     "snippet": snippet(matched, q) if matched is not None else snippet(_skip_title(body), None)}
+            if with_updated:
+                item["updated_at"] = n.updated_at  # RD-B7 /search; /wiki/search keeps its shape
             if n.folder:
                 item["folder"] = True
             items.append(item)
         return {"items": items, "count": len(hits), "truncated": len(hits) > limit}
+
+    def recent(self, aud: Audience, limit: int) -> list[dict]:
+        """RD-B8: the audience's pages (not folders), most recently changed first, from
+        the same scan + file cache as the tree: [{id, root, title, path, preview, updated_at}]."""
+        pages = []
+        for r in self.visible_roots(aud):
+            for n in self._scan(r).by_id.values():
+                if not n.folder:
+                    pages.append((r.id, n))
+        pages.sort(key=lambda x: (-(x[1].updated_at or 0), x[0], x[1].rel))
+        out = []
+        for rid, n in pages[:limit]:
+            body = n.info.parsed.body if (n.info and n.info.parsed) else ""
+            out.append({"id": n.id, "root": rid, "title": n.title, "path": n.rel,
+                        "preview": snippet(_skip_title(body), None), "updated_at": n.updated_at})
+        return out
 
 
 _LINE_END_RE = re.compile(r"\r?\n")

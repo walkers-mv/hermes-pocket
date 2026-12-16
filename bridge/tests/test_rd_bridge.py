@@ -372,3 +372,42 @@ async def test_b1_kanban_unavailable_or_absent(app, client, kanban_native, pair_
     app.state.bridge.kanban_native = None  # not configured at all: silently empty
     p = (await client.get("/pulse", headers=auth(token))).json()
     assert p["counts"]["blocked"] == 0 and "kanban_unavailable" not in p["errors"]
+
+
+# ------------------------------------------------------------------ B6
+async def test_b6_session_runs_summary(app, client, w1, store, pair_device):
+    fake = w1.base
+    token = await pair_device()
+    bob = await pair_device("bob")
+    t = await start(client, fake, token, tool("terminal", preview="ls"))
+    [live] = (await client.get("/sessions/s1/runs", headers=auth(token))).json()
+    assert live["status"] == "running" and live["tool_count"] == 0 and live["duration_s"] is None
+    fake.run_q.put_nowait(tool("terminal", "tool.completed", duration=0.25))
+    await asyncio.sleep(0.05)
+    assert (await client.get("/sessions/s1/runs", headers=auth(token))).json()[0]["tool_count"] == 1
+    await finish(fake, t)
+    [done] = (await client.get("/sessions/s1/runs", params={"limit": "20"}, headers=auth(token))).json()
+    assert set(done) == {"run_id", "started_at", "ended_at", "status", "tool_count", "duration_s"}
+    assert (done["run_id"], done["status"], done["tool_count"]) == (RUNS_ID, "completed", 1)
+    assert isinstance(done["duration_s"], float)
+    row = store.conn.execute("SELECT tool_count, tool_ms FROM runs").fetchone()
+    assert (row["tool_count"], row["tool_ms"]) == (1, 250)
+    assert (await client.get("/sessions/s1/runs", headers=auth(bob))).json() == []
+    assert (await client.get("/sessions/other/runs", headers=auth(token))).json() == []
+    for bad in ("0", "51", "x"):
+        assert (await client.get("/sessions/s1/runs", params={"limit": bad}, headers=auth(token))).status_code == 400
+    assert (await client.get("/sessions/s1/runs")).status_code == 401
+
+
+def test_b6_migration_is_additive(tmp_path):
+    import sqlite3
+    from hermes_mobile_bridge.db import Store
+    path = tmp_path / "old.db"
+    Store(str(path)).close()
+    conn = sqlite3.connect(path)
+    conn.execute("ALTER TABLE runs DROP COLUMN tool_ms")
+    conn.commit()
+    conn.close()
+    s = Store(str(path))  # an older DB gains the column again, nothing else changes
+    assert "tool_ms" in {r["name"] for r in s.conn.execute("PRAGMA table_info(runs)")}
+    s.close()

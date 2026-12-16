@@ -299,6 +299,32 @@ def build(ctx: Ctx) -> APIRouter:
             return _err(400, "invalid_request", "only active=1 is supported")
         return {"object": "list", "data": await running_items(p)}
 
+    RUN_LIST_MAX = 50
+
+    @router.get("/sessions/{session_id}/runs")
+    async def session_runs(session_id: str, limit: Optional[str] = None, p: Principal = Depends(principal)):
+        """RD-B6: the caller's runs of this chat, newest first (limit 1..50, default 20):
+        [{run_id, started_at, ended_at, status, tool_count, duration_s}]. A live run's
+        tool_count comes from memory (its row is written when it ends)."""
+        valid_session_id(session_id)
+        try:
+            n = int(limit) if limit not in (None, "") else 20
+        except ValueError:
+            return _err(400, "invalid_request", "limit must be an integer")
+        if not 1 <= n <= RUN_LIST_MAX:
+            return _err(400, "invalid_request", f"limit must be 1..{RUN_LIST_MAX}")
+        live = {r.row: r for r in my_live_runs(p) if r.session_id == session_id}
+        out = []
+        for row in store.list_runs(p, session_id, n):
+            run = live.get(row["id"])
+            ended = row["ended_at"]
+            out.append({"run_id": row["run_id"], "started_at": row["started_at"], "ended_at": ended,
+                        "status": row["status"],
+                        "tool_count": run.tool_count if run is not None else row["tool_count"],
+                        "duration_s": round(ended - row["started_at"], 1) if ended is not None else None})
+        log.info("runs list session=%s n=%s", session_id, len(out))
+        return out
+
     @router.get("/sessions/{session_id}/runs/{run_id}/events")
     async def resume_run(session_id: str, run_id: str, request: Request,
                          after: Optional[str] = None, p: Principal = Depends(principal)):
@@ -597,11 +623,14 @@ def build(ctx: Ctx) -> APIRouter:
         answerable to show)."""
         runs = [r for r in my_live_runs(p) if r.chat_path == "runs" and r.run_id]
         pending = [(r, e) for r in runs for e in live_approvals(r)]
-        if not pending:
-            return bool(binding.binding_live(state.caps)), []
-        bound = await binding_ok()
-        if not bound:
-            return False, []
+        # Polled (Pulse): cached capabilities, read from Hermes only while still unknown
+        # (then cached), never re-asked on every poll of an unpatched Hermes.
+        live = binding.binding_live(state.caps)
+        if live is None and pending:
+            live = await binding_ok()
+        bound = bool(live)
+        if not pending or not bound:
+            return bound, []
         await fill_titles(p, list({id(r): r for r, _ in pending}.values()))
         rules = rules_now(p)
         out = []
@@ -1268,7 +1297,7 @@ def build(ctx: Ctx) -> APIRouter:
                     except Exception as exc:  # noqa: BLE001 - never into the relay
                         log.warning("turn update_failed session=%s kind=%s", session_id, type(exc).__name__)
                 close_run_row(run_row, status, last_seq=last_seq, event_count=count,
-                              first_delta_ms=first_delta_ms,
+                              first_delta_ms=first_delta_ms, tool_count=run.tool_count, tool_ms=run.tool_ms,
                               input_tokens=tokens if isinstance(tokens, int) and not isinstance(tokens, bool)
                               and tokens > 0 else None, api_calls=api_calls)
                 log.info("stream end session=%s run=%s status=%s events=%s last_seq=%s "
