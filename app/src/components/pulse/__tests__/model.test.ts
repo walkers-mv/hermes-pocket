@@ -23,6 +23,7 @@ const approval = (n: number): ApprovalCardModel => ({
   sessionTitle: `Chat ${n}`,
   command: 'systemctl restart frigate',
   description: 'Run a shell command',
+  commandComplete: true,
   expiresAt: null,
   trigger: null,
   answered: null,
