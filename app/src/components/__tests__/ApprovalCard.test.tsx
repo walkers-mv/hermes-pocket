@@ -51,6 +51,7 @@ const model = (over: Partial<ApprovalCardModel> = {}): ApprovalCardModel => ({
   sessionTitle: 'Frigate keeps dropping',
   command: 'systemctl restart frigate',
   description: '',
+  commandComplete: true,
   expiresAt: null,
   trigger: { label: 'Ask · service restart', rule: 'ask', patternKeys: [], smart: false },
   answered: null,

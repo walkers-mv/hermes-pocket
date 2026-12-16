@@ -24,9 +24,16 @@ export type ApprovalCardModel = {
   approvalId: string;
   /** "Approval · “Frigate keeps dropping”" */
   sessionTitle: string | null;
-  /** Empty command + description → Approve disabled (R4). */
+  /** What would run. Shown in full; Approve/Always need it complete (R4, approvalActions). */
   command: string;
+  /** Supplementary text only: never enough to approve. */
   description: string;
+  /**
+   * F1/F2: `command` is the exact, whole command (bridge `command_complete: true`, or on
+   * an older bridge non-empty and under COMMAND_LIMIT). False for empty, cut or
+   * fallback-text-derived commands: then only Deny is offered.
+   */
+  commandComplete: boolean;
   /** Epoch seconds. */
   expiresAt: number | null;
   /** Null = a bridge without B3: no rule line. */
@@ -64,6 +71,24 @@ export function parseTrigger(raw: unknown): ApprovalTrigger | null {
   return { label, rule, patternKeys, smart };
 }
 
+/**
+ * The bridge's storage limit for a pending command (approval_binding.pending_entry).
+ * A bridge without `command_complete` cut longer commands silently, so there a command
+ * at or over it can't be trusted to be whole.
+ */
+export const COMMAND_LIMIT = 4000;
+
+/**
+ * F2 completeness from the wire: `command_complete === true` and a non-empty command.
+ * Field absent (older bridge): fail closed, complete only when non-empty and shorter
+ * than COMMAND_LIMIT. Any other value (false, junk) → incomplete.
+ */
+export function isCommandComplete(flag: unknown, command: string): boolean {
+  if (!command.trim()) return false;
+  if (flag === undefined) return command.length < COMMAND_LIMIT;
+  return flag === true;
+}
+
 /** One B2 item → model; null if it can't be answered by id (R1). */
 export function parseApproval(raw: unknown): ApprovalCardModel | null {
   const o = obj(raw);
@@ -72,13 +97,15 @@ export function parseApproval(raw: unknown): ApprovalCardModel | null {
   const runId = id(o.run_id);
   if (!approvalId || !sessionId || !runId) return null;
   const title = text(o.session_title).trim();
+  const command = text(o.command);
   return {
     sessionId,
     runId,
     approvalId,
     sessionTitle: title || null,
-    command: text(o.command),
+    command,
     description: text(o.description),
+    commandComplete: isCommandComplete(o.command_complete, command),
     expiresAt: epoch(o.expires_at),
     trigger: parseTrigger(o.trigger),
     answered: null,
@@ -130,7 +157,11 @@ export function approvalFromCard(card: Card, sessionId: string, sessionTitle: st
   const extra = a as unknown as Json;
   let command = text(extra.command);
   let description = text(extra.description);
+  // Structured fields (cards.ts keeps `command_complete` as commandComplete, or the raw key).
+  let commandComplete = isCommandComplete(extra.commandComplete ?? extra.command_complete, command);
   if (!command && !description) {
+    // F2: the fallback text is ambiguous (" — " may sit inside the description): display only.
+    commandComplete = false;
     let t = card.text.replace(FALLBACK_SUFFIX, '');
     if (t.startsWith(FALLBACK_PREFIX)) t = t.slice(FALLBACK_PREFIX.length);
     const i = t.indexOf(' — ');
@@ -150,6 +181,7 @@ export function approvalFromCard(card: Card, sessionId: string, sessionTitle: st
     sessionTitle,
     command,
     description,
+    commandComplete,
     expiresAt: a.expiresAt,
     trigger: parseTrigger(extra.trigger),
     answered: null,
@@ -158,7 +190,7 @@ export function approvalFromCard(card: Card, sessionId: string, sessionTitle: st
 
 // ------------------------------------------------------------------ "Always"
 
-export type AlwaysReason = 'not_admin' | 'rules_unavailable' | 'unsafe_command' | 'no_command';
+export type AlwaysReason = 'not_admin' | 'rules_unavailable' | 'unsafe_command' | 'no_command' | 'incomplete_command';
 export type AlwaysEligibility = { ok: true; glob: string } | { ok: false; reason: AlwaysReason };
 
 /** Glob metacharacters (the rule would match more than this command) or a line break. */
@@ -170,12 +202,14 @@ const UNSAFE_RE = /[*?[\]\r\n]/;
  * (`rules` = the doc, or 'unavailable' after a 501/403; undefined = not fetched yet).
  */
 export function alwaysEligibility(
-  model: Pick<ApprovalCardModel, 'command'>,
+  model: Pick<ApprovalCardModel, 'command' | 'commandComplete'>,
   health: Health | 'error' | null | undefined,
   rules?: RulesDoc | 'unavailable' | null,
 ): AlwaysEligibility {
   const glob = model.command.trim();
   if (!glob) return { ok: false, reason: 'no_command' };
+  // A rule from a cut or reconstructed command would allow something else (F2).
+  if (!model.commandComplete) return { ok: false, reason: 'incomplete_command' };
   const h = health && health !== 'error' ? health : null;
   if (h?.admin !== true) return { ok: false, reason: 'not_admin' };
   if (UNSAFE_RE.test(model.command) || globError(glob, []) !== null) return { ok: false, reason: 'unsafe_command' };
@@ -227,7 +261,7 @@ export async function loadRulesForAlways(client: Client): Promise<RulesDoc> {
  */
 export async function alwaysAllow(client: Client, model: ApprovalCardModel, opts: { etag?: string } = {}): Promise<void> {
   const glob = model.command.trim();
-  if (!glob || UNSAFE_RE.test(model.command) || globError(glob, []) !== null) throw new AlwaysError('not_eligible');
+  if (!glob || !model.commandComplete || UNSAFE_RE.test(model.command) || globError(glob, []) !== null) throw new AlwaysError('not_eligible');
   const api = new RulesApi(client);
   const doc = await loadRulesForAlways(client);
   if (opts.etag !== undefined && opts.etag !== doc.etag) throw new AlwaysError('rules_changed', doc);
@@ -253,4 +287,43 @@ export async function alwaysAllow(client: Client, model: ApprovalCardModel, opts
     }
   }
   await postApproval(client, model.sessionId, model.runId, model.approvalId, 'once');
+}
+
+// ------------------------------------------------------------------ what may be answered
+
+export const APPROVAL_ACTION_COPY = {
+  incomplete: 'The full command isn’t available. Open the chat or deny.',
+  unbound:
+    'This box can’t take answers from the phone yet (Hermes needs the approval-binding patch). Answer it on the box; unanswered means denied.',
+};
+
+export type ApprovalActions = {
+  /** Approve once: a bound approval with a complete command (R4). */
+  once: boolean;
+  /** Deny: any bound approval, whatever its content. */
+  deny: boolean;
+  /** Admin "Always": `once` plus alwaysEligibility. */
+  always: boolean;
+  /** Why Approve (or everything) is off; null when nothing is withheld for content/binding. */
+  reason: string | null;
+};
+
+/**
+ * F1: the ONE rule every approval renderer and answer path uses. `canAnswer` = the
+ * approval is still pending and this phone may send now (online, not already sending);
+ * `health` supplies `approvals.bound` and `admin`; `rules` as for alwaysEligibility.
+ * Description never enables anything: it is supplementary text.
+ */
+export function approvalActions(
+  model: Pick<ApprovalCardModel, 'approvalId' | 'command' | 'commandComplete'>,
+  ctx: { canAnswer: boolean; health?: Health | 'error' | null; rules?: RulesDoc | 'unavailable' | null },
+): ApprovalActions {
+  const h = ctx.health && ctx.health !== 'error' ? ctx.health : null;
+  const bound = APPROVAL_ID.test(model.approvalId) && h?.approvals?.bound !== false;
+  if (!bound) return { once: false, deny: false, always: false, reason: APPROVAL_ACTION_COPY.unbound };
+  const complete = model.commandComplete && !!model.command.trim();
+  const deny = ctx.canAnswer;
+  const once = deny && complete;
+  const always = once && alwaysEligibility(model, ctx.health, ctx.rules).ok;
+  return { once, deny, always, reason: complete ? null : APPROVAL_ACTION_COPY.incomplete };
 }

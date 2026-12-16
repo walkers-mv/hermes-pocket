@@ -19,7 +19,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { ApiError } from './api';
 import { bodyBeforeDeadline } from './bodyDeadline';
-import { parseTrigger, type ApprovalCardModel, type ApprovalTrigger } from './approvals';
+import { isCommandComplete, parseTrigger, type ApprovalCardModel, type ApprovalTrigger } from './approvals';
 import { APPROVAL_ID } from './cards';
 import { PUSH_KINDS, type PushKind } from './push';
 
@@ -231,6 +231,8 @@ export type PendingApproval = {
   expiresAt: number | null;
   /** RD-B3: the rule that asked; null on an older bridge. */
   trigger?: ApprovalTrigger | null;
+  /** F2: the command is whole (bridge `command_complete`; fail-closed on an older bridge). */
+  commandComplete: boolean;
 };
 
 export function parsePendingApprovals(raw: unknown): PendingApproval[] {
@@ -244,6 +246,7 @@ export function parsePendingApprovals(raw: unknown): PendingApproval[] {
     out.push({
       approvalId: x.approval_id,
       command: typeof x.command === 'string' ? x.command : '',
+      commandComplete: isCommandComplete(x.command_complete, typeof x.command === 'string' ? x.command : ''),
       description: typeof x.description === 'string' ? x.description : '',
       expiresAt: num(x.expires_at),
       trigger: parseTrigger(x.trigger),
@@ -289,6 +292,7 @@ export function approvalModelFor(
     sessionTitle,
     command: shown?.command ?? '',
     description: shown?.description ?? '',
+    commandComplete: shown?.commandComplete ?? false,
     expiresAt,
     trigger: shown?.trigger ?? null,
     answered: item.approvalState === 'resolved' ? { choice: null } : null,
