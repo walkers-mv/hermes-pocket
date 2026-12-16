@@ -50,7 +50,7 @@ import { runNoticeAction, usePushToTalk } from '@/voice/ptt';
 import { BlurBar, GlowButton, RimEdge } from './glass';
 import { MicIcon } from './MicIcon';
 import { MenuSheet, type MenuItem } from './Sheet';
-import { fonts, radii, sizes, useTheme } from './theme';
+import { fonts, radii, sizes, typography, useTheme } from './theme';
 
 type Props = {
   sessionId: string;
@@ -418,17 +418,42 @@ export function Composer({
           ))}
         </ScrollView>
       )}
+      {/* Glass dock (board G1): the secondary controls ride a chip row above the input, so the
+          input row is just the 52px pill and its action and the idle placeholder stays one line. */}
+      {(hasMenu || Platform.OS === 'android' && (!(busy && hasInput) || listening)) && (
+        <View style={styles.tools}>
+          {hasMenu && (
+            <Pressable
+              onPress={() => setMenu(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Add attachment"
+              hitSlop={3}
+              style={({ pressed }) => [styles.tool, { backgroundColor: theme.surface, borderColor: theme.chipBorder, opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Text style={[styles.plus, { color: theme.text }]}>+</Text>
+            </Pressable>
+          )}
+          {/* Busy with text the mic steps aside unless it's listening (same rule as before the glass dock). */}
+          {Platform.OS === 'android' && (!(busy && hasInput) || listening) && (
+            <Pressable
+              onPress={ptt.toggle}
+              testID="composer-mic"
+              accessibilityRole="button"
+              accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
+              hitSlop={3}
+              accessibilityState={{ busy: ptt.phase === 'starting', selected: listening }}
+              style={({ pressed }) => [
+                styles.tool,
+                listening ? { backgroundColor: theme.danger, borderColor: theme.danger } : { backgroundColor: theme.surface, borderColor: theme.chipBorder },
+                { opacity: pressed || ptt.phase === 'starting' ? 0.7 : 1 },
+              ]}
+            >
+              {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.onDanger }]} /> : <MicIcon color={theme.text} />}
+            </Pressable>
+          )}
+        </View>
+      )}
       <View style={styles.row}>
-        {hasMenu && (
-          <Pressable
-            onPress={() => setMenu(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Add attachment"
-            style={({ pressed }) => [styles.button, { backgroundColor: theme.surface, borderColor: theme.chipBorder, opacity: pressed ? 0.7 : 1 }]}
-          >
-            <Text style={[styles.plus, { color: theme.text }]}>+</Text>
-          </Pressable>
-        )}
         {/* The screen's ONE glowing edge (glass PLAN.md): around the message input. */}
         <RimEdge radius={radii.composer} style={styles.inputRim} testID="composer-rim">
           <TextInput
@@ -442,23 +467,6 @@ export function Composer({
             accessibilityLabel="Message"
           />
         </RimEdge>
-        {/* Busy with text, the row holds + · input · Steer · Stop: the mic steps aside unless it's listening. */}
-        {Platform.OS === 'android' && (!(busy && hasInput) || listening) && (
-          <Pressable
-            onPress={ptt.toggle}
-            testID="composer-mic"
-            accessibilityRole="button"
-            accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
-            accessibilityState={{ busy: ptt.phase === 'starting', selected: listening }}
-            style={({ pressed }) => [
-              styles.button,
-              listening ? { backgroundColor: theme.danger, borderColor: theme.danger } : { backgroundColor: theme.surface, borderColor: theme.chipBorder },
-              { opacity: pressed || ptt.phase === 'starting' ? 0.7 : 1 },
-            ]}
-          >
-            {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.onDanger }]} /> : <MicIcon color={theme.text} />}
-          </Pressable>
-        )}
         {(!busy || hasInput) &&
           (busy ? (
             // Steer: a secondary, outlined button (the accent fill + glow is Send's alone).
@@ -500,9 +508,10 @@ export function Composer({
             accessibilityRole="button"
             accessibilityLabel={stopping ? 'Stopping…' : 'Stop run'}
             accessibilityState={{ disabled: stopping, busy: stopping }}
-            style={({ pressed }) => [styles.button, { backgroundColor: theme.text, borderColor: theme.text, opacity: pressed ? 0.7 : 1 }]}
+            // Glass: a frosted card-tone button with a high-contrast square (not a solid disc).
+            style={({ pressed }) => [styles.button, { backgroundColor: theme.card, borderColor: theme.cardEdge, opacity: pressed ? 0.7 : 1 }]}
           >
-            {stopping ? <ActivityIndicator size="small" color={theme.bg} /> : <View style={[styles.stopSquare, { backgroundColor: theme.bg }]} />}
+            {stopping ? <ActivityIndicator size="small" color={theme.text} /> : <View style={[styles.stopSquare, { backgroundColor: theme.text }]} />}
           </Pressable>
         )}
       </View>
@@ -563,7 +572,7 @@ function Chip({ a, onRemove, onRetry }: { a: Attachment; onRemove: () => void; o
 
 const styles = StyleSheet.create({
   // Glass dock (boards G1 composer): 10/14 padding, 52-tall pill input and round buttons.
-  wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 10, gap: 8 },
+  wrap: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   quote: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 3, borderWidth: 1, borderRadius: 14, paddingLeft: 12, gap: 6 },
   quoteBody: { flex: 1, paddingVertical: 8 },
@@ -572,7 +581,11 @@ const styles = StyleSheet.create({
   quoteCancel: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   quoteX: { fontSize: 22, fontFamily: fonts.regular },
   inputRim: { flex: 1 },
-  input: { minHeight: sizes.composer - 3, maxHeight: 140, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 14, fontSize: 16, fontFamily: fonts.regular, backgroundColor: 'transparent' },
+  // typography.body (15): the idle placeholder ("Message Hermes, or / for commands", 264dp in
+  // Inter 15) stays one line beside Send on a ~390dp phone: 390 - 24 dock - 60 Send - 3 rim - 32 = 271.
+  input: { minHeight: sizes.composer - 3, maxHeight: 140, paddingHorizontal: 16, paddingTop: 15, paddingBottom: 15, ...typography.body, lineHeight: 19, backgroundColor: 'transparent' },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tool: { width: sizes.chip, height: sizes.chip, borderRadius: sizes.chip / 2, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   button: { width: sizes.composer, height: sizes.composer, borderRadius: sizes.composer / 2, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   plus: { fontSize: 24, fontFamily: fonts.regular, marginTop: -2 },
   sendArrow: { fontSize: 20, fontFamily: fonts.bold, marginTop: -2 },

@@ -121,11 +121,17 @@ export default function TabsLayout() {
 }
 
 const TAB_BAR_HEIGHT = 68;
+/** Work dot geometry: inside the ChromeRing, off its stroke. */
+const DOT = 9;
+const DOT_TOP = 6;
+const DOT_RIGHT = 12;
 
 const styles = StyleSheet.create({
   // The library's icon slot is 31x28; the glass icon box (and chrome ring) is 52x36.
   iconSlot: { width: sizes.tabIcon.width, height: sizes.tabIcon.height },
   slot: { width: sizes.tabIcon.width, height: sizes.tabIcon.height, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: 3, right: 9, width: 10, height: 10, borderRadius: 5, borderWidth: 1.5 },
+  // On the icon's top-right corner (22px icon centred in 52x36: x 15–37, y 7–29): 4+ px inside the
+  // chrome ring's 2px stroke on every side, never on it.
+  dot: { position: 'absolute', top: DOT_TOP, right: DOT_RIGHT, width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 1.5 },
   label: { fontSize: 12, marginTop: 4 },
 });

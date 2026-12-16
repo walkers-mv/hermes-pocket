@@ -359,6 +359,19 @@ describe('S4 tool narrowing (RD-A2: set in the header chip, carried here)', () =
 });
 
 describe('RD-A2 busy composer: Stop / Steer', () => {
+  it('glass: the input row is the pill and its action; + rides the chip row above; Stop is a glass button', async () => {
+    const { StyleSheet } = jest.requireActual('react-native');
+    const { THEMES } = jest.requireActual('@/components/theme');
+    await setup({ draft: '', busy: true, onStop: jest.fn() });
+    const input = screen.getByLabelText('Message');
+    const add = screen.getByLabelText('Add attachment');
+    // Not siblings: + is in the chip row, the input in the pill row (the idle placeholder keeps one line).
+    expect(add.parent?.parent).not.toBe(input.parent?.parent);
+    expect(StyleSheet.flatten(input.props.style).fontSize).toBe(15);
+    const stop = StyleSheet.flatten(screen.getByTestId('composer-stop').props.style);
+    expect([THEMES.light.card, THEMES.dark.card]).toContain(stop.backgroundColor);
+  });
+
   it('idle: placeholder "Message Hermes…", Send, no Stop', async () => {
     await setup({ draft: '' , onStop: jest.fn() });
     expect(screen.getByLabelText('Message').props.placeholder).toBe('Message Hermes, or / for commands');
