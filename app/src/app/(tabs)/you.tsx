@@ -4,6 +4,7 @@
  */
 import { useTheme } from '@/components/theme';
 import { StartScreenSetting } from '@/components/launcher/StartScreenSetting';
+import { AppearanceSetting } from '@/components/you/AppearanceSetting';
 import { DevicesSection } from '@/components/you/DevicesSection';
 import { Section, SettingsBody, SettingsLink } from '@/components/you/SettingsBody';
 
@@ -22,6 +23,7 @@ export default function YouScreen() {
         <>
           <DevicesSection />
           <StartScreenSetting />
+          <AppearanceSetting />
         </>
       }
     />

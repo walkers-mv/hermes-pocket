@@ -317,6 +317,8 @@ export default function SessionsScreen() {
         onOpenRun={(id, title, runId) => openChat({ id, title }, runId)}
         onOpenChat={(id, title) => openChat({ id, title })}
         onAnswered={onAnswered}
+        onDismissToday={pulse.dismissToday}
+        onOpenedToday={pulse.openedToday}
       />
       <Text style={[styles.listTag, { color: theme.textDim }]} accessibilityRole="header" testID="chats-head">
         Chats

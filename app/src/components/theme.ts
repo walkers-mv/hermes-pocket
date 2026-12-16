@@ -1,4 +1,5 @@
 import { useColorScheme } from 'react-native';
+import { useAppearance } from '@/lib/appearance';
 
 export type Theme = {
   dark: boolean;
@@ -192,7 +193,10 @@ const dark: Theme = {
 };
 
 export function useTheme(): Theme {
-  return useColorScheme() === 'dark' ? dark : light;
+  const system = useColorScheme();
+  const [pref] = useAppearance();
+  const scheme = pref === 'system' ? system : pref;
+  return scheme === 'dark' ? dark : light;
 }
 
 /** Both palettes, for tests that assert a token (the app reads useTheme()). */

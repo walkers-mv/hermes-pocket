@@ -95,6 +95,9 @@ const makeRequest = () =>
     throw notFound();
   });
 
+const mockInbox = { dismiss: jest.fn(async (_id: string) => undefined), markRead: jest.fn(async (_id: string) => undefined) };
+jest.mock('@/components/inbox/useInboxClient', () => ({ useInboxClient: () => mockInbox }));
+
 const mockApp: Record<string, unknown> = {};
 jest.mock('@/lib/AppContext', () => ({ useApp: () => mockApp }));
 
@@ -270,5 +273,63 @@ describe('bridge without /pulse', () => {
     await screen.findByTestId('run-strip');
     await waitFor(() => expect(calls.some((c) => c.path === '/approvals')).toBe(true));
     expect(screen.queryByTestId('pulse-needs-you')).toBeNull();
+  });
+});
+
+describe('Today: long-press to dismiss, opened cards read', () => {
+  const E1 = `evt${String(1).padStart(16, '0')}`;
+  const E2 = `evt${String(2).padStart(16, '0')}`;
+  beforeEach(() => {
+    mockInbox.dismiss.mockReset().mockResolvedValue(undefined);
+    mockInbox.markRead.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('long-press → Dismiss: the card goes at once and the bridge is told; the other stays', async () => {
+    await render(<SessionsScreen />);
+    const card = await screen.findByTestId(`today-${E1}`);
+    await fireEvent(card, 'longPress');
+    await act(async () => {
+      await fireEvent.press(screen.getByText('Dismiss'));
+    });
+    expect(mockInbox.dismiss).toHaveBeenCalledWith(E1);
+    expect(screen.queryByTestId(`today-${E1}`)).toBeNull();
+    expect(screen.getByTestId(`today-${E2}`)).toBeTruthy();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('the bridge refusing the dismiss puts the card back and reports it', async () => {
+    mockInbox.dismiss.mockRejectedValueOnce(new Error('offline'));
+    await render(<SessionsScreen />);
+    await fireEvent(await screen.findByTestId(`today-${E1}`), 'longPress');
+    await act(async () => {
+      await fireEvent.press(screen.getByText('Dismiss'));
+    });
+    await waitFor(() => expect(screen.getByTestId(`today-${E1}`)).toBeTruthy());
+    expect(mockApp.reportError).toHaveBeenCalled();
+  });
+
+  it('screen readers get a Dismiss action', async () => {
+    await render(<SessionsScreen />);
+    const card = await screen.findByTestId(`today-${E2}`);
+    expect(card.props.accessibilityActions).toEqual([{ name: 'dismiss', label: 'Dismiss' }]);
+    await act(async () => {
+      card.props.onAccessibilityAction({ nativeEvent: { actionName: 'dismiss' } });
+    });
+    expect(mockInbox.dismiss).toHaveBeenCalledWith(E2);
+    expect(screen.queryByTestId(`today-${E2}`)).toBeNull();
+  });
+
+  it('opening an unread card marks it read and dims it; Open in the menu does the same', async () => {
+    await render(<SessionsScreen />);
+    const { StyleSheet } = jest.requireActual('react-native');
+    const card = await screen.findByTestId(`today-${E1}`);
+    expect(StyleSheet.flatten(card.props.style).opacity).toBe(1);
+    await fireEvent.press(card);
+    expect(mockInbox.markRead).toHaveBeenCalledWith(E1);
+    await waitFor(() => expect(StyleSheet.flatten(screen.getByTestId(`today-${E1}`).props.style).opacity).toBe(0.6));
+    await fireEvent(screen.getByTestId(`today-${E2}`), 'longPress');
+    await fireEvent.press(screen.getByText('Open'));
+    expect(mockInbox.markRead).toHaveBeenCalledWith(E2);
+    expect(mockPush).toHaveBeenCalledWith('/jobs/job_9');
   });
 });

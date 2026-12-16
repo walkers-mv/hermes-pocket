@@ -85,6 +85,10 @@ export function buildPulseView(input: {
   approvals: ApprovalCardModel[] | 'unsupported' | null;
   titleOf: (sessionId: string) => string | null;
   hiddenApprovals?: ReadonlySet<string>;
+  /** Today cards dismissed here: hidden at once, before the next poll agrees. */
+  hiddenToday?: ReadonlySet<string>;
+  /** Today cards opened here: shown read at once. */
+  readToday?: ReadonlySet<string>;
 }): PulseView {
   const { pulse, unsupported, titleOf } = input;
   const hidden = input.hiddenApprovals ?? new Set<string>();
@@ -97,7 +101,11 @@ export function buildPulseView(input: {
       source: 'pulse',
       needsYou: needsYouSection(ny.approvals.map(approvalTitle), ny.approvalsTotal, ny.blocked, ny.blockedTotal, hidden),
       running: runningSection(pulse.running.items.map(withTitle), pulse.running.total),
-      today: todaySection(pulse.today),
+      today: todaySection(
+        pulse.today
+          .filter((t) => !input.hiddenToday?.has(t.eventId))
+          .map((t) => (t.readAt === null && input.readToday?.has(t.eventId) ? { ...t, readAt: Date.now() / 1000 } : t)),
+      ),
     };
   } else if (unsupported) {
     const list = Array.isArray(input.approvals) ? input.approvals.map(approvalTitle) : [];

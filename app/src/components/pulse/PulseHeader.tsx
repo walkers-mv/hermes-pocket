@@ -7,8 +7,10 @@
  * Empty sections hide; all empty → one line. Older bridge: the old run strip + a hint.
  */
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApprovalCard } from '@/components/ApprovalCard';
+import { MenuSheet } from '@/components/Sheet';
 import { useTheme } from '@/components/theme';
 import type { ActiveRun } from '@/lib/chatlist';
 import { targetFor, type InboxItem } from '@/lib/inbox';
@@ -25,6 +27,10 @@ export type PulseHeaderProps = {
   onOpenRun: (sessionId: string, title: string | null, runId: string) => void;
   onOpenChat: (sessionId: string, title: string | null) => void;
   onAnswered: (approvalId: string, choice: 'once' | 'deny' | 'always') => void;
+  /** Today: long-press → Dismiss (gone from Chats and the Inbox). */
+  onDismissToday?: (item: InboxItem) => void;
+  /** Today: a card was opened (mark it read). */
+  onOpenedToday?: (item: InboxItem) => void;
 };
 
 const toWork = () => router.push('/work');
@@ -113,20 +119,31 @@ function RunningItem({ run, onOpenRun }: { run: RunningRun; onOpenRun: PulseHead
   );
 }
 
-function TodayCard({ item }: { item: InboxItem }) {
+function TodayCard({ item, onOpen, onMenu, onDismiss }: { item: InboxItem; onOpen: () => void; onMenu: () => void; onDismiss: () => void }) {
   const theme = useTheme();
+  const read = item.readAt !== null;
   return (
     <Pressable
-      onPress={() => router.push(targetFor(item) as never)}
+      onPress={() => {
+        onOpen();
+        router.push(targetFor(item) as never);
+      }}
+      onLongPress={onMenu}
+      delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={`${todayLabel(item)}: ${item.title}`}
+      accessibilityLabel={`${todayLabel(item)}: ${item.title}${read ? '' : ', unread'}`}
+      accessibilityHint="Long-press to dismiss"
+      accessibilityActions={[{ name: 'dismiss', label: 'Dismiss' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'dismiss') onDismiss();
+      }}
       testID={`today-${item.eventId}`}
-      style={({ pressed }) => [styles.today, { borderColor: theme.chipBorder, opacity: pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [styles.today, { borderColor: theme.chipBorder, opacity: pressed ? 0.7 : read ? 0.6 : 1 }]}
     >
       <Text style={[styles.small, { color: theme.textDim }]} numberOfLines={1}>
         {todayLabel(item)}
       </Text>
-      <Text style={[styles.todayTitle, { color: theme.text }]} numberOfLines={2}>
+      <Text style={[styles.todayTitle, { color: theme.text }, !read && styles.bold]} numberOfLines={2}>
         {item.title}
       </Text>
       {!!item.body.trim() && (
@@ -171,8 +188,19 @@ export function RunStrip({ runs, titleOf, onOpenRun }: Pick<PulseHeaderProps, 't
   );
 }
 
-export function PulseHeader({ view, fallback, activeRuns, titleOf, onOpenRun, onOpenChat, onAnswered }: PulseHeaderProps) {
+export function PulseHeader({
+  view,
+  fallback,
+  activeRuns,
+  titleOf,
+  onOpenRun,
+  onOpenChat,
+  onAnswered,
+  onDismissToday,
+  onOpenedToday,
+}: PulseHeaderProps) {
   const theme = useTheme();
+  const [menuFor, setMenuFor] = useState<InboxItem | null>(null);
   if (view.source === 'loading') return null;
   const { needsYou, running, today } = view;
   return (
@@ -212,7 +240,13 @@ export function PulseHeader({ view, fallback, activeRuns, titleOf, onOpenRun, on
             testID="pulse-today-row"
           >
             {today.items.map((it) => (
-              <TodayCard key={it.eventId} item={it} />
+              <TodayCard
+                key={it.eventId}
+                item={it}
+                onOpen={() => onOpenedToday?.(it)}
+                onMenu={() => setMenuFor(it)}
+                onDismiss={() => onDismissToday?.(it)}
+              />
             ))}
           </ScrollView>
         </View>
@@ -227,6 +261,25 @@ export function PulseHeader({ view, fallback, activeRuns, titleOf, onOpenRun, on
           {PULSE_COPY.updateBridge}
         </Text>
       )}
+      <MenuSheet
+        visible={menuFor !== null}
+        title={menuFor?.title ?? ''}
+        onClose={() => setMenuFor(null)}
+        items={
+          menuFor
+            ? [
+                {
+                  label: 'Open',
+                  onPress: () => {
+                    onOpenedToday?.(menuFor);
+                    router.push(targetFor(menuFor) as never);
+                  },
+                },
+                { label: 'Dismiss', onPress: () => onDismissToday?.(menuFor) },
+              ]
+            : []
+        }
+      />
     </View>
   );
 }
