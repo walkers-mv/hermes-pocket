@@ -3,7 +3,9 @@ import { router, type Href } from 'expo-router';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useTheme, type Theme } from '../theme';
+import { GlassCard, RimEdge } from '@/components/glass';
+import { font, radii, typography, useTheme, type Theme } from '../theme';
+import { dotColor, noteStyle, SectionLabel, StatusDot, youText } from './kit';
 import { validateBridgeUrl } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import { CONN_COPY } from '@/lib/connectivity';
@@ -44,6 +46,8 @@ export function SettingsBody({
   const h = health && health !== 'error' ? health : null;
   const bridgeStatus = health === null ? 'Checking…' : health === 'error' ? 'Unreachable' : 'Reachable';
   const hermesStatus = !h ? '—' : h.upstream === true ? 'Up' : h.upstream === false ? 'Down' : 'Unknown';
+  const bridgeTone = health === null ? 'dim' : health === 'error' ? 'bad' : 'ok';
+  const hermesTone = !h ? 'dim' : h.upstream === true ? 'ok' : h.upstream === false ? 'bad' : 'dim';
 
   const confirmUnpair = () => {
     const queued = outbox.size;
@@ -62,9 +66,9 @@ export function SettingsBody({
   };
 
   return (
-    <SafeAreaView edges={inTabs ? [] : ['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={inTabs ? [] : ['bottom']} style={styles.flex}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" testID={testID}>
-        <Section title="Box" theme={theme}>
+        <Section title="Box" theme={theme} rim>
           {editingUrl ? (
             <UrlEditor current={creds.baseUrl} onCancel={() => setEditingUrl(false)} onSave={changeBridge} />
           ) : (
@@ -74,20 +78,20 @@ export function SettingsBody({
           )}
           {!editingUrl && (
             <Pressable onPress={() => setEditingUrl(true)} accessibilityRole="button" accessibilityLabel="Change address" style={styles.link}>
-              <Text style={{ color: theme.link, fontSize: 15 }}>Change address…</Text>
+              <Text style={[youText.link, { color: theme.link }]}>Change address…</Text>
             </Pressable>
           )}
-          <Row label="Bridge" theme={theme}>
+          <Row label="Bridge" theme={theme} dot={dotColor(theme, bridgeTone)}>
             {bridgeStatus}
             {h?.bridgeVersion ? ` · v${h.bridgeVersion}` : ''}
           </Row>
-          <Row label="Hermes" theme={theme}>
+          <Row label="Hermes" theme={theme} dot={dotColor(theme, hermesTone)}>
             {hermesStatus}
             {h?.hermesVersion ? ` · v${h.hermesVersion}` : ''}
             {h?.upstreamLatencyMs != null ? ` · ${Math.round(h.upstreamLatencyMs)} ms` : ''}
           </Row>
           {CONN_COPY[conn] && (
-            <Text style={[styles.note, { color: theme.warnText, backgroundColor: theme.warnBg }]}>
+            <Text style={[noteStyle(theme), styles.note]}>
               {CONN_COPY[conn]!.title}. {CONN_COPY[conn]!.detail}
             </Text>
           )}
@@ -97,8 +101,9 @@ export function SettingsBody({
             accessibilityLabel={`Check now${healthAt ? `, last checked ${ago(healthAt)}` : ''}`}
             style={styles.link}
           >
-            <Text style={{ color: theme.link, fontSize: 15 }}>
-              Check now{healthAt ? `  ·  last checked ${ago(healthAt)}` : ''}
+            <Text style={[youText.body, { color: theme.textDim }]}>
+              <Text style={[youText.strong, { color: theme.link }]}>Check now</Text>
+              {healthAt ? `  ·  last checked ${ago(healthAt)}` : ''}
             </Text>
           </Pressable>
         </Section>
@@ -169,9 +174,9 @@ export function SettingsBody({
           onPress={confirmUnpair}
           accessibilityRole="button"
           accessibilityLabel="Unpair this phone"
-          style={({ pressed }) => [styles.danger, { borderColor: theme.danger, opacity: pressed ? 0.7 : 1 }]}
+          style={({ pressed }) => [styles.danger, { borderColor: theme.danger, backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}
         >
-          <Text style={{ color: theme.danger, fontSize: 16, fontWeight: '600' }}>Unpair this phone</Text>
+          <Text style={[youText.link, { color: theme.danger }]}>Unpair this phone</Text>
         </Pressable>
         <Text style={[styles.footnote, { color: theme.textDim }]}>
           Unpairing revokes this phone’s token on the box and removes it here. If the box can’t be reached or runs an older
@@ -220,7 +225,7 @@ function PushSection({ theme }: { theme: Theme }) {
           : null;
   return (
     <Section title="Push notifications" theme={theme}>
-      <Row label="Status" theme={theme}>
+      <Row label="Status" theme={theme} dot={dotColor(theme, st.kind === 'registered' ? 'ok' : st.kind === 'error' ? 'bad' : 'dim')}>
         {PUSH_COPY[st.kind]}
       </Row>
       {st.kind === 'registered' && st.origin ? (
@@ -228,13 +233,13 @@ function PushSection({ theme }: { theme: Theme }) {
           {st.origin}
         </Row>
       ) : null}
-      {detail ? <Text style={[styles.note, { color: theme.warnText, backgroundColor: theme.warnBg }]}>{detail}</Text> : null}
+      {detail ? <Text style={[noteStyle(theme), styles.note]}>{detail}</Text> : null}
       {action ? (
         <Pressable onPress={() => run(action.fn)} accessibilityRole="button" accessibilityLabel={action.label} style={styles.link} disabled={busy}>
           {busy ? (
-            <ActivityIndicator color={theme.accent} />
+            <ActivityIndicator color={theme.link} />
           ) : (
-            <Text style={{ color: theme.link, fontSize: 15 }}>{action.label}</Text>
+            <Text style={[youText.link, { color: theme.link }]}>{action.label}</Text>
           )}
         </Pressable>
       ) : null}
@@ -292,7 +297,7 @@ function UrlEditor({
 
   return (
     <View style={styles.editor}>
-      <Text style={[styles.label, { color: theme.textDim }]}>Bridge address</Text>
+      <Text style={[youText.rowLabel, styles.label, { color: theme.textDim }]}>Bridge address</Text>
       <TextInput
         value={value}
         onChangeText={setValue}
@@ -304,28 +309,36 @@ function UrlEditor({
         onSubmitEditing={submit}
         placeholder="https://my-box.your-tailnet.ts.net:8443"
         placeholderTextColor={theme.textDim}
-        style={[styles.input, styles.mono, { color: theme.text, backgroundColor: theme.bg, borderColor: theme.border }]}
+        style={[styles.input, styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}
       />
       {error && <Text style={[styles.error, { color: theme.danger }]}>{error}</Text>}
       <View style={styles.editorButtons}>
         <Pressable onPress={onCancel} accessibilityRole="button" disabled={busy} style={styles.editorButton}>
-          <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
+          <Text style={[youText.link, font('500'), { color: theme.textDim }]}>Cancel</Text>
         </Pressable>
         <Pressable onPress={submit} accessibilityRole="button" disabled={busy} style={styles.editorButton}>
-          {busy ? <ActivityIndicator color={theme.accent} /> : <Text style={{ color: theme.link, fontSize: 16, fontWeight: '600' }}>Save</Text>}
+          {busy ? <ActivityIndicator color={theme.link} /> : <Text style={[youText.link, { color: theme.link }]}>Save</Text>}
         </Pressable>
       </View>
     </View>
   );
 }
 
-export function Section({ title, theme, children }: { title: string; theme: Theme; children: ReactNode }) {
+/**
+ * A titled settings group on a GlassCard. `rim` puts the group on the glowing RimEdge
+ * instead (the Box card: the ONE rim on the screen).
+ */
+export function Section({ title, theme, rim, children }: { title: string; theme: Theme; rim?: boolean; children: ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.textDim }]} accessibilityRole="header">
-        {title.toUpperCase()}
-      </Text>
-      <View style={[styles.card, { backgroundColor: theme.surface }]}>{children}</View>
+      <SectionLabel>{title.toUpperCase()}</SectionLabel>
+      {rim ? (
+        <RimEdge radius={radii.card} contentStyle={styles.card} testID="you-box-rim">
+          {children}
+        </RimEdge>
+      ) : (
+        <GlassCard style={styles.card}>{children}</GlassCard>
+      )}
     </View>
   );
 }
@@ -342,43 +355,52 @@ export function SettingsLink({ label, detail, href, testID }: { label: string; d
       testID={testID}
       style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.6 }]}
     >
-      <Text style={{ color: theme.link, fontSize: 15 }}>{label} ›</Text>
-      {detail ? <Text style={[styles.linkDetail, { color: theme.textDim }]}>{detail}</Text> : null}
+      <View style={styles.linkBody}>
+        <Text style={[youText.title, { color: theme.text }]}>{label}</Text>
+        {detail ? <Text style={[youText.meta, { color: theme.textDim }]}>{detail}</Text> : null}
+      </View>
+      <Text style={[styles.chev, { color: theme.link }]} accessibilityElementsHidden importantForAccessibility="no">
+        ›
+      </Text>
     </Pressable>
   );
 }
 
-export function Row({ label, theme, mono, children }: { label: string; theme: Theme; mono?: boolean; children: ReactNode }) {
+export function Row({ label, theme, mono, dot, children }: { label: string; theme: Theme; mono?: boolean; dot?: string; children: ReactNode }) {
   return (
     <View style={styles.row}>
-      <Text style={[styles.rowLabel, { color: theme.textDim }]}>{label}</Text>
-      <Text style={[styles.rowValue, { color: theme.text }, mono && styles.mono]} selectable>
-        {children}
-      </Text>
+      <Text style={[youText.rowLabel, { color: theme.textDim }]}>{label}</Text>
+      <View style={styles.rowValueLine}>
+        {dot ? <StatusDot color={dot} /> : null}
+        <Text style={[youText.rowValue, styles.rowValueText, { color: theme.text }, mono && [styles.mono, styles.monoValue]]} selectable>
+          {children}
+        </Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  body: { padding: 16, paddingBottom: 40 },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 12, fontWeight: '600', letterSpacing: 0.6, marginBottom: 6, marginLeft: 4 },
-  card: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 },
-  row: { paddingVertical: 8 },
-  rowLabel: { fontSize: 12, marginBottom: 2 },
-  rowValue: { fontSize: 15 },
-  mono: { fontFamily: 'monospace' },
+  body: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40 },
+  section: { marginBottom: 22 },
+  card: { paddingHorizontal: 16, paddingVertical: 8 },
+  row: { paddingVertical: 8, gap: 4 },
+  rowValueLine: { flexDirection: 'row', alignItems: 'center' },
+  rowValueText: { flexShrink: 1 },
+  mono: youText.mono,
+  monoValue: { fontSize: 15 },
   link: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
-  linkRow: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
-  linkDetail: { fontSize: 13, lineHeight: 18, marginTop: 2 },
+  linkRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  linkBody: { flex: 1, gap: 3 },
+  chev: { fontSize: 22, ...font('400') },
   editorButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  note: { fontSize: 13, lineHeight: 18, padding: 8, borderRadius: 8, marginVertical: 6 },
+  note: { marginVertical: 6 },
   editor: { paddingVertical: 8 },
-  label: { fontSize: 12, marginBottom: 6 },
-  input: { borderWidth: 1, borderRadius: 8, padding: 10, fontSize: 15 },
-  error: { marginTop: 8, fontSize: 13 },
+  label: { marginBottom: 6 },
+  input: { borderWidth: 1, borderRadius: radii.input, minHeight: 48, paddingHorizontal: 14, paddingVertical: 10, fontSize: 15 },
+  error: { marginTop: 8, ...typography.meta },
   editorButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 24, marginTop: 12 },
-  danger: { borderWidth: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  footnote: { fontSize: 13, lineHeight: 18, marginTop: 10, marginHorizontal: 4 },
+  danger: { borderWidth: 1, borderRadius: radii.card, minHeight: 52, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
+  footnote: { ...typography.meta, lineHeight: 18, marginTop: 10, marginHorizontal: 4 },
 });

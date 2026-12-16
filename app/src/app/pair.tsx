@@ -1,8 +1,9 @@
 import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useTheme } from '@/components/theme';
+import { font, radii, typography, useTheme } from '@/components/theme';
+import { PrimaryButton, youText } from '@/components/you/kit';
 import { ApiError, BridgeClient, validateBridgeUrl } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import { lastBridgeUrl } from '@/lib/auth';
@@ -51,9 +52,9 @@ export default function PairScreen() {
     }
   };
 
-  const input = [styles.input, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.border }];
+  const input = [styles.input, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }];
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView style={styles.flex}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
         <View style={styles.body}>
           <Text style={[styles.h1, { color: theme.text }]}>Connect to Hermes</Text>
@@ -96,14 +97,7 @@ export default function PairScreen() {
 
           {error && <Text style={[styles.error, { color: theme.danger }]}>{error}</Text>}
 
-          <Pressable
-            onPress={submit}
-            disabled={busy}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.button, { backgroundColor: theme.accent, opacity: pressed || busy ? 0.7 : 1 }]}
-          >
-            {busy ? <ActivityIndicator color={theme.accentText} /> : <Text style={[styles.buttonText, { color: theme.accentText }]}>Pair this phone</Text>}
-          </Pressable>
+          <PrimaryButton label="Pair this phone" onPress={submit} disabled={busy} busy={busy} size={52} style={styles.button} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -113,14 +107,13 @@ export default function PairScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { padding: 24, paddingTop: 48 },
-  h1: { fontSize: 28, fontWeight: '700', marginBottom: 8 },
-  p: { fontSize: 15, lineHeight: 21, marginBottom: 24 },
-  mono: { fontFamily: 'monospace' },
-  label: { fontSize: 13, marginBottom: 6, marginTop: 12 },
-  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
-  code: { fontFamily: 'monospace', letterSpacing: 4, fontSize: 20 },
-  notice: { fontSize: 14, lineHeight: 20, padding: 12, borderRadius: 10, marginBottom: 12 },
-  error: { marginTop: 14, fontSize: 14, lineHeight: 20 },
-  button: { marginTop: 24, borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
-  buttonText: { fontSize: 16, fontWeight: '600' },
+  h1: { ...typography.title, marginBottom: 8 },
+  p: { fontSize: 15, lineHeight: 21, ...font('400'), marginBottom: 24 },
+  mono: youText.mono,
+  label: { ...typography.meta, marginBottom: 6, marginTop: 12 },
+  input: { borderWidth: 1, borderRadius: radii.input, minHeight: 48, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, ...font('400') },
+  code: { ...youText.mono, letterSpacing: 4, fontSize: 20 },
+  notice: { fontSize: 14, lineHeight: 20, ...font('400'), padding: 12, borderRadius: 12, overflow: 'hidden', marginBottom: 12 },
+  error: { marginTop: 14, fontSize: 14, lineHeight: 20, ...font('400') },
+  button: { marginTop: 24 },
 });

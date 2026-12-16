@@ -12,7 +12,7 @@
  */
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ApiError } from '@/lib/api';
 import { useApp } from '@/lib/AppContext';
 import {
@@ -28,8 +28,10 @@ import {
 import type { RulesDoc } from '@/lib/approvalRules';
 import { postApproval } from '@/lib/chatSurface';
 import { approvalOutcome, approvalView, canAnswer, formatCountdown, type ApprovalLocal, type ApprovalView } from '@/lib/inbox';
+import { cardStyle } from './glass';
 import { Sheet } from './Sheet';
-import { useTheme } from './theme';
+import { font, radii, useTheme } from './theme';
+import { ChipButton, PrimaryButton, StatusDot, youText } from './you/kit';
 
 export type { ApprovalCardModel, ApprovalTrigger };
 
@@ -277,7 +279,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
     const compactTitle = model.description.trim() || 'Approve shell command';
     return (
       <View testID={testID} style={[styles.compact, { borderBottomColor: theme.border }]} accessibilityLiveRegion="polite">
-        <View style={[styles.dot, { backgroundColor: done ? theme.textDim : theme.badge }]} />
+        <StatusDot color={done ? theme.textDim : theme.badge} />
         <View style={styles.compactBody}>
           <Text style={[styles.compactTitle, { color: theme.text }]} numberOfLines={1}>
             {compactTitle}
@@ -303,7 +305,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
             accessibilityRole="button"
             accessibilityLabel={`Review approval: ${compactTitle}`}
             testID={`${testID}-review`}
-            style={({ pressed }) => [styles.review, { backgroundColor: theme.accent, opacity: pressed ? 0.8 : 1 }]}
+            style={({ pressed }) => [styles.review, { backgroundColor: theme.accent, opacity: pressed ? 0.85 : 1 }]}
           >
             <Text style={[styles.reviewText, { color: theme.accentText }]}>Review</Text>
           </Pressable>
@@ -341,9 +343,10 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
       testID={testID}
       accessibilityLiveRegion="polite"
       style={[
-        variant === 'full' ? styles.full : styles.docked,
-        // Docked owns the attention look (A2 wireframe): badge border while it needs you.
-        { borderColor: variant === 'docked' && !done ? theme.badge : theme.chipBorder, backgroundColor: theme.bg },
+        variant === 'full' ? [cardStyle(theme), styles.full] : styles.docked,
+        // Docked owns the attention look (A2 wireframe): badge border while it needs you. It floats
+        // over the chat, so it takes the near-opaque sheet fill; `full` is a glass card.
+        variant === 'docked' && { borderColor: !done ? theme.badge : theme.cardEdge, backgroundColor: theme.sheet },
       ]}
     >
       {Header}
@@ -358,7 +361,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
         ) : null}
       </View>
       {!!model.command.trim() && (
-        <Text selectable testID={`${testID}-command`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface }]}>
+        <Text selectable testID={`${testID}-command`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
           {model.command}
         </Text>
       )}
@@ -412,7 +415,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
           testID={`${testID}-make-rule`}
           style={styles.makeRule}
         >
-          <Text style={{ color: theme.link, fontSize: 13 }}>Make a rule…</Text>
+          <Text style={[styles.makeRuleText, { color: theme.link }]}>Make a rule…</Text>
         </Pressable>
       )}
       <Sheet
@@ -428,7 +431,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
               </Text>
             )}
             <Text style={[styles.sheetLabel, { color: theme.textDim }]}>New rule · Auto</Text>
-            <Text selectable testID={`${testID}-always-glob`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface }]}>
+            <Text selectable testID={`${testID}-always-glob`} style={[styles.mono, { color: theme.text, backgroundColor: theme.surface, borderColor: theme.chipBorder }]}>
               {always.glob}
             </Text>
             <Text style={[styles.sheetText, { color: theme.text }]}>{APPROVAL_COPY.alwaysBody}</Text>
@@ -450,6 +453,7 @@ export function ApprovalCard({ model, variant, onOpenChat, onAnswered, testID = 
   );
 }
 
+/** Approve / Add rule: the accent GlowButton; Deny / Always / Cancel: a surface chip. */
 function Btn({
   label,
   testID,
@@ -467,57 +471,47 @@ function Btn({
   kind: 'primary' | 'outline';
   a11y?: string;
 }) {
-  const theme = useTheme();
-  const primary = kind === 'primary';
-  const fg = primary ? theme.accentText : theme.text;
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!enabled}
-      accessibilityRole="button"
-      accessibilityLabel={a11y ?? label}
-      accessibilityState={{ disabled: !enabled, busy }}
-      testID={testID}
-      style={({ pressed }) => [
-        styles.btn,
-        primary ? { flex: 1.3, backgroundColor: theme.accent } : { flex: 1, borderWidth: 1.5, borderColor: theme.chipBorder },
-        { opacity: !enabled && !busy ? 0.45 : pressed ? 0.75 : 1 },
-      ]}
-    >
-      {busy ? <ActivityIndicator size="small" color={fg} /> : <Text style={[styles.btnText, { color: fg }, primary && styles.btnPrimary]}>{label}</Text>}
-    </Pressable>
-  );
+  const common = {
+    label,
+    testID,
+    busy,
+    onPress,
+    disabled: !enabled,
+    size: 44,
+    accessibilityLabel: a11y ?? label,
+    accessibilityState: { disabled: !enabled, busy },
+  };
+  return kind === 'primary' ? <PrimaryButton {...common} style={styles.primary} /> : <ChipButton {...common} style={styles.outline} />;
 }
 
 const styles = StyleSheet.create({
-  full: { borderWidth: 1.5, borderRadius: 14, padding: 14, gap: 10 },
+  full: { padding: 16, gap: 12 },
   docked: { marginHorizontal: 12, borderWidth: 1.5, borderRadius: 16, padding: 12, gap: 8 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, minHeight: 20 },
   // A tappable header is a full 44dp target (the card's own padding absorbs the extra).
   headerTap: { minHeight: 44, marginVertical: -10 },
   headerTitle: { flex: 1 },
-  headerText: { fontSize: 12 },
+  headerText: { ...youText.meta, fontSize: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flex: 1, fontSize: 15, fontWeight: '600' },
-  rule: { fontSize: 12, maxWidth: '50%' },
-  mono: { fontFamily: 'monospace', fontSize: 12, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
-  monoSmall: { fontFamily: 'monospace', fontSize: 11 },
+  title: { flex: 1, fontSize: 15, ...font('600') },
+  rule: { fontSize: 12, maxWidth: '50%', ...font('400') },
+  mono: { ...youText.mono, fontSize: 12, lineHeight: 17, borderRadius: 12, borderWidth: 1, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 10 },
+  monoSmall: { ...youText.mono, fontSize: 11 },
   buttons: { flexDirection: 'row', gap: 8 },
-  btn: { minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  btnText: { fontSize: 14 },
-  btnPrimary: { fontWeight: '600' },
-  status: { fontSize: 12 },
-  statusSmall: { fontSize: 11 },
+  primary: { flex: 1.3 },
+  outline: { flex: 1, paddingHorizontal: 8 },
+  status: { fontSize: 12, ...font('400') },
+  statusSmall: { fontSize: 11, ...font('400') },
   makeRule: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  makeRuleText: { fontSize: 13, ...font('600') },
   compact: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   compactBody: { flex: 1, minWidth: 0, gap: 2 },
-  compactTitle: { fontSize: 14, fontWeight: '500' },
-  review: { height: 44, minWidth: 64, borderRadius: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  reviewText: { fontSize: 13, fontWeight: '600' },
+  compactTitle: { fontSize: 14, ...font('500') },
+  review: { height: 44, minWidth: 64, borderRadius: radii.iconButton, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  reviewText: { fontSize: 13, ...font('600') },
   // Sheet already pads 16 on each side.
   sheetBody: { gap: 10, paddingTop: 4 },
-  sheetLabel: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.6 },
-  sheetText: { fontSize: 14, lineHeight: 20 },
-  notice: { fontSize: 13, borderRadius: 8, padding: 10 },
+  sheetLabel: { ...youText.label, marginBottom: 0, marginLeft: 0 },
+  sheetText: { fontSize: 14, lineHeight: 20, ...font('400') },
+  notice: { fontSize: 13, borderRadius: 12, overflow: 'hidden', padding: 10, ...font('400') },
 });

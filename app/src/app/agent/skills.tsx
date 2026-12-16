@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Markdown } from '@/components/Markdown';
-import { useTheme } from '@/components/theme';
+import { font, typography, useTheme } from '@/components/theme';
+import { youText } from '@/components/you/kit';
 import { fetchAgentSkills, routeMissing, skillsMarkdown } from '@/lib/agent';
 import { useApp } from '@/lib/AppContext';
 import type { Skill } from '@/lib/protocol';
@@ -34,12 +35,12 @@ export default function AgentSkillsScreen() {
   }, [client, conn, attempt, reportError]);
 
   return (
-    <SafeAreaView edges={['bottom']} style={[styles.flex, { backgroundColor: theme.bg }]}>
+    <SafeAreaView edges={['bottom']} style={styles.flex}>
       {error ? (
         <View style={styles.center}>
           <Text style={[styles.dim, { color: theme.textDim }]}>{error}</Text>
           <Pressable onPress={() => (setError(null), setAttempt((n) => n + 1))} accessibilityRole="button" style={styles.button}>
-            <Text style={{ color: theme.link, fontWeight: '600' }}>Try again</Text>
+            <Text style={[youText.link, { color: theme.link }]}>Try again</Text>
           </Pressable>
         </View>
       ) : !skills ? (
@@ -59,8 +60,8 @@ export default function AgentSkillsScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  content: { padding: 16, paddingBottom: 32 },
-  meta: { fontSize: 12, marginBottom: 12 },
-  dim: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
+  meta: { ...typography.meta, fontSize: 12, marginBottom: 12 },
+  dim: { fontSize: 14, lineHeight: 20, ...font('400'), textAlign: 'center' },
   button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, marginTop: 8 },
 });
