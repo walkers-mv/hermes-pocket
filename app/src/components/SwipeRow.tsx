@@ -10,6 +10,9 @@ import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { font, radii, sizes, useTheme } from '@/components/theme';
 
 export const SWIPE_THRESHOLD = 80;
+/** Gap between the pill and the screen edge, and between the pill and the row's content. */
+const PILL_MARGIN = 8;
+const PILL_GAP = 4;
 
 export type SwipeAction = { label: string; color: string; textColor: string; onAction: () => void };
 
@@ -30,6 +33,7 @@ export function SwipeRow({
   right,
   children,
   testID,
+  contentInset = 0,
 }: {
   /** Revealed by swiping right. */
   left: SwipeAction;
@@ -37,9 +41,14 @@ export function SwipeRow({
   right: SwipeAction;
   children: ReactNode;
   testID?: string;
+  /** Horizontal padding inside the (transparent) row before its content starts: widens the clear strip the pill may use. */
+  contentInset?: number;
 }) {
   const theme = useTheme();
   const [dx] = useState(() => new Animated.Value(0));
+  // At the threshold the row has moved SWIPE_THRESHOLD, so its content clears
+  // SWIPE_THRESHOLD + contentInset from the edge: the whole pill fits there when the action fires.
+  const pillMax = { maxWidth: SWIPE_THRESHOLD + contentInset - PILL_MARGIN - PILL_GAP };
 
   // Created once: the list re-renders on every poll, and a responder rebuilt
   // mid-drag would lose its gesture state. The latest actions live in `latest`.
@@ -74,13 +83,17 @@ export function SwipeRow({
       {/* Glass: the action is a pill in the strip the row uncovers, not a full-bleed fill
           (rows are transparent over the backdrop). */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.under, { opacity: leftOpacity }]}>
-        <View style={[styles.pill, { backgroundColor: left.color, borderColor: theme.chipBorder }]}>
-          <Text style={[styles.label, { color: left.textColor }]}>{left.label}</Text>
+        <View style={[styles.pill, pillMax, { backgroundColor: left.color, borderColor: theme.chipBorder }]}>
+          <Text style={[styles.label, { color: left.textColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {left.label}
+          </Text>
         </View>
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.under, styles.underRight, { opacity: rightOpacity }]}>
-        <View style={[styles.pill, { backgroundColor: right.color, borderColor: theme.chipBorder }]}>
-          <Text style={[styles.label, { color: right.textColor }]}>{right.label}</Text>
+        <View style={[styles.pill, pillMax, { backgroundColor: right.color, borderColor: theme.chipBorder }]}>
+          <Text style={[styles.label, { color: right.textColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {right.label}
+          </Text>
         </View>
       </Animated.View>
       <Animated.View style={{ transform: [{ translateX: dx }] }} {...responder.panHandlers}>
@@ -91,8 +104,8 @@ export function SwipeRow({
 }
 
 const styles = StyleSheet.create({
-  under: { justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: 12 },
+  under: { justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: PILL_MARGIN },
   underRight: { alignItems: 'flex-end' },
-  pill: { height: sizes.chip, borderRadius: radii.chip, borderWidth: 1, paddingHorizontal: 16, justifyContent: 'center' },
-  label: { fontSize: 15, ...font('600') },
+  pill: { height: sizes.chip, borderRadius: radii.chip, borderWidth: 1, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center' },
+  label: { fontSize: 14, ...font('600') },
 });

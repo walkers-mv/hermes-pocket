@@ -47,6 +47,8 @@ import { expiryText, staleTemporary } from '@/lib/temporary';
 import { relativeTime } from '@/lib/time';
 
 const SNACK_MS = 5_000;
+/** Chat row side padding; SwipeRow sizes its action pill to the strip this leaves clear. */
+const ROW_INSET = 20;
 /** Filter chips are 38dp in a 54dp row: stretch the tap target to the row. */
 const CHIP_SLOP = { top: 8, bottom: 8, left: 0, right: 0 };
 /** Room the selected chip's glow gets inside the (clipping) chip scroller. */
@@ -407,6 +409,7 @@ export default function SessionsScreen() {
             renderItem={({ item }) => (
               <SwipeRow
                 testID={`row-${item.id}`}
+                contentInset={ROW_INSET}
                 left={{
                   label: item.pinned ? 'Unpin' : 'Pin',
                   color: theme.accent,
@@ -616,7 +619,7 @@ const styles = StyleSheet.create({
   chip: { borderRadius: radii.chip, borderWidth: 1, paddingHorizontal: 16, height: sizes.chip, justifyContent: 'center' },
   chipText: { ...typography.chip, lineHeight: 20 },
   chipSpinner: { marginLeft: 4 },
-  row: { paddingHorizontal: 20, paddingVertical: 14 },
+  row: { paddingHorizontal: ROW_INSET, paddingVertical: 14 },
   rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   pin: { fontSize: 10 },
   title: { flex: 1, ...typography.rowTitle },
