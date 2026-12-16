@@ -65,6 +65,8 @@ type Props = {
   toolsets?: string[];
   /** F4: this chat has a tool restriction that isn't resolved yet: no new turn may go out (it would run unrestricted). */
   toolsPending?: boolean;
+  /** Why (R3: a conflict reads differently from loading). Default TOOLS_LOADING_NOTICE. */
+  toolsPendingNotice?: string;
   /** The screen's normal submit (slash commands, outbox, steer): used when there are no attachments or narrowed tools (or while busy). */
   onSubmit: () => void;
   /** useChat().sendWith: returns the local id, or null if it can't send now. */
@@ -108,6 +110,8 @@ export function QuoteBar({ quote, onCancel }: { quote: Quote; onCancel: () => vo
 
 /** F4: shown (draft kept) while a stored tool restriction isn't resolved. */
 export const TOOLS_LOADING_NOTICE = 'Tool settings are loading. Your message is kept: send it when they’re ready, or use all tools from the tools chip.';
+/** R3: the stored tool choice leaves none of the box's current tools on. */
+export const TOOLS_CONFLICT_NOTICE = 'The tools this chat was limited to aren’t on the box any more. Your message is kept: pick tools from the tools chip, or use all tools.';
 export const NARROWED_REPLY_NOTICE = 'This chat uses fewer tools, so a reply can’t wait in the queue. It’s kept here: send it when Hermes is done.';
 
 let keyCounter = 0;
@@ -130,6 +134,7 @@ export function Composer({
   stopping = false,
   toolsets: narrowing,
   toolsPending = false,
+  toolsPendingNotice = TOOLS_LOADING_NOTICE,
   onSubmit,
   sendWith,
   uploader,
@@ -330,7 +335,7 @@ export function Composer({
     const isCommand = !!exactCommand(draft);
     // F4: a stored restriction that can't be honoured yet: keep everything, send nothing.
     if (!isCommand && !busy && toolsPending) {
-      setNotice(TOOLS_LOADING_NOTICE);
+      setNotice(toolsPendingNotice);
       return;
     }
     // A reply while busy is queued (RX-FWD), and the outbox can't keep a tool restriction.

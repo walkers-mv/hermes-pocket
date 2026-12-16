@@ -64,7 +64,9 @@ jest.mock('@/components/VoiceMode', () => {
     VoiceModeIcon: () => null,
     VoiceMode: ({
       approvals,
+      send,
     }: {
+      send: (text: string) => void;
       approvals: {
         onAnswer: (c: unknown, ch: 'once' | 'deny') => void;
         allCards: { id: string; approval?: unknown }[];
@@ -75,6 +77,7 @@ jest.mock('@/components/VoiceMode', () => {
       const local = card ? approvals.locals[card.id] : undefined;
       return (
         <>
+          <Pressable testID="vm-say" onPress={() => send('dictated words')} />
           <Pressable testID="vm-once" onPress={() => approvals.onAnswer(card, 'once')} />
           <Pressable testID="vm-deny" onPress={() => approvals.onAnswer(card, 'deny')} />
           <Text testID="vm-local">{local ? `${local.phase}${local.message ? `: ${local.message}` : ''}` : 'idle'}</Text>
@@ -447,6 +450,79 @@ describe('F1: the chat’s own answer path (voice mode) asks approvalActions', (
       fireEvent.press(screen.getByTestId('vm-once'));
     });
     await waitFor(() => expect(screen.getByTestId('vm-local')).toHaveTextContent(/error: The full command isn’t available/));
+  });
+});
+
+describe('R2: chat voice mode sends keep the chat’s tool scope', () => {
+  const openVoice = async () => {
+    await render(<ChatScreen />);
+    await fireEvent.press(screen.getByTestId('voice-mode-open'));
+  };
+  const say = async () => {
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('vm-say'));
+    });
+  };
+
+  it('narrowed: the dictated text goes with the toolsets, never a plain send', async () => {
+    saved.s1 = ['terminal'];
+    await openVoice();
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾'));
+    await say();
+    expect(mockChat.sendWith).toHaveBeenCalledWith('dictated words', { toolsets: ['web'] });
+    expect(mockChat.send).not.toHaveBeenCalled();
+    expect(screen.getByTestId('vm-local')).toBeTruthy(); // still in voice mode
+  });
+
+  it('narrowed but it can’t go now (offline/busy): not queued; text kept in the composer, voice mode closes', async () => {
+    saved.s1 = ['terminal'];
+    mockChat.sendWith.mockReturnValueOnce(null);
+    await openVoice();
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾'));
+    await say();
+    expect(mockChat.send).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('vm-say')).toBeNull();
+    expect(screen.getByLabelText('Message').props.value).toBe('dictated words');
+    expect(screen.getByText(/can’t keep that/)).toBeTruthy();
+  });
+
+  it('unresolved (tool list never loads): nothing goes out; kept, notice, voice mode closes', async () => {
+    saved.s1 = ['terminal'];
+    mockRequest.mockImplementation(async (path: string, init?: unknown) => (path === '/toolsets' ? new Promise(() => {}) : defaultRequest(path, init)));
+    await openVoice();
+    await say();
+    expect(mockChat.send).not.toHaveBeenCalled();
+    expect(mockChat.sendWith).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('vm-say')).toBeNull();
+    expect(screen.getByLabelText('Message').props.value).toBe('dictated words');
+    expect(screen.getByText(/Tool settings are loading/)).toBeTruthy();
+  });
+
+  it('all tools: a plain send, voice mode stays', async () => {
+    mockChat.send.mockReturnValueOnce('sent');
+    await openVoice();
+    await say();
+    expect(mockChat.send).toHaveBeenCalledWith('dictated words');
+    expect(screen.getByTestId('vm-say')).toBeTruthy();
+  });
+});
+
+describe('R3: a stored choice the box can’t honour any more', () => {
+  it('every remaining tool would be off: nothing sent, conflict notice, the sheet lets the user pick', async () => {
+    saved.s1 = ['web', 'terminal']; // e.g. the tool that was on has gone
+    await render(<ChatScreen />);
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('pick tools ▾'));
+    await typeAndSend('hello');
+    expect(mockChat.send).not.toHaveBeenCalled();
+    expect(mockChat.sendWith).not.toHaveBeenCalled();
+    expect(screen.getByText(/aren’t on the box any more/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('chip-tools'));
+    expect(screen.getByTestId('tools-conflict')).toBeTruthy();
+    await act(async () => {
+      fireEvent(screen.getByTestId('tool-switch-web'), 'valueChange', true);
+    });
+    expect(saved.s1).toEqual(['terminal']);
+    expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾');
   });
 });
 
