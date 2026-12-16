@@ -6,10 +6,10 @@
  * one glowing edge, grid tiles are glass cards. Colours from useTheme only.
  */
 import { router } from 'expo-router';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { cardStyle, RimEdge } from '../glass';
-import { font, fonts, radii, sizes, typography, useTheme } from '../theme';
+import { font, fonts, radii, sizes, typography, useTheme, type Theme } from '../theme';
 import { hrefFor, TYPE_LABEL, type LibEntry } from '@/lib/search';
 import { relativeTime } from '@/lib/time';
 
@@ -127,6 +127,15 @@ function TileTop({ e }: { e: LibEntry }) {
   );
 }
 
+/**
+ * Grid tiles: in dark a lighter see-through base (the card token reads near-black over the dark
+ * canvas, so the orbs couldn't tint it); in light a hairline edge (the white cardEdge vanishes
+ * on the pale canvas and Android has no lift shadow).
+ */
+function tileGlass(theme: Theme): ViewStyle {
+  return theme.dark ? { backgroundColor: theme.surface, borderColor: theme.cardEdge } : { backgroundColor: theme.card, borderColor: theme.chipBorder };
+}
+
 export function RecentGrid({ items }: { items: LibEntry[] }) {
   const rows: LibEntry[][] = [];
   for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
@@ -153,9 +162,10 @@ function Tile({ e }: { e: LibEntry }) {
       accessibilityRole="button"
       accessibilityLabel={`${TYPE_LABEL[e.type]}: ${e.title}${meta ? `, ${meta}` : ''}`}
       testID={`tile-${e.type}-${e.id}`}
-      style={({ pressed }) => [cardStyle(theme, radii.card), styles.tile, { opacity: pressed ? 0.85 : 1 }]}
+      style={({ pressed }) => [cardStyle(theme, radii.card), styles.tile, tileGlass(theme), { opacity: pressed ? 0.85 : 1 }]}
     >
       <TileTop e={e} />
+      <View style={[styles.tileRule, { backgroundColor: theme.border }]} />
       <View style={styles.tileBody}>
         <Text style={[styles.kind, { color: theme.textDim }]}>{TYPE_LABEL[e.type]}</Text>
         <Text style={[styles.tileTitle, { color: theme.text }]} numberOfLines={2}>
@@ -252,6 +262,7 @@ const styles = StyleSheet.create({
   tileBody: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 4 },
   kind: { fontSize: 11, ...font('600'), letterSpacing: 1.1, textTransform: 'uppercase' },
   tileTitle: { fontSize: 16, lineHeight: 20, ...font('600') },
+  tileRule: { height: StyleSheet.hairlineWidth },
   meta: { ...typography.meta },
   row: { paddingVertical: 13, gap: 3, borderBottomWidth: StyleSheet.hairlineWidth, minHeight: 52 },
   rowTitle: { fontSize: 16, ...font('500') },
