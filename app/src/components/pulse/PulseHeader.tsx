@@ -82,12 +82,14 @@ function NeedsYouItem({ row, onOpenChat, onAnswered }: { row: NeedsYouRow } & Pi
       accessibilityRole="button"
       accessibilityLabel={`Blocked: ${PULSE_COPY.blocked(t.title)}`}
       testID={`pulse-blocked-${t.taskId}`}
-      style={({ pressed }) => [styles.blocked, { backgroundColor: theme.warnBg, borderColor: theme.cardEdge, opacity: pressed ? 0.7 : 1 }]}
+      // Glass card with an amber hairline + dot (not an opaque warn slab).
+      style={({ pressed }) => [cardStyle(theme, radii.input), styles.blocked, { borderColor: theme.kanban.needsBorder, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Text style={[styles.blockedText, { color: theme.warnText }]} numberOfLines={2}>
-        <Text style={styles.bold}>Blocked</Text> · {PULSE_COPY.blocked(t.title)}
+      <View style={[styles.blockedDot, { backgroundColor: theme.badge }]} importantForAccessibility="no" accessibilityElementsHidden />
+      <Text style={[styles.blockedText, { color: theme.text }]} numberOfLines={2}>
+        <Text style={[styles.bold, { color: theme.kanban.needsLabel }]}>Blocked</Text> · {PULSE_COPY.blocked(t.title)}
       </Text>
-      <Text style={{ color: theme.warnText }} importantForAccessibility="no" accessibilityElementsHidden>
+      <Text style={{ color: theme.textDim }} importantForAccessibility="no" accessibilityElementsHidden>
         ›
       </Text>
     </Pressable>
@@ -302,6 +304,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     minHeight: 44,
   },
+  blockedDot: { width: 8, height: 8, borderRadius: 4 },
   blockedText: { flex: 1, fontSize: 14, ...font('400') },
   bold: { ...font('700') },
   unread: { ...font('600') },
