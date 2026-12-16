@@ -7,7 +7,7 @@
  * one-line record (MessageBubble).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { approvalFromCard } from '@/lib/approvals';
 import type { Card } from '@/lib/cards';
 import type { ChatItem } from '@/lib/chat';
@@ -64,26 +64,18 @@ export function ApprovalDock({
   if (!docked || !model) return null;
   return (
     // Position only: the shared card's `docked` variant draws the wireframe's border, margin and radius.
-    // Bounded (glass fix #5): a long command can't take over the chat. Fallback until the card
-    // bounds its own command (ApprovalCard maxHeight, wired at merge): the whole card scrolls.
+    // Bounded (glass fix #5): a long command can't take over the chat. The card caps itself at
+    // maxHeight and scrolls only its command; header, Deny and Approve stay in view.
     <View testID="approval-dock" style={maxHeight !== undefined ? { maxHeight } : null}>
-      <ScrollView
-        testID="approval-dock-scroll"
-        style={styles.scroll}
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator
-      >
-        <ApprovalCard
-          key={model.approvalId}
-          model={model}
-          variant="docked"
-          testID={`approval-dock-${docked.card.id}`}
-          onAnswered={(choice) => onAnswered(docked.card, choice)}
-        />
-      </ScrollView>
+      <ApprovalCard
+        key={model.approvalId}
+        model={model}
+        variant="docked"
+        maxHeight={maxHeight}
+        testID={`approval-dock-${docked.card.id}`}
+        onAnswered={(choice) => onAnswered(docked.card, choice)}
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({ scroll: { flexGrow: 0, flexShrink: 1 } });

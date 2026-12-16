@@ -283,7 +283,7 @@ describe('header chips', () => {
 });
 
 describe('approval dock', () => {
-  it('glass fix #5: the dock is bounded to 45% of the chat column above the keyboard; the card scrolls inside, Deny/Approve stay', async () => {
+  it('glass fix #5: the dock is bounded to 45% of the chat column above the keyboard; only the command scrolls, Deny/Approve stay', async () => {
     const { StyleSheet } = jest.requireActual('react-native');
     mockChat.state = withApproval();
     await render(<ChatScreen />);
@@ -294,10 +294,13 @@ describe('approval dock', () => {
     // Keyboard up: the column shrinks, and so does the cap.
     await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } } });
     expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style).maxHeight).toBe(135);
-    const scroll = screen.getByTestId('approval-dock-scroll');
+    // The card gets the same cap; only its command scrolls, Deny/Approve stay outside the scroller.
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock-c_ap_dock').props.style).maxHeight).toBe(135);
+    const scroll = screen.getByTestId('approval-dock-c_ap_dock-command-scroll');
     expect(within(scroll).getByTestId('approval-dock-c_ap_dock-command')).toHaveTextContent('systemctl restart frigate');
-    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-deny')).toBeTruthy();
-    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-approve')).toBeTruthy();
+    expect(within(scroll).queryByTestId('approval-dock-c_ap_dock-deny')).toBeNull();
+    expect(screen.getByTestId('approval-dock-c_ap_dock-deny')).toBeTruthy();
+    expect(screen.getByTestId('approval-dock-c_ap_dock-approve')).toBeTruthy();
   });
 
   it('dockMaxHeight: 45% of a measured column, no cap before measuring', () => {
