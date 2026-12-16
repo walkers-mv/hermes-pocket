@@ -7,7 +7,7 @@ import { render, screen } from '@testing-library/react-native';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { StyleSheet, Text } from 'react-native';
 import { THEMES } from '@/components/theme';
-import { ScreenCanvas } from '..';
+import { ScreenCanvas, useKeyboardOffset } from '..';
 
 jest.mock('@/lib/appearance', () => ({ useAppearance: () => ['dark', () => {}] }));
 jest.mock('expo-blur', () => {
@@ -29,7 +29,7 @@ it('is opaque (theme bg + backdrop) and leaves content unpadded without a header
   expect(flat(screen.getByTestId('screen-canvas').props.style).backgroundColor).toBe(THEMES.dark.bg);
   expect(screen.getByTestId('glass-backdrop')).toBeTruthy();
   expect(screen.queryByTestId('screen-header-bar')).toBeNull();
-  expect(flat(screen.getByTestId('screen-canvas-content').props.style).paddingTop).toBe(0);
+  expect(flat(screen.getByTestId('screen-canvas-content').props.style).marginTop).toBe(0);
 });
 
 it('under a header: tinted header strip of the header height, content padded below it', async () => {
@@ -42,5 +42,28 @@ it('under a header: tinted header strip of the header height, content padded bel
   );
   expect(flat(screen.getByTestId('screen-header-bar').props.style).height).toBe(88);
   expect(flat(screen.getByTestId('blur-bar-fill').props.style).backgroundColor).toBe(THEMES.dark.dock);
-  expect(flat(screen.getByTestId('screen-canvas-content').props.style).paddingTop).toBe(88);
+  expect(flat(screen.getByTestId('screen-canvas-content').props.style).marginTop).toBe(88);
+});
+
+/** Glass fix #2: KeyboardAvoidingView adds its offset to its frame relative to its PARENT. */
+it('keyboard offset = window y of the screen content box (its margin), so a root KAV measures from there', async () => {
+  let seen = -1;
+  function Probe() {
+    seen = useKeyboardOffset();
+    return <Text>probe</Text>;
+  }
+  for (const h of [0, 56, 103]) {
+    await render(
+      <HeaderHeightContext.Provider value={h}>
+        <ScreenCanvas>
+          <Probe />
+        </ScreenCanvas>
+      </HeaderHeightContext.Provider>,
+    );
+    const box = flat(screen.getByTestId('screen-canvas-content').props.style);
+    // Margin, not padding: children's parent itself starts at the header bottom.
+    expect(box.paddingTop).toBeUndefined();
+    expect(box.marginTop).toBe(h);
+    expect(seen).toBe(h);
+  }
 });

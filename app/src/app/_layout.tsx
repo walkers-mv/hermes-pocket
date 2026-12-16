@@ -13,6 +13,7 @@ import { fonts, useTheme, type Theme } from '@/components/theme';
 import { WikiSyncHost } from '@/components/WikiSyncHost';
 import { WikiEntryButton } from '@/components/WikiTree';
 import { AppProvider, useApp } from '@/lib/AppContext';
+import { useFontGate } from '@/lib/fontGate';
 import { useStartScreenRedirect } from '@/lib/launch';
 // Defines the background reconcile task at module scope (a headless start has no tree).
 import '@/lib/wikiBackground';
@@ -44,7 +45,8 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
   const nav = useMemo(() => navTheme(theme), [theme]);
   // Open to Launcher (You tab): a cold start with no deep link or share lands on /launcher.
   const { pending: launchPending } = useStartScreenRedirect();
-  // Glass: nothing with text renders before Inter is in (no system-font flash).
+  // Glass: nothing with text renders before Inter is in (no system-font flash), for at most
+  // FONT_DEADLINE_MS: a font load that never settles starts the app with system fonts.
   if (!ready || launchPending || !fontsReady) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.bg }}>
@@ -113,12 +115,13 @@ function RootStack({ fontsReady }: { fontsReady: boolean }) {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  const fontsReady = useFontGate(fontsLoaded, fontError);
   return (
     <SafeAreaProvider>
       <GlassRoot>
         <AppProvider>
-          {/* A font that fails to load falls back to the system font rather than blocking the app. */}
-          <RootStack fontsReady={fontsLoaded || !!fontError} />
+          {/* A font that fails to load, or hasn't loaded by the deadline, falls back to the system font rather than blocking the app. */}
+          <RootStack fontsReady={fontsReady} />
         </AppProvider>
       </GlassRoot>
     </SafeAreaProvider>

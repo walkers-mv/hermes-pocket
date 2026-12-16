@@ -5,7 +5,7 @@ import type { StoredToggles } from '@/lib/toolToggles';
  * cards are one inline row; the newest pending approval docks above the composer
  * and leaves it (for a one-line record) once answered; C4 send=1 sends exactly once.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { parseCard } from '@/lib/cards';
 import type { ChatItem, ChatState, ToolActivity } from '@/lib/chat';
@@ -13,7 +13,21 @@ import { parseHealth } from '@/lib/protocol';
 import { resetToggleMemory, setToggleStore } from '@/lib/toolToggles';
 import ChatScreen, { __resetSentOnOpen } from '../../app/session/[id]';
 import { CardView } from '../CardView';
+import { dockMaxHeight } from '../chat/ApprovalDock';
 import { MessageBubble } from '../MessageBubble';
+
+// Glass fix #2: a pass-through KeyboardAvoidingView that leaves its offset on the host view
+// (jest has no keyboard, so the real one only adds layout we can't measure here).
+jest.mock('react-native/Libraries/Components/Keyboard/KeyboardAvoidingView', () => {
+  const { View } = jest.requireActual('react-native');
+  const KAV = ({ behavior: _b, ...p }: Record<string, unknown>) => <View {...p} />;
+  return { __esModule: true, default: KAV };
+});
+/** Every KeyboardAvoidingView's keyboardVerticalOffset in the tree (host views carry the prop through). */
+const kavOffsets = (c: { queryAll: (p: (n: { props: Record<string, unknown> }) => boolean) => { props: Record<string, unknown> }[] }) => [
+  ...new Set(c.queryAll((n) => typeof n.props.keyboardVerticalOffset === 'number').map((n) => n.props.keyboardVerticalOffset)),
+];
+
 
 jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
 jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
@@ -238,6 +252,17 @@ describe('header chips', () => {
     expect(screen.getByText(/At least one tool stays on/)).toBeTruthy();
   });
 
+  it('glass fix #2: the keyboard offset is the measured header height (the KAV parent starts there)', async () => {
+    const { HeaderHeightContext } = jest.requireActual('expo-router/react-navigation');
+    const { container } = await render(
+      <HeaderHeightContext.Provider value={77}>
+        <ChatScreen />
+      </HeaderHeightContext.Provider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toBeTruthy());
+    expect(kavOffsets(container)).toEqual([77]);
+  });
+
   it('header buttons and chips are 44dp touch targets', async () => {
     await render(<ChatScreen />);
     await waitFor(() => expect(screen.getByTestId('chip-tools')).toBeTruthy());
@@ -258,6 +283,29 @@ describe('header chips', () => {
 });
 
 describe('approval dock', () => {
+  it('glass fix #5: the dock is bounded to 45% of the chat column above the keyboard; the card scrolls inside, Deny/Approve stay', async () => {
+    const { StyleSheet } = jest.requireActual('react-native');
+    mockChat.state = withApproval();
+    await render(<ChatScreen />);
+    // Before the column is measured there's no cap.
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style)?.maxHeight).toBeUndefined();
+    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } } });
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style).maxHeight).toBe(270);
+    // Keyboard up: the column shrinks, and so does the cap.
+    await fireEvent(screen.getByTestId('chat-column'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 300 } } });
+    expect(StyleSheet.flatten(screen.getByTestId('approval-dock').props.style).maxHeight).toBe(135);
+    const scroll = screen.getByTestId('approval-dock-scroll');
+    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-command')).toHaveTextContent('systemctl restart frigate');
+    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-deny')).toBeTruthy();
+    expect(within(scroll).getByTestId('approval-dock-c_ap_dock-approve')).toBeTruthy();
+  });
+
+  it('dockMaxHeight: 45% of a measured column, no cap before measuring', () => {
+    expect(dockMaxHeight(0)).toBeUndefined();
+    expect(dockMaxHeight(1000)).toBe(450);
+    expect(dockMaxHeight(333)).toBe(149);
+  });
+
   it('the pending approval docks above the composer with its rule line, and is not in the list', async () => {
     mockChat.state = withApproval();
     await render(<ChatScreen />);

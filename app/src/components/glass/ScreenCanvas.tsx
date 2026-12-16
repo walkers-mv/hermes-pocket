@@ -7,8 +7,15 @@
  * so the hand-off is seamless and nothing shows through mid-animation).
  *
  * Headers are native and transparent (headerTransparent in app/_layout.tsx) so the orbs
- * run up behind them; the canvas lays a BlurBar tint + hairline under the header and pads
- * the screen content down by the header height, so content sits exactly where it did.
+ * run up behind them; the canvas lays a BlurBar tint + hairline under the header and puts
+ * the screen content in a box that starts at the header's bottom edge, so content sits
+ * exactly where it did under an opaque header.
+ *
+ * Keyboard geometry (glass fix #2): KeyboardAvoidingView measures its own frame relative to
+ * its PARENT and adds keyboardVerticalOffset to reach window coordinates, so the offset
+ * must be the parent's window y. The content box is a margin (not padding) so that every
+ * screen's root view has a parent whose top is exactly the measured header height:
+ * useKeyboardOffset() returns that same number.
  */
 import { HeaderHeightContext } from 'expo-router/react-navigation';
 import { useContext, type ReactNode } from 'react';
@@ -19,7 +26,7 @@ import { BlurBar } from './BlurBar';
 
 export function ScreenCanvas({ children }: { children: ReactNode }) {
   const theme = useTheme();
-  const headerHeight = useContext(HeaderHeightContext) ?? 0;
+  const headerHeight = useKeyboardOffset();
   return (
     <View style={[styles.fill, { backgroundColor: theme.bg }]} testID="screen-canvas">
       <Backdrop />
@@ -30,11 +37,20 @@ export function ScreenCanvas({ children }: { children: ReactNode }) {
           style={[styles.header, { height: headerHeight, borderBottomColor: theme.border }]}
         />
       )}
-      <View style={[styles.fill, { paddingTop: headerHeight }]} testID="screen-canvas-content">
+      <View style={[styles.fill, { marginTop: headerHeight }]} testID="screen-canvas-content">
         {children}
       </View>
     </View>
   );
+}
+
+/**
+ * keyboardVerticalOffset for a KeyboardAvoidingView whose parent is the screen's root (or
+ * any full-width view at the top of the screen, like a bottom-edge SafeAreaView): the
+ * window y of the ScreenCanvas content box = the measured header height (0 without one).
+ */
+export function useKeyboardOffset(): number {
+  return useContext(HeaderHeightContext) ?? 0;
 }
 
 const styles = StyleSheet.create({
