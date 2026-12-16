@@ -1,0 +1,343 @@
+/**
+ * RD-A2 chat screen: header chips (model / tools / ctx) open their sheets and the
+ * tools narrowing sticks per chat; the run summary replaces the tool strip; artifact
+ * cards are one inline row; the newest pending approval docks above the composer
+ * and leaves it (for a one-line record) once answered; C4 send=1 sends exactly once.
+ */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { parseCard } from '@/lib/cards';
+import type { ChatItem, ChatState, ToolActivity } from '@/lib/chat';
+import { parseHealth } from '@/lib/protocol';
+import { resetToggleMemory, setToggleStore } from '@/lib/toolToggles';
+import ChatScreen, { __resetSentOnOpen } from '../../app/session/[id]';
+import { CardView } from '../CardView';
+import { MessageBubble } from '../MessageBubble';
+
+jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
+jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
+let mockParams: Record<string, string> = { id: 's1', title: 'Frigate keeps dropping' };
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual('react');
+  return {
+    router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn() },
+    // The header title (with the chips) renders inline so tests can reach it.
+    Stack: { Screen: ({ options }: { options?: { headerTitle?: (p: object) => unknown } }) => (options?.headerTitle ? options.headerTitle({}) : null) },
+    useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
+    useLocalSearchParams: () => mockParams,
+    useNavigation: () => ({ dispatch: jest.fn() }),
+    usePreventRemove: () => {},
+  };
+});
+jest.mock('react-native-safe-area-context', () => {
+  const { View } = jest.requireActual('react-native');
+  return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
+});
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
+jest.mock('react-native-marked', () => ({
+  __esModule: true,
+  Renderer: class {
+    getKey() {
+      return 'k';
+    }
+  },
+  useMarkdown: () => [],
+}));
+jest.mock('expo-image-picker', () => ({ getPendingResultAsync: async () => null }));
+jest.mock('expo-document-picker', () => ({ getDocumentAsync: jest.fn() }));
+jest.mock('expo-speech-recognition', () => ({ ExpoSpeechRecognitionModule: { addListener: () => ({ remove: () => {} }) } }));
+jest.mock('@/components/ConnectionBanner', () => ({ ConnectionBanner: () => null }));
+jest.mock('@/components/StreamKeepAwake', () => ({ StreamKeepAwake: () => null }));
+jest.mock('@/components/VoiceMode', () => ({ VoiceMode: () => null, VoiceModeIcon: () => null }));
+jest.mock('@/components/CommandSheets', () => {
+  const { Text } = jest.requireActual('react-native');
+  return {
+    ModelSheet: ({ visible }: { visible: boolean }) => (visible ? <Text>model sheet open</Text> : null),
+    PromptsSheet: () => null,
+    SkillsSheet: () => null,
+    UsageSheet: () => null,
+  };
+});
+jest.mock('@/components/MessageActions', () => ({
+  EditSheet: () => null,
+  MessageActionSheet: () => null,
+  RegenerateSheet: () => null,
+  SelectTextSheet: () => null,
+  SkillNameSheet: () => null,
+  TraceSheet: () => null,
+  useSpeech: () => ({ stop: jest.fn(), toggle: jest.fn(), speakingId: null }),
+}));
+jest.mock('@/lib/cache', () => ({ cache: { forgetSession: jest.fn(), messages: () => [], setMessages: () => {}, sessions: () => [], setSessions: () => {} } }));
+
+const TOOLSETS = {
+  data: [
+    { name: 'web', label: 'Web', description: null, enabled: true },
+    { name: 'terminal', label: 'Terminal', description: null, enabled: true },
+  ],
+};
+const mockRequest = jest.fn(async (path: string, _init?: unknown): Promise<unknown> => {
+  if (path === '/toolsets') return TOOLSETS;
+  if (path.endsWith('/context')) return { percent: null, model: 'anthropic/claude-x' };
+  return null;
+});
+const mockApp = {
+  client: { request: mockRequest, baseUrl: 'https://box', authHeaders: () => ({}) },
+  conn: 'ok',
+  health: parseHealth({
+    status: 'ok',
+    commands: { steer: { available: true, reason: null }, model: { available: true, reason: null }, tool_toggles: { available: true, reason: null } },
+  }),
+  reportError: jest.fn(),
+  outbox: { dropSession: jest.fn() },
+};
+jest.mock('@/lib/AppContext', () => ({ useApp: () => mockApp }));
+
+const mockChat = {
+  state: { items: [], busy: false, runId: null, lastSeq: -1 } as ChatState,
+  send: jest.fn(),
+  sendWith: jest.fn((): string | null => 'local_1'),
+  stop: jest.fn(),
+  opened: true,
+};
+jest.mock('@/lib/useChat', () => ({
+  ...jest.requireActual('@/lib/useChat'),
+  useChat: () => ({
+    ...mockChat,
+    retry: jest.fn(),
+    retryStream: jest.fn(),
+    refresh: jest.fn(),
+    retryLast: jest.fn(),
+    regenerate: jest.fn(),
+    editResend: jest.fn(),
+    instruct: jest.fn(),
+  }),
+}));
+
+const AP = '0123456789abcdef0123456789abcdef';
+const approvalCard = parseCard({
+  v: 1,
+  id: 'c_ap_dock',
+  kind: 'approval',
+  author: 'bridge',
+  actions: [
+    { id: 'once', label: 'Allow once', action: { type: 'approve', approval: 'run_1', approval_id: AP, choice: 'once' } },
+    { id: 'deny', label: 'Deny', action: { type: 'approve', approval: 'run_1', approval_id: AP, choice: 'deny' } },
+  ],
+  text: 'Approval needed: a command — systemctl restart frigate. Answer it in an app that supports approvals; unanswered means denied.',
+  approval: {
+    run_id: 'run_1',
+    approval_id: AP,
+    command: 'systemctl restart frigate',
+    description: '',
+    expires_at: null,
+    trigger: { label: 'rule: Ask', rule: 'ask', pattern_keys: ['svc'], smart: false },
+  },
+})!;
+
+const T0 = 1_800_000_000;
+const tool = (status: ToolActivity['status'], s: number | null, e: number | null): ToolActivity => ({ name: 'terminal', status, preview: '', startedAt: s, endedAt: e });
+
+const withApproval = (): ChatState => ({
+  items: [
+    { id: 'u1', role: 'user', content: 'Fix frigate', status: 'sent', tools: [] },
+    { id: 'm1', role: 'assistant', content: '', status: 'streaming', tools: [tool('completed', T0, T0 + 1)], cards: [approvalCard] },
+  ],
+  busy: true,
+  runId: 'run_1',
+  lastSeq: 3,
+});
+
+let saved: Record<string, string[]>;
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockParams = { id: 's1', title: 'Frigate keeps dropping' };
+  mockChat.state = { items: [], busy: false, runId: null, lastSeq: -1 };
+  mockChat.opened = true;
+  mockChat.sendWith.mockImplementation(() => 'local_1');
+  __resetSentOnOpen();
+  resetToggleMemory();
+  saved = {};
+  setToggleStore({ load: (id) => saved[id] ?? null, save: (id, off) => void (saved[id] = off) });
+});
+
+describe('header chips', () => {
+  it('model, tools and ctx chips; ctx shows "—" when the percent is null; each opens its sheet', async () => {
+    await render(<ChatScreen />);
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('all tools ▾'));
+    expect(screen.getByTestId('chip-model')).toHaveTextContent('claude-x ▾');
+    expect(screen.getByTestId('chip-context')).toHaveTextContent('ctx —');
+    await fireEvent.press(screen.getByTestId('chip-model'));
+    expect(screen.getByText('model sheet open')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('chip-context'));
+    expect(screen.getByText('Context size isn’t known yet.')).toBeTruthy();
+  });
+
+  it('tools chip: switching one off sticks to this chat, relabels the chip and goes with every send', async () => {
+    await render(<ChatScreen />);
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('all tools ▾'));
+    await fireEvent.press(screen.getByTestId('chip-tools'));
+    await fireEvent(screen.getByTestId('tool-switch-terminal'), 'valueChange', false);
+    expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾');
+    expect(saved.s1).toEqual(['terminal']);
+    expect(screen.queryByText(/next message only/)).toBeNull();
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Message'), 'check it');
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('composer-send'));
+    });
+    expect(mockChat.sendWith).toHaveBeenCalledWith('check it', { toolsets: ['web'] });
+  });
+
+  it('the narrowing is back when the chat opens again', async () => {
+    saved.s1 = ['web'];
+    await render(<ChatScreen />);
+    await waitFor(() => expect(screen.getByTestId('chip-tools')).toHaveTextContent('1 tool ▾'));
+  });
+});
+
+describe('approval dock', () => {
+  it('the pending approval docks above the composer with its rule line, and is not in the list', async () => {
+    mockChat.state = withApproval();
+    await render(<ChatScreen />);
+    expect(screen.getByTestId('approval-dock')).toBeTruthy();
+    expect(screen.getByTestId('approval-dock-c_ap_dock-command')).toHaveTextContent('systemctl restart frigate');
+    expect(screen.getByTestId('approval-dock-c_ap_dock-rule')).toHaveTextContent('rule: Ask');
+    expect(screen.queryByTestId('approval-inline-c_ap_dock')).toBeNull();
+    expect(screen.queryByTestId('approval-record-c_ap_dock')).toBeNull();
+    expect(screen.getByTestId('run-paused-approval')).toHaveTextContent('Paused · waiting for your approval');
+  });
+
+  it('answered in the dock (once, bound to the approval id) → it leaves for a one-line record', async () => {
+    mockChat.state = withApproval();
+    await render(<ChatScreen />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('approval-dock-c_ap_dock-approve'));
+    });
+    expect(mockRequest).toHaveBeenCalledWith('/sessions/s1/runs/run_1/approval', { method: 'POST', body: { choice: 'once', approval_id: AP } });
+    await waitFor(() => expect(screen.queryByTestId('approval-dock')).toBeNull());
+    expect(screen.getByTestId('approval-record-c_ap_dock')).toHaveTextContent(/Approved once · systemctl restart frigate/);
+    expect(screen.queryByTestId('run-paused-approval')).toBeNull();
+  });
+
+  it('answered elsewhere (approval.responded) or the run gone: no dock, a record', async () => {
+    mockChat.state = { ...withApproval(), approvalAnswersById: { [AP]: 'deny' } };
+    await render(<ChatScreen />);
+    expect(screen.queryByTestId('approval-dock')).toBeNull();
+    expect(screen.getByTestId('approval-record-c_ap_dock')).toHaveTextContent(/Denied/);
+  });
+
+  it('only one docked at a time: the newest; an older pending one stays inline as the shared card', async () => {
+    const older = { ...approvalCard, id: 'c_ap_old', approval: { ...approvalCard.approval!, approvalId: 'fedcba9876543210fedcba9876543210' } };
+    const st = withApproval();
+    st.items[1] = { ...st.items[1], cards: [older, approvalCard] };
+    mockChat.state = st;
+    await render(<ChatScreen />);
+    expect(screen.getAllByTestId('approval-dock')).toHaveLength(1);
+    expect(screen.getByTestId('approval-dock-c_ap_dock')).toBeTruthy();
+    expect(screen.getByTestId('approval-inline-c_ap_old')).toBeTruthy();
+  });
+});
+
+describe('C4 send on open', () => {
+  it('send=1 + draft: sent once, not prefilled, params cleared; a remount does not send again', async () => {
+    mockParams = { id: 's9', title: '', draft: 'what broke overnight?', send: '1' };
+    const first = await render(<ChatScreen />);
+    expect(mockChat.send).toHaveBeenCalledTimes(1);
+    expect(mockChat.send).toHaveBeenCalledWith('what broke overnight?');
+    expect(router.setParams).toHaveBeenCalledWith({ send: undefined, draft: undefined, toolsets: undefined });
+    expect(screen.getByLabelText('Message').props.value).toBe('');
+    await first.unmount();
+    await render(<ChatScreen />); // same (stale) params
+    expect(mockChat.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the open-time run check (else it would be taken for a steer)', async () => {
+    mockParams = { id: 's8', title: '', draft: 'hi', send: '1' };
+    mockChat.opened = false;
+    const r = await render(<ChatScreen />);
+    expect(mockChat.send).not.toHaveBeenCalled();
+    mockChat.opened = true;
+    await r.rerender(<ChatScreen />);
+    expect(mockChat.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('with toolsets: sent with them, and they become the chat’s sticky narrowing', async () => {
+    mockParams = { id: 's7', title: '', draft: 'search only', send: '1', toolsets: 'web' };
+    await render(<ChatScreen />);
+    expect(mockChat.sendWith).toHaveBeenCalledWith('search only', { toolsets: ['web'] });
+    await waitFor(() => expect(saved.s7).toEqual(['terminal']));
+  });
+
+  it('draft alone (wiki "Ask Hermes") keeps the prefill and sends nothing', async () => {
+    mockParams = { id: 's6', title: '', draft: 'about this page' };
+    await render(<ChatScreen />);
+    expect(mockChat.send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Message').props.value).toBe('about this page');
+  });
+});
+
+describe('run summary in the bubble', () => {
+  const reply = (tools: ToolActivity[], over: Partial<ChatItem> = {}): ChatItem => ({ id: 'm1', role: 'assistant', content: 'ok', status: 'done', tools, ...over });
+
+  it('finished: "Worked 42s · 4 tools", a dot per step, Details opens the timeline', async () => {
+    await render(
+      <MessageBubble item={reply([tool('completed', T0, T0 + 5), tool('completed', T0 + 6, T0 + 7), tool('failed', T0 + 8, T0 + 9), tool('completed', T0 + 10, T0 + 42)])} />,
+    );
+    expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Worked 42s · 4 tools · 1 failed');
+    expect(screen.getAllByTestId('run-dot-done')).toHaveLength(3);
+    expect(screen.getAllByTestId('run-dot-failed')).toHaveLength(1);
+    expect(screen.getByText('Details ▸')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('run-summary-m1'));
+    expect(screen.getByTestId('run-timeline')).toBeTruthy();
+  });
+
+  it('live: Working with a ticking clock; the live step is the accent dot', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(T0 * 1000 + 12_000);
+    try {
+      await render(<MessageBubble item={reply([tool('completed', T0, T0 + 1), tool('running', T0 + 2, null)], { status: 'streaming' })} />);
+      expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Working 12s · 2 tools');
+      expect(screen.getAllByTestId('run-dot-live')).toHaveLength(1);
+      await act(async () => jest.advanceTimersByTime(3000));
+      expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Working 15s · 2 tools');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('history (names only): "Used 2 tools", or the B6 duration', async () => {
+    const r = await render(<MessageBubble item={reply([tool('completed', null, null), tool('completed', null, null)])} />);
+    expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Used 2 tools');
+    await r.rerender(<MessageBubble item={reply([tool('completed', null, null), tool('completed', null, null)])} runDurationMs={42_000} />);
+    expect(screen.getByTestId('run-summary-text-m1')).toHaveTextContent('Worked 42s · 2 tools');
+  });
+
+  it('no tools: no summary', async () => {
+    await render(<MessageBubble item={reply([])} />);
+    expect(screen.queryByTestId('run-summary-m1')).toBeNull();
+  });
+});
+
+describe('artifact card', () => {
+  it('one inline row: title, "Artifact · opens full screen", › ; tap opens the artifact', async () => {
+    const card = parseCard({
+      v: 1,
+      id: 'c_a_1',
+      kind: 'artifact',
+      author: 'bridge',
+      title: 'Frigate uptime, last 7 days',
+      actions: [{ id: 'b0', label: 'Open', action: { type: 'open_artifact', artifact: 'uptime.html' } }],
+      fallback: { text: 'Artifact: Frigate uptime, last 7 days', artifact: 'uptime.html' },
+      artifact: { id: 'uptime.html', url: '/artifacts/uptime.html' },
+      render: { url: '/c/tok/', height: 200 },
+    })!;
+    const onAction = jest.fn();
+    await render(<CardView card={card} baseUrl="https://box" online onAction={onAction} />);
+    expect(screen.getByText('Frigate uptime, last 7 days')).toBeTruthy();
+    expect(screen.getByText('Artifact · opens full screen')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('artifact-row-c_a_1'));
+    expect(onAction).toHaveBeenCalledWith({ type: 'open_artifact', artifact: 'uptime.html' });
+  });
+});

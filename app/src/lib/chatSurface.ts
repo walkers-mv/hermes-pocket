@@ -359,3 +359,41 @@ export function speechChunks(text: string, max: number): string[] {
   if (rest) out.push(rest);
   return out;
 }
+
+// ------------------------------------------------------------ RD-A2 header chips
+
+/** "anthropic/claude-x-1" → "claude-x-1"; at most `max` chars; null/blank → "model". */
+export function shortModel(model: string | null | undefined, max = 18): string {
+  const m = (model ?? '').trim();
+  if (!m) return 'model';
+  const base = m.includes('/') ? m.slice(m.lastIndexOf('/') + 1) || m : m;
+  return base.length > max ? `${base.slice(0, max - 1)}…` : base;
+}
+
+/** "ctx 38%", or "ctx —" when the percent isn't known; level colours the chip. */
+export function contextChip(ctx: ContextInfo | null): { label: string; level: MeterLevel | null; a11y: string } {
+  const v = meterView(ctx);
+  if (!v) return { label: 'ctx —', level: null, a11y: 'Context size not known yet' };
+  return { label: `ctx ${v.percent}%`, level: v.level, a11y: v.a11y };
+}
+
+// ------------------------------------------------------------ RD-A2 approval record
+
+/**
+ * The one-line record an approval leaves in the message list once it is no longer
+ * waiting (answered here or elsewhere, expired, closed). Null while it still waits.
+ * `always`: this phone answered it with "Always" (a rule was saved, then once).
+ */
+export function approvalRecordText(view: ApprovalView, always = false): string | null {
+  switch (view.status) {
+    case 'pending':
+    case 'sending':
+      return null;
+    case 'resolved':
+      return view.choice === 'once' ? (always ? 'Approved · rule saved' : 'Approved once') : view.choice === 'deny' ? 'Denied' : 'Answered';
+    case 'expired':
+      return 'Expired: unanswered, so Hermes denied it';
+    case 'closed':
+      return 'No longer waiting for an answer';
+  }
+}

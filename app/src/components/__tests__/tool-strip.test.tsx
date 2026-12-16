@@ -1,10 +1,14 @@
 /**
  * T1 tool strip: the collapsed line, expanded rows with durations, "show all",
- * and the re-render budget (the 1 s ticker must not re-render the bubble).
+ * and the re-render budget (the 1 s ticker must not re-render the strip).
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ChatItem, ToolActivity } from '@/lib/chat';
-import { MessageBubble } from '../MessageBubble';
+import { ToolStrip } from '../ToolActivity';
+
+// RD-A2: the bubble shows the run summary now (run-summary.test.tsx); the T1 strip
+// is still a component of its own, tested here directly.
+const MessageBubble = ({ item }: { item: ChatItem }) => <ToolStrip tools={item.tools} status={item.status} reconnecting={item.reconnecting} />;
 
 jest.mock('react-native-marked', () => ({
   __esModule: true,
@@ -15,7 +19,6 @@ jest.mock('react-native-marked', () => ({
   },
   useMarkdown: () => [],
 }));
-jest.mock('../CardView', () => ({ CardView: () => null }));
 // Every component in the bubble calls useTheme except the ticker, so its call
 // count is a render counter for "everything but <Elapsed>".
 const mockThemeCalls = jest.fn();

@@ -35,7 +35,38 @@ export type CardApproval = {
   approvalId: string;
   /** Epoch seconds when Hermes gives up and denies; null when the bridge doesn't say. */
   expiresAt: number | null;
+  /** RD-B3: the bridge's structured `approval.command` / `approval.description` (already redacted by Hermes). */
+  command?: string;
+  description?: string;
+  /**
+   * RD-B3 `approval.trigger`, sanitised but kept in its wire shape so the shared
+   * lib/approvals.ts parseTrigger (approvalFromCard) reads it unchanged. Null when
+   * absent or unreadable (a bridge without B3: no rule line).
+   */
+  trigger?: CardApprovalTrigger | null;
 };
+
+/** B3 `{label, rule, pattern_keys, smart}`, wire shape. */
+export type CardApprovalTrigger = { label: string; rule: 'auto' | 'ask' | 'block' | null; pattern_keys: string[]; smart: boolean };
+
+/**
+ * RD-B3: `approval.trigger` from a bridge approval card. Null when absent, not an
+ * object, or carrying nothing usable. Strings are capped (label 120, keys 128, at
+ * most 16 keys); an unknown rule becomes null. Never logged (pattern keys are config
+ * identifiers, but they sit next to commands).
+ */
+export function parseCardTrigger(raw: unknown): CardApprovalTrigger | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  const label = typeof o.label === 'string' ? o.label.trim().slice(0, 120) : '';
+  const rule = o.rule === 'auto' || o.rule === 'ask' || o.rule === 'block' ? o.rule : null;
+  const keys = Array.isArray(o.pattern_keys)
+    ? o.pattern_keys.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 128).slice(0, 16)
+    : [];
+  const smart = o.smart === true;
+  if (!label && !rule && !keys.length && !smart) return null;
+  return { label, rule, pattern_keys: keys, smart };
+}
 
 export type CardButton = { id: string; label: string; action: CardAction };
 
@@ -53,7 +84,16 @@ export type Card = {
   artifactId: string | null;
   /** Set on a bridge-authored approval card: rendered natively, never as a page. */
   approval: CardApproval | null;
+  /** The card's title when it has one (RD-A2: the inline artifact row shows it). */
+  title?: string;
 };
+
+/** RD-A2: what the inline artifact row calls an artifact card. */
+export function artifactTitle(card: Pick<Card, 'title' | 'text'>): string {
+  const t = card.title?.trim();
+  if (t) return t;
+  return card.text.replace(/^Artifact:\s*/, '').trim() || 'Artifact';
+}
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -111,11 +151,26 @@ export function parseCard(raw: unknown): Card | null {
   if (bridgeApproval) {
     const first = buttons.find((b) => b.action.type === 'approve');
     const act = first && first.action.type === 'approve' ? first.action : null;
-    const exp = c.expires_at ?? obj(c.approval).expires_at;
+    const ap = obj(c.approval);
+    const exp = c.expires_at ?? ap.expires_at;
     if (act) {
       // Every button of the card must answer the same approval; otherwise none do.
       const same = buttons.every((b) => b.action.type !== 'approve' || (b.action.runId === act.runId && b.action.approvalId === act.approvalId));
-      if (same) approval = { runId: act.runId, approvalId: act.approvalId, expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null };
+      // RD-B3 structured fields count only when they name the same approval as the buttons.
+      const sameApproval = (ap.approval_id === undefined || ap.approval_id === act.approvalId) && (ap.run_id === undefined || ap.run_id === act.runId);
+      if (same)
+        approval = {
+          runId: act.runId,
+          approvalId: act.approvalId,
+          expiresAt: typeof exp === 'number' && Number.isFinite(exp) ? exp : null,
+          ...(sameApproval
+            ? {
+                ...(typeof ap.command === 'string' ? { command: ap.command } : {}),
+                ...(typeof ap.description === 'string' ? { description: ap.description } : {}),
+                trigger: parseCardTrigger(ap.trigger),
+              }
+            : { trigger: null }),
+        };
       else buttons.splice(0, buttons.length, ...buttons.filter((b) => b.action.type !== 'approve'));
     }
   }
@@ -131,6 +186,7 @@ export function parseCard(raw: unknown): Card | null {
     // in `fallback.artifact` (the bridge checked it exists).
     artifactId: str(obj(c.artifact).id) ?? str(obj(c.fallback).artifact),
     approval,
+    ...(str(c.title)?.trim() ? { title: (str(c.title) as string).trim().slice(0, 200) } : {}),
   };
 }
 

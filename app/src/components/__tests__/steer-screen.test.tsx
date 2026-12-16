@@ -1,6 +1,6 @@
 /**
- * STEER on the chat screen: the composer has no Stop control (send while busy
- * steers), /cancel runs the existing stop() and adds nothing to history, /cancel
+ * STEER on the chat screen: while busy the composer's main button is Stop (RD-A2) and
+ * a typed message steers, /cancel runs the existing stop() and adds nothing to history, /cancel
  * while idle only says "Nothing is running", and steer chips render after the
  * live reply. useChat is faked here; its steer logic is in lib/__tests__/useChat-steer.
  */
@@ -106,15 +106,30 @@ async function typeAndSend(text: string) {
 }
 
 describe('composer while a turn runs', () => {
-  it('no Stop control: the send button stays, labelled as a steer, and submitting sends the text', async () => {
+  it('RD-A2: Stop is the main button; typed text shows Steer, which steers (no reply_to, no toolsets)', async () => {
     mockChat.state = busyState();
     await render(<ChatScreen />);
-    expect(screen.queryByLabelText('Stop response')).toBeNull();
-    expect(screen.queryByLabelText('Stopping…')).toBeNull();
-    expect(screen.getByTestId('composer-send').props.accessibilityLabel).toBe('Send (steers the running turn)');
-    await typeAndSend('only the bedroom');
-    expect(mockChat.send).toHaveBeenCalledWith('only the bedroom');
+    expect(screen.getByLabelText('Stop run')).toBeTruthy();
+    expect(screen.queryByTestId('composer-send')).toBeNull();
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Message'), 'only the bedroom');
+    });
+    expect(screen.getByTestId('composer-send').props.accessibilityLabel).toBe('Steer (sends into the running turn)');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('composer-send'));
+    });
+    expect(mockChat.send).toHaveBeenCalledWith('only the bedroom', undefined);
     expect(mockChat.stop).not.toHaveBeenCalled();
+  });
+
+  it('RD-A2: Stop calls stop() (POST /cancel) without a confirm', async () => {
+    mockChat.state = busyState();
+    await render(<ChatScreen />);
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Stop run'));
+    });
+    expect(mockChat.stop).toHaveBeenCalledTimes(1);
+    expect(mockChat.send).not.toHaveBeenCalled();
   });
 
   it('idle: plain "Send"; empty text is a no-op', async () => {
@@ -149,10 +164,10 @@ describe('/cancel', () => {
     expect(screen.getByLabelText('Message').props.value).toBe('');
   });
 
-  it('while the bridge confirms: "Cancelling…" is shown', async () => {
+  it('while the bridge confirms: "Stopping…" is shown', async () => {
     mockChat.state = busyState({ stopping: true });
     await render(<ChatScreen />);
-    expect(screen.getByText('Cancelling…')).toBeTruthy();
+    expect(screen.getAllByText('Stopping…').length).toBeGreaterThan(0);
   });
 
   it('while idle: "Nothing is running", no request', async () => {

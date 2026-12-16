@@ -115,7 +115,7 @@ function ToolStripImpl({ tools, status, reconnecting }: Props) {
   );
 }
 
-const ToolRow = memo(function ToolRow({ tool, paused }: { tool: ToolActivity; paused: boolean }) {
+export const ToolRow = memo(function ToolRow({ tool, paused }: { tool: ToolActivity; paused: boolean }) {
   const theme = useTheme();
   const color = tool.status === 'failed' ? theme.danger : theme.textDim;
   const ms = toolDurationMs(tool);
