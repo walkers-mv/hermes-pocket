@@ -1,6 +1,7 @@
 /**
  * Chat list v2 screen (artboard 1) against a fake bridge: background strip,
- * swipe archive with Undo, rollback on failure, filter chips, header entry points.
+ * swipe archive with Undo, rollback on failure, filter chips. On a bridge without
+ * /pulse the old background strip stays (the Pulse itself: components/pulse/__tests__).
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '@/lib/api';
@@ -11,8 +12,8 @@ jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual('react');
   return {
     router: { push: (...a: unknown[]) => mockPush(...a) },
-    // Render the header's menu button inline so it can be pressed.
-    Stack: { Screen: ({ options }: { options: { headerLeft?: () => unknown } }) => options.headerLeft?.() ?? null },
+    // Render the header's New chat button inline (no drawer, no FABs since the redesign).
+    Stack: { Screen: ({ options }: { options: { headerRight?: () => unknown } }) => options.headerRight?.() ?? null },
     useFocusEffect: (cb: () => void | (() => void)) => useEffect(cb, [cb]),
   };
 });
@@ -20,6 +21,7 @@ jest.mock('react-native-safe-area-context', () => {
   const { View } = jest.requireActual('react-native');
   return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
 });
+jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
 jest.mock('@/components/ConnectionBanner', () => ({ ConnectionBanner: () => null }));
 jest.mock('@/lib/cache', () => ({ cache: { sessions: () => [], setSessions: () => {}, forgetSession: () => {} } }));
 
@@ -150,8 +152,8 @@ it('chips row keeps its height while a run is active (style assertion, not a lay
   const { StyleSheet } = jest.requireActual('react-native');
   const { container } = await render(<SessionsScreen />);
   await screen.findByTestId('run-run_7'); // the strip that used to do the crushing is mounted
-  // The host scroll view that carries the chips (the only horizontal one on this screen).
-  const rows = container.queryAll((n) => n.props.horizontal === true && n.props.style != null);
+  // The host scroll view that carries the filter chips (the home composer's prompt chips are another one).
+  const rows = container.queryAll((n) => n.props.horizontal === true && n.props.style != null && n.props.testID === 'chat-filters');
   expect(rows).toHaveLength(1);
   const rowStyle = StyleSheet.flatten(rows[0].props.style);
   expect(rowStyle.flexShrink).toBe(0);
