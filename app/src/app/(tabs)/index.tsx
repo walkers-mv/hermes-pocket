@@ -43,6 +43,8 @@ import { expiryText, staleTemporary } from '@/lib/temporary';
 import { relativeTime } from '@/lib/time';
 
 const SNACK_MS = 5_000;
+/** Filter chips are 32dp in a 44dp row: stretch the tap target to the row. */
+const CHIP_SLOP = { top: 6, bottom: 6, left: 0, right: 0 };
 /** Status pill text by connection state (header "Hermes · box online"). */
 const CONN_PILL: Record<string, string> = {
   ok: 'box online',
@@ -315,6 +317,9 @@ export default function SessionsScreen() {
         onOpenChat={(id, title) => openChat({ id, title })}
         onAnswered={onAnswered}
       />
+      <Text style={[styles.listTag, { color: theme.textDim }]} accessibilityRole="header" testID="chats-head">
+        Chats
+      </Text>
       <View style={styles.searchWrap}>
         <TextInput
           value={query}
@@ -343,6 +348,7 @@ export default function SessionsScreen() {
               onPress={() => setFilter(f.key)}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
+              hitSlop={CHIP_SLOP}
               testID={`chip-${f.key}`}
               style={[styles.chip, { backgroundColor: on ? theme.accent : theme.surface }]}
             >
@@ -364,9 +370,11 @@ export default function SessionsScreen() {
               <Text style={[styles.wordmark, { color: theme.text }]} accessibilityRole="header">
                 Hermes
               </Text>
-              <View style={[styles.connPill, { backgroundColor: theme.surface }]} testID="conn-pill" accessibilityLabel={`Box: ${pill}`}>
+              <View style={[styles.connPill, { backgroundColor: theme.surface }]} testID="conn-pill" accessible accessibilityLabel={pill}>
                 <View style={[styles.connDot, { backgroundColor: online ? theme.successText : theme.textDim }]} />
-                <Text style={[styles.connText, { color: theme.textDim }]}>{pill}</Text>
+                <Text style={[styles.connText, { color: theme.textDim }]} numberOfLines={1}>
+                  {pill}
+                </Text>
               </View>
             </View>
           ),
@@ -421,7 +429,11 @@ export default function SessionsScreen() {
                   style={({ pressed }) => [styles.row, { backgroundColor: pressed ? theme.surface : theme.bg }]}
                 >
                   <View style={styles.rowTop}>
-                    {item.pinned && <Text style={[styles.pin, { color: theme.accent }]}>●</Text>}
+                    {item.pinned && (
+                      <Text style={[styles.pin, { color: theme.accent }]} accessibilityLabel="Pinned">
+                        ●
+                      </Text>
+                    )}
                     {item.temporary && <TemporaryBadge />}
                     <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
                       {chatTitle(item)}
@@ -451,10 +463,14 @@ export default function SessionsScreen() {
                     snack.undo?.();
                     setSnack(null);
                   }}
-                  hitSlop={8}
+                  hitSlop={12}
                   accessibilityRole="button"
+                  accessibilityLabel="Undo"
+                  testID="snackbar-undo"
+                  style={styles.snackUndoBtn}
                 >
-                  <Text style={[styles.snackUndo, { color: theme.accent }]}>Undo</Text>
+                  {/* On the inverted snackbar, accent fails AA; tabActiveBg is >10:1 in both modes. */}
+                  <Text style={[styles.snackUndo, { color: theme.tabActiveBg }]}>Undo</Text>
                 </Pressable>
               )}
             </View>
@@ -462,7 +478,7 @@ export default function SessionsScreen() {
         </View>
         <HomeComposer
           client={client}
-          online={online}
+          conn={conn}
           onSent={onComposerSent}
           onTemporary={onTemporary}
           reportError={reportError}
@@ -493,7 +509,7 @@ function RenameModal({
   const [title, setTitle] = useState(session?.title ?? session?.displayTitle ?? '');
   return (
     <Modal visible={session !== null} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.modalBackdrop}>
+      <View style={[styles.modalBackdrop, { backgroundColor: theme.scrim }]}>
         <View style={[styles.modal, { backgroundColor: theme.bg }]}>
           <Text style={[styles.modalTitle, { color: theme.text }]}>Rename chat</Text>
           <TextInput
@@ -501,14 +517,15 @@ function RenameModal({
             onChangeText={setTitle}
             autoFocus
             selectTextOnFocus
+            accessibilityLabel="Chat title"
             onSubmitEditing={() => session && onSave(session, title)}
             style={[styles.modalInput, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }]}
           />
           <View style={styles.modalButtons}>
-            <Pressable onPress={onCancel} hitSlop={8} accessibilityRole="button">
+            <Pressable onPress={onCancel} accessibilityRole="button" style={styles.modalBtn}>
               <Text style={{ color: theme.textDim, fontSize: 16 }}>Cancel</Text>
             </Pressable>
-            <Pressable onPress={() => session && onSave(session, title)} hitSlop={8} accessibilityRole="button">
+            <Pressable onPress={() => session && onSave(session, title)} accessibilityRole="button" style={styles.modalBtn}>
               <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '600' }}>Save</Text>
             </Pressable>
           </View>
@@ -522,12 +539,13 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   wordmark: { fontSize: 22, fontWeight: '700' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  connPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
+  connPill: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 1 },
   connDot: { width: 7, height: 7, borderRadius: 4 },
-  connText: { fontSize: 12 },
+  connText: { fontSize: 12, flexShrink: 1 },
   headerBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginRight: 4 },
   searchWrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 },
-  search: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15 },
+  search: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 15, minHeight: 44 },
+  listTag: { fontSize: 11, fontWeight: '600', letterSpacing: 0.66, textTransform: 'uppercase', paddingHorizontal: 16, paddingTop: 18 },
   // Fixed height + no shrink: the RunStrip mounted beneath used to crush this row (6 + 32 + 6).
   chipsScroll: { flexGrow: 0, flexShrink: 0, height: 44 },
   chips: { paddingHorizontal: 16, paddingVertical: 6, gap: 8, alignItems: 'center' },
@@ -557,9 +575,11 @@ const styles = StyleSheet.create({
   },
   snackText: { flex: 1, fontSize: 15 },
   snackUndo: { fontSize: 15, fontWeight: '700' },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 24 },
+  snackUndoBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
+  modalBackdrop: { flex: 1, justifyContent: 'center', padding: 24 },
+  modalBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
   modal: { borderRadius: 14, padding: 20 },
   modalTitle: { fontSize: 17, fontWeight: '600', marginBottom: 12 },
   modalInput: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, fontSize: 16 },
-  modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 24, marginTop: 18 },
+  modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 16, marginTop: 10 },
 });

@@ -7,7 +7,7 @@
  * Empty sections hide; all empty → one line. Older bridge: the old run strip + a hint.
  */
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApprovalCard } from '@/components/ApprovalCard';
 import { useTheme } from '@/components/theme';
 import type { ActiveRun } from '@/lib/chatlist';
@@ -28,6 +28,8 @@ export type PulseHeaderProps = {
 };
 
 const toWork = () => router.push('/work');
+/** Two cards and a peek of the third on a 390dp phone (wireframe: ~174px each). */
+export const TODAY_CARD_WIDTH = 168;
 
 function SectionHead({ label, count, more, testID }: { label: string; count?: number; more: number; testID: string }) {
   const theme = useTheme();
@@ -87,12 +89,14 @@ function NeedsYouItem({ row, onOpenChat, onAnswered }: { row: NeedsYouRow } & Pi
 function RunningItem({ run, onOpenRun }: { run: RunningRun; onOpenRun: PulseHeaderProps['onOpenRun'] }) {
   const theme = useTheme();
   const title = run.sessionTitle ?? 'A chat';
-  const elapsed = elapsedText(run.startedAt);
+  const line = runningLine(run);
+  // Without B4 fields the line already reads "running · 4m": don't print the time twice.
+  const elapsed = line.startsWith('running') ? null : elapsedText(run.startedAt);
   return (
     <Pressable
       onPress={() => onOpenRun(run.sessionId, run.sessionTitle, run.runId)}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, running`}
+      accessibilityLabel={`${title}, ${line}${elapsed ? `, ${elapsed}` : ''}`}
       testID={`run-${run.runId}`}
       style={({ pressed }) => [styles.running, { backgroundColor: theme.surface, opacity: pressed ? 0.7 : 1 }]}
     >
@@ -103,7 +107,7 @@ function RunningItem({ run, onOpenRun }: { run: RunningRun; onOpenRun: PulseHead
         {elapsed && <Text style={[styles.small, { color: theme.textDim }]}>{elapsed}</Text>}
       </View>
       <Text style={[styles.small, { color: run.awaitingApproval ? theme.warnText : theme.textDim }]} numberOfLines={1}>
-        {runningLine(run)}
+        {line}
       </Text>
     </Pressable>
   );
@@ -125,6 +129,11 @@ function TodayCard({ item }: { item: InboxItem }) {
       <Text style={[styles.todayTitle, { color: theme.text }]} numberOfLines={2}>
         {item.title}
       </Text>
+      {!!item.body.trim() && (
+        <Text style={[styles.small, { color: theme.textDim }]} numberOfLines={1} testID={`today-${item.eventId}-body`}>
+          {item.body}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -134,15 +143,19 @@ export function RunStrip({ runs, titleOf, onOpenRun }: Pick<PulseHeaderProps, 't
   const theme = useTheme();
   return (
     <View style={[styles.strip, { backgroundColor: theme.surface, borderColor: theme.border }]} testID="run-strip">
-      <Text style={[styles.stripHead, { color: theme.textDim }]}>Running in background</Text>
+      <Text style={[styles.stripHead, { color: theme.textDim }]} accessibilityRole="header">
+        Running in background
+      </Text>
       {runs.map((r) => {
         const title = titleOf(r.sessionId) ?? 'A chat';
+        const when = r.startedAt ? `started ${relativeTime(r.startedAt)}` : 'running';
         return (
           <Pressable
             key={r.runId}
             onPress={() => onOpenRun(r.sessionId, titleOf(r.sessionId), r.runId)}
             accessibilityRole="button"
             accessibilityLabel={`${title}, running`}
+            accessibilityHint={when}
             testID={`run-${r.runId}`}
             style={({ pressed }) => [styles.stripRow, pressed && { opacity: 0.6 }]}
           >
@@ -150,7 +163,7 @@ export function RunStrip({ runs, titleOf, onOpenRun }: Pick<PulseHeaderProps, 't
             <Text style={[styles.stripTitle, { color: theme.text }]} numberOfLines={1}>
               {title}
             </Text>
-            <Text style={[styles.small, { color: theme.textDim }]}>{r.startedAt ? `started ${relativeTime(r.startedAt)}` : 'running'}</Text>
+            <Text style={[styles.small, { color: theme.textDim }]}>{when}</Text>
           </Pressable>
         );
       })}
@@ -190,11 +203,18 @@ export function PulseHeader({ view, fallback, activeRuns, titleOf, onOpenRun, on
       {today.items.length > 0 && (
         <View style={styles.section} testID="pulse-today">
           <SectionHead label={PULSE_COPY.today} more={today.more} testID="pulse-today" />
-          <View style={styles.todayRow}>
+          {/* Fixed-width cards that scroll: three flex cards in one row are too narrow on a phone. */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.todayScroll}
+            contentContainerStyle={styles.todayRow}
+            testID="pulse-today-row"
+          >
             {today.items.map((it) => (
               <TodayCard key={it.eventId} item={it} />
             ))}
-          </View>
+          </ScrollView>
         </View>
       )}
       {view.empty && !fallback && (
@@ -225,13 +245,14 @@ const styles = StyleSheet.create({
   runTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   runTitle: { flex: 1, fontSize: 14, fontWeight: '500' },
   small: { fontSize: 12 },
-  todayRow: { flexDirection: 'row', gap: 10 },
-  today: { flex: 1, borderWidth: 1.5, borderRadius: 12, padding: 12, gap: 6, minHeight: 44 },
+  todayScroll: { marginHorizontal: -16, flexGrow: 0 },
+  todayRow: { gap: 10, paddingHorizontal: 16 },
+  today: { width: TODAY_CARD_WIDTH, borderWidth: 1.5, borderRadius: 12, padding: 12, gap: 6, minHeight: 44 },
   todayTitle: { fontSize: 14, fontWeight: '600' },
   quiet: { fontSize: 13, paddingVertical: 2 },
   hint: { fontSize: 12 },
   strip: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
   stripHead: { fontSize: 12, fontWeight: '600', paddingHorizontal: 12, paddingVertical: 2, textTransform: 'uppercase' },
-  stripRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  stripRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, minHeight: 44 },
   stripTitle: { flex: 1, fontSize: 15, fontWeight: '500' },
 });

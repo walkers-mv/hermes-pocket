@@ -4,7 +4,7 @@
  * Kept in their own SQLite file so unpairing (which wipes the chat cache) keeps them.
  */
 import * as SQLite from 'expo-sqlite';
-import { useCallback, useState } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { SavedPrompt } from './commands';
 
 export const MAX_PROMPTS = 50;
@@ -70,16 +70,36 @@ function save(list: SavedPrompt[]): void {
   }
 }
 
+/**
+ * One list per app run, shared by every screen that uses it (the Chats tab stays
+ * mounted under a pushed chat, so a prompt saved or removed in /prompts must show
+ * on the home chips at once).
+ */
+let current: SavedPrompt[] | null = null;
+const listeners = new Set<() => void>();
+const read = (): SavedPrompt[] => (current ??= load());
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+};
+
+function update(next: (l: SavedPrompt[]) => SavedPrompt[]): void {
+  const n = next(read());
+  current = n;
+  save(n);
+  for (const l of listeners) l();
+}
+
+/** Tests: forget the in-memory list so the next read goes to storage again. */
+export function resetSavedPromptsForTests(): void {
+  current = null;
+}
+
 export function useSavedPrompts() {
-  const [prompts, setPrompts] = useState<SavedPrompt[]>(load);
-  const update = useCallback((next: (l: SavedPrompt[]) => SavedPrompt[]) => {
-    setPrompts((l) => {
-      const n = next(l);
-      save(n);
-      return n;
-    });
-  }, []);
-  const add = useCallback((text: string) => update((l) => addPrompt(l, text)), [update]);
-  const remove = useCallback((id: string) => update((l) => removePrompt(l, id)), [update]);
+  const prompts = useSyncExternalStore(subscribe, read);
+  const add = useCallback((text: string) => update((l) => addPrompt(l, text)), []);
+  const remove = useCallback((id: string) => update((l) => removePrompt(l, id)), []);
   return { prompts, add, remove };
 }

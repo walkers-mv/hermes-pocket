@@ -89,17 +89,18 @@ export function buildPulseView(input: {
   const { pulse, unsupported, titleOf } = input;
   const hidden = input.hiddenApprovals ?? new Set<string>();
   const withTitle = (r: RunningRun): RunningRun => (r.sessionTitle ? r : { ...r, sessionTitle: titleOf(r.sessionId) });
+  const approvalTitle = (a: ApprovalCardModel): ApprovalCardModel => (a.sessionTitle ? a : { ...a, sessionTitle: titleOf(a.sessionId) });
   let view: Omit<PulseView, 'empty'>;
   if (pulse && !unsupported) {
     const ny = pulse.needsYou;
     view = {
       source: 'pulse',
-      needsYou: needsYouSection(ny.approvals, ny.approvalsTotal, ny.blocked, ny.blockedTotal, hidden),
+      needsYou: needsYouSection(ny.approvals.map(approvalTitle), ny.approvalsTotal, ny.blocked, ny.blockedTotal, hidden),
       running: runningSection(pulse.running.items.map(withTitle), pulse.running.total),
       today: todaySection(pulse.today),
     };
   } else if (unsupported) {
-    const list = Array.isArray(input.approvals) ? input.approvals : [];
+    const list = Array.isArray(input.approvals) ? input.approvals.map(approvalTitle) : [];
     const runs = input.activeRuns.map((r) => runFromActive(r, titleOf(r.sessionId)));
     view = {
       source: 'fallback',

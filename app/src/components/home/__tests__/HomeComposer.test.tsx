@@ -3,11 +3,13 @@
  * screen opens the chat). Send flow = contract C4, saved-prompt chips, Temp chat,
  * "+" save sheet, mic-first button, offline, and the no-FAB layout.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import { ApiError } from '@/lib/api';
+import { resetSavedPromptsForTests, useSavedPrompts } from '@/lib/savedPrompts';
 import { TEMP_COPY } from '@/lib/temporary';
 import SessionsScreen from '../../../app/(tabs)/index';
+import { connNotice, HOME_COMPOSER_COPY } from '../HomeComposer';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => {
@@ -75,6 +77,7 @@ jest.mock('@/lib/AppContext', () => ({ useApp: () => mockApp }));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  resetSavedPromptsForTests();
   mockPhase = 'idle';
   mockStored = JSON.stringify([
     { id: 'p1', title: 'Lights off', text: 'Turn off all the lights' },
@@ -211,7 +214,7 @@ it('"+" with an empty prompt cannot save', async () => {
 it('offline: typing and the mic still work; send, prompt chips and Temp chat do nothing', async () => {
   mockApp.conn = 'offline';
   await render(<SessionsScreen />);
-  expect(screen.getByTestId('home-composer-offline')).toBeTruthy();
+  expect(screen.getByTestId('home-composer-offline')).toHaveTextContent(HOME_COMPOSER_COPY.offline);
   await fireEvent.press(screen.getByTestId('home-mic'));
   expect(mockToggle).toHaveBeenCalled();
   await type('later');
@@ -240,4 +243,69 @@ describe('layout', () => {
     });
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/session/[id]', params: { id: 'n1', title: '' } }));
   });
+});
+
+it('connection copy: nothing while the first check runs (no cold-start "Offline" flash), a reason otherwise', async () => {
+  expect(connNotice('ok')).toBeNull();
+  expect(connNotice('checking')).toBeNull();
+  expect(connNotice('offline')).toBe(HOME_COMPOSER_COPY.offline);
+  expect(connNotice('unreachable')).toBe(HOME_COMPOSER_COPY.unreachable);
+  expect(connNotice('outdated')).toBe(HOME_COMPOSER_COPY.notReady);
+  expect(connNotice('degraded')).toBe(HOME_COMPOSER_COPY.notReady);
+  mockApp.conn = 'checking';
+  await render(<SessionsScreen />);
+  expect(screen.queryByTestId('home-composer-offline')).toBeNull();
+  await type('hi');
+  await fireEvent.press(screen.getByTestId('home-send'));
+  expect(mockCreate).not.toHaveBeenCalled(); // still not sendable until the box answers
+});
+
+it('"Temp chat" comes first, so saved prompts never push it off-screen', async () => {
+  mockStored = JSON.stringify(Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, title: `Prompt ${i}`, text: `Prompt ${i}` })));
+  const { container } = await render(<SessionsScreen />);
+  const ids = [
+    ...new Set(
+      container
+        .queryAll((n) => typeof n.props.testID === 'string' && /^(new-temporary-chat|prompt-chip-p\d+)$/.test(n.props.testID))
+        .map((n) => n.props.testID as string),
+    ),
+  ];
+  expect(ids).toHaveLength(13);
+  expect(ids[0]).toBe('new-temporary-chat');
+});
+
+it('chips reach 44dp: 32dp chip + 6dp slop each side, inside a row padded 6dp', async () => {
+  const { StyleSheet } = jest.requireActual('react-native');
+  await render(<SessionsScreen />);
+  for (const id of ['new-temporary-chat', 'prompt-chip-p1', 'prompt-chip-add']) {
+    const chip = screen.getByTestId(id);
+    const h = StyleSheet.flatten(chip.props.style).height as number;
+    expect(h + chip.props.hitSlop.top + chip.props.hitSlop.bottom).toBeGreaterThanOrEqual(44);
+  }
+});
+
+it('a prompt chip shows a spinner while its chat is created; the mic is off meanwhile', async () => {
+  let release!: (v: unknown) => void;
+  mockCreate.mockImplementationOnce(() => new Promise((r) => (release = r)));
+  await render(<SessionsScreen />);
+  await act(async () => {
+    fireEvent.press(screen.getByTestId('prompt-chip-p1'));
+  });
+  expect(screen.getByTestId('prompt-chip-p1-busy')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('home-mic'));
+  expect(mockToggle).not.toHaveBeenCalled();
+  await act(async () => release(createReply));
+  expect(screen.queryByTestId('prompt-chip-p1-busy')).toBeNull();
+  expect(mockPush).toHaveBeenCalledTimes(1);
+});
+
+it('saved prompts are one list: a prompt saved elsewhere (the chat’s /prompts) shows on the home chips at once', async () => {
+  const home = await render(<SessionsScreen />);
+  // A second, separate user of the list (renderHook rebinds `screen`, so query `home`).
+  const other = await renderHook(() => useSavedPrompts());
+  await act(async () => other.result.current.add('Feed the cat'));
+  expect(home.getByText('Feed the cat')).toBeTruthy();
+  const id = other.result.current.prompts.find((p) => p.text === 'Feed the cat')!.id;
+  await act(async () => other.result.current.remove(id));
+  expect(home.queryByText('Feed the cat')).toBeNull();
 });

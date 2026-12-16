@@ -4,10 +4,12 @@
  *     voice/ptt → voice/stt, read-only use) and Send once there is text.
  *   - Send (contract C4): `client.createSession()`, then `onSent(session, text)`; the
  *     screen pushes /session/[id] with {draft, send:'1'} and the chat sends it once.
- *   - Chips: saved prompts (tap = send it, long-press = put it in the box to edit),
- *     "Temp chat" (createTemporaryChat; any typed text goes along as a draft, unsent),
- *     "+" (save the current text as a prompt).
- * Offline: typing and dictation still work; send, prompt chips and Temp chat are disabled.
+ *   - Chips: "Temp chat" first, so saved prompts never push it off-screen (it is the
+ *     tab's only way into a temporary chat; any typed text goes along as an unsent
+ *     draft), then saved prompts (tap = send it, long-press = put it in the box to
+ *     edit), then "+" (save the current text as a prompt).
+ * Not connected: typing and dictation still work; send, prompt chips and Temp chat are
+ * disabled, with a line saying why (none while the first health check runs).
  * Never logs the text.
  */
 import { useRef, useState } from 'react';
@@ -16,6 +18,7 @@ import { MicIcon } from '@/components/MicIcon';
 import { Sheet } from '@/components/Sheet';
 import { useTheme } from '@/components/theme';
 import type { BridgeClient } from '@/lib/api';
+import type { ConnState } from '@/lib/connectivity';
 import { asChatSession, type ChatSession } from '@/lib/chatlist';
 import { MAX_PROMPT_CHARS, useSavedPrompts } from '@/lib/savedPrompts';
 import { createErrorText, createTemporaryChat, TEMP_COPY } from '@/lib/temporary';
@@ -24,6 +27,8 @@ import { runNoticeAction, usePushToTalk } from '@/voice/ptt';
 export const HOME_COMPOSER_COPY = {
   placeholder: 'Ask Hermes…',
   offline: 'Offline: you can type now and send when you’re back online.',
+  unreachable: 'Can’t reach the box: you can type now and send once it’s back.',
+  notReady: 'The box isn’t ready for chats right now (see the banner above).',
   tempChip: 'Temp chat',
   saveTitle: 'Save as a prompt',
   saveHint: 'Saved prompts are kept on this phone and show up as chips here and in /prompts.',
@@ -32,7 +37,8 @@ export const HOME_COMPOSER_COPY = {
 
 type Props = {
   client: Pick<BridgeClient, 'createSession' | 'request'> | null;
-  online: boolean;
+  /** Only 'ok' sends; 'checking' (cold start) shows no notice. */
+  conn: ConnState;
   /** A chat was created for `text`: open it with {draft: text, send: '1'}. */
   onSent: (s: ChatSession, text: string) => void;
   /** A temporary chat was created: open it (with `draft` prefilled, not sent). */
@@ -40,10 +46,31 @@ type Props = {
   reportError: (e: unknown) => void;
 };
 
-export function HomeComposer({ client, online, onSent, onTemporary, reportError }: Props) {
+/** The line under the chips when sending is off, or null. */
+export function connNotice(conn: ConnState): string | null {
+  switch (conn) {
+    case 'ok':
+    case 'checking':
+      return null;
+    case 'offline':
+      return HOME_COMPOSER_COPY.offline;
+    case 'unreachable':
+      return HOME_COMPOSER_COPY.unreachable;
+    default:
+      return HOME_COMPOSER_COPY.notReady;
+  }
+}
+
+/** Chips are 32dp tall; this makes each tap target 44dp (the row pads 6dp above and below). */
+const CHIP_SLOP = { top: 6, bottom: 6, left: 0, right: 0 };
+
+export function HomeComposer({ client, conn, onSent, onTemporary, reportError }: Props) {
+  const online = conn === 'ok';
+  const notice = connNotice(conn);
   const theme = useTheme();
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState<null | 'send' | 'temp'>(null);
+  /** 'send' = the box, `prompt:<id>` = that chip, 'temp' = Temp chat. */
+  const [busy, setBusy] = useState<null | 'send' | 'temp' | `prompt:${string}`>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const { prompts, add } = useSavedPrompts();
   const ptt = usePushToTalk(text, setText);
@@ -53,12 +80,13 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
   const canSend = online && !!client && busy === null;
   const hasText = text.trim().length > 0;
 
-  const send = async (raw: string, fromBox: boolean) => {
+  const send = async (raw: string, from: 'box' | { promptId: string }) => {
+    const fromBox = from === 'box';
     const body = raw.trim();
     if (!body || !client || !online || inflight.current) return;
     inflight.current = true;
     ptt.cancel(); // no late partial lands after the box is cleared
-    setBusy('send');
+    setBusy(fromBox ? 'send' : `prompt:${from.promptId}`);
     try {
       const s = asChatSession(await client.createSession());
       if (fromBox) setText('');
@@ -106,24 +134,6 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
         contentContainerStyle={styles.chips}
         testID="home-chips"
       >
-        {prompts.map((p) => (
-          <Pressable
-            key={p.id}
-            onPress={() => void send(p.text, false)}
-            onLongPress={() => setText(p.text)}
-            disabled={!canSend}
-            accessibilityRole="button"
-            accessibilityLabel={`Send saved prompt: ${p.title}`}
-            accessibilityHint="Long-press to edit it first"
-            accessibilityState={{ disabled: !canSend }}
-            testID={`prompt-chip-${p.id}`}
-            style={chipStyle(!canSend)}
-          >
-            <Text style={[styles.chipText, { color: theme.text }]} numberOfLines={1}>
-              {p.title}
-            </Text>
-          </Pressable>
-        ))}
         <Pressable
           onPress={() => void temporary()}
           disabled={!canSend}
@@ -131,6 +141,7 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
           accessibilityLabel={TEMP_COPY.option}
           accessibilityHint={TEMP_COPY.optionDetail}
           accessibilityState={{ disabled: !canSend, busy: busy === 'temp' }}
+          hitSlop={CHIP_SLOP}
           testID="new-temporary-chat"
           style={chipStyle(!canSend)}
         >
@@ -140,10 +151,34 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
             <Text style={[styles.chipText, { color: theme.text }]}>{HOME_COMPOSER_COPY.tempChip}</Text>
           )}
         </Pressable>
+        {prompts.map((p) => (
+          <Pressable
+            key={p.id}
+            onPress={() => void send(p.text, { promptId: p.id })}
+            onLongPress={() => setText(p.text)}
+            disabled={!canSend}
+            accessibilityRole="button"
+            accessibilityLabel={`Send saved prompt: ${p.title}`}
+            accessibilityHint="Long-press to edit it first"
+            accessibilityState={{ disabled: !canSend, busy: busy === `prompt:${p.id}` }}
+            hitSlop={CHIP_SLOP}
+            testID={`prompt-chip-${p.id}`}
+            style={chipStyle(!canSend)}
+          >
+            {busy === `prompt:${p.id}` ? (
+              <ActivityIndicator size="small" color={theme.textDim} testID={`prompt-chip-${p.id}-busy`} />
+            ) : (
+              <Text style={[styles.chipText, { color: theme.text }]} numberOfLines={1}>
+                {p.title}
+              </Text>
+            )}
+          </Pressable>
+        ))}
         <Pressable
           onPress={() => setSaving(text.trim())}
           accessibilityRole="button"
           accessibilityLabel="Save a prompt"
+          hitSlop={CHIP_SLOP}
           testID="prompt-chip-add"
           style={chipStyle(false)}
         >
@@ -151,7 +186,7 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
         </Pressable>
       </ScrollView>
       {ptt.notice && (
-        <View style={styles.notice} testID="home-voice-notice">
+        <View style={styles.notice} testID="home-voice-notice" accessibilityLiveRegion="polite">
           <Text style={[styles.noticeText, { color: theme.textDim }]}>{ptt.notice.text}</Text>
           {ptt.notice.action && (
             <Pressable
@@ -160,20 +195,20 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
                 ptt.dismissNotice();
                 if (n) runNoticeAction(n);
               }}
-              hitSlop={8}
               accessibilityRole="button"
+              style={styles.noticeBtn}
             >
               <Text style={[styles.noticeText, { color: theme.accent }]}>{ptt.notice.action.label}</Text>
             </Pressable>
           )}
-          <Pressable onPress={ptt.dismissNotice} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss voice message">
+          <Pressable onPress={ptt.dismissNotice} accessibilityRole="button" accessibilityLabel="Dismiss voice message" style={styles.noticeBtn}>
             <Text style={[styles.noticeText, { color: theme.textDim }]}>✕</Text>
           </Pressable>
         </View>
       )}
-      {!online && (
-        <Text style={[styles.noticeText, { color: theme.textDim }]} testID="home-composer-offline">
-          {HOME_COMPOSER_COPY.offline}
+      {notice && (
+        <Text style={[styles.noticeText, { color: theme.textDim }]} testID="home-composer-offline" accessibilityLiveRegion="polite">
+          {notice}
         </Text>
       )}
       <View style={styles.row}>
@@ -189,7 +224,7 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
         />
         {hasText && !listening ? (
           <Pressable
-            onPress={() => void send(text, true)}
+            onPress={() => void send(text, 'box')}
             disabled={!canSend}
             accessibilityRole="button"
             accessibilityLabel="Send"
@@ -202,13 +237,17 @@ export function HomeComposer({ client, online, onSent, onTemporary, reportError 
         ) : (
           <Pressable
             onPress={ptt.toggle}
+            disabled={busy !== null}
             accessibilityRole="button"
             accessibilityLabel={listening ? 'Stop dictation' : 'Dictate'}
-            accessibilityState={{ busy: ptt.phase === 'starting', selected: listening }}
+            accessibilityState={{ busy: ptt.phase === 'starting', selected: listening, disabled: busy !== null }}
             testID="home-mic"
             style={({ pressed }) => [
               styles.main,
-              { backgroundColor: listening ? theme.danger : theme.accent, opacity: pressed || ptt.phase === 'starting' ? 0.7 : 1 },
+              {
+                backgroundColor: listening ? theme.danger : theme.accent,
+                opacity: busy !== null ? 0.4 : pressed || ptt.phase === 'starting' ? 0.7 : 1,
+              },
             ]}
           >
             {listening ? <View style={[styles.stopSquare, { backgroundColor: theme.accentText }]} /> : <MicIcon color={theme.accentText} />}
@@ -240,7 +279,6 @@ function SavePromptSheet({ initial, onClose, onSave }: { initial: string | null;
           value={value}
           onChangeText={setValue}
           multiline
-          autoFocus
           maxLength={MAX_PROMPT_CHARS}
           placeholder="Prompt text"
           placeholderTextColor={theme.textDim}
@@ -265,19 +303,22 @@ function SavePromptSheet({ initial, onClose, onSave }: { initial: string | null;
 }
 
 const styles = StyleSheet.create({
-  dock: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, gap: 8 },
+  dock: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, gap: 4 },
   chipsScroll: { flexGrow: 0, flexShrink: 0 },
-  chips: { gap: 6, alignItems: 'center' },
+  // 6dp above and below: the chips' hitSlop reaches 44dp without overlapping the input.
+  chips: { gap: 6, alignItems: 'center', paddingVertical: 6 },
   chip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, height: 32, minWidth: 44, justifyContent: 'center', alignItems: 'center', maxWidth: 200 },
   chipText: { fontSize: 12, lineHeight: 16 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  noticeBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   noticeText: { fontSize: 13, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   input: { flex: 1, minHeight: 48, maxHeight: 140, borderRadius: 24, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, fontSize: 15 },
   main: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   sendGlyph: { fontSize: 22, fontWeight: '700' },
   stopSquare: { width: 14, height: 14, borderRadius: 2 },
-  sheetBody: { paddingHorizontal: 16, gap: 12 },
+  // Sheet already pads 16dp horizontally.
+  sheetBody: { gap: 12 },
   sheetInput: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 10, fontSize: 15, minHeight: 80, textAlignVertical: 'top' },
   saveBtn: { height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   saveText: { fontSize: 15, fontWeight: '600' },

@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { RefreshControl } from 'react-native';
 import { ApiError } from '@/lib/api';
 import SessionsScreen from '../../../app/(tabs)/index';
+import { TODAY_CARD_WIDTH } from '../PulseHeader';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => {
@@ -69,7 +70,7 @@ const fullPulse = () => ({
     ],
     total: 2,
   },
-  today: { items: [evt(1), evt(2, { kind: 'job_failed', title: 'Backup failed', data: { job_id: 'job_9' } })] },
+  today: { items: [evt(1, { body: 'Rain after 3pm; bins tomorrow' }), evt(2, { kind: 'job_failed', title: 'Backup failed', data: { job_id: 'job_9' } })] },
   up_next: [],
   counts: { unread: 1, approvals: 1, running: 2, blocked: 4 },
 });
@@ -153,8 +154,11 @@ it('Running: B4 line, title from the chat list when the bridge sent none, tap at
   expect(a).toHaveTextContent(/Draft Q1 eval report/);
   expect(a).toHaveTextContent(/4m/);
   expect(a).toHaveTextContent(/Step 6 · web\.search “emmabench rubric”/);
+  expect(a.props.accessibilityLabel).toBe('Draft Q1 eval report, Step 6 · web.search “emmabench rubric”, 4m');
   await waitFor(() => expect(screen.getByTestId('run-run_b')).toHaveTextContent(/Bin day/));
-  expect(screen.getByTestId('run-run_b')).toHaveTextContent(/running · 1m/);
+  // No B4 fields: the time is in the line, not printed twice.
+  expect(screen.getByTestId('run-run_b')).toHaveTextContent('Bin dayrunning · 1m');
+  expect(screen.getByTestId('run-run_b').props.accessibilityLabel).toBe('Bin day, running · 1m');
   await fireEvent.press(a);
   expect(mockPush).toHaveBeenCalledWith({
     pathname: '/session/[id]',
@@ -167,6 +171,12 @@ it('Today cards: "time · kind", tap goes where the Inbox would', async () => {
   const card = await screen.findByTestId(`today-evt${String(2).padStart(16, '0')}`);
   expect(card).toHaveTextContent(/· job failed/);
   expect(screen.getByTestId(`today-evt${String(1).padStart(16, '0')}`)).toHaveTextContent(/· scheduled/);
+  expect(screen.getByTestId(`today-evt${String(1).padStart(16, '0')}-body`)).toHaveTextContent('Rain after 3pm; bins tomorrow');
+  expect(screen.queryByTestId(`today-evt${String(2).padStart(16, '0')}-body`)).toBeNull();
+  // Fixed-width cards in a horizontal row, so three never squeeze to ~85dp.
+  const { StyleSheet } = jest.requireActual('react-native');
+  expect(screen.getByTestId('pulse-today-row').props.horizontal).toBe(true);
+  expect(StyleSheet.flatten(card.props.style).width).toBe(TODAY_CARD_WIDTH);
   await fireEvent.press(card);
   expect(mockPush).toHaveBeenCalledWith('/jobs/job_9');
 });

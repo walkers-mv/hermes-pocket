@@ -114,6 +114,17 @@ describe('buildPulseView', () => {
     expect(v.empty).toBe(false);
   });
 
+  it('approvals without a session title take the chat list’s', () => {
+    const v = buildPulseView({
+      pulse: pulse({ needsYou: { approvals: [{ ...approval(2), sessionTitle: null }, approval(3)], approvalsTotal: 2, blocked: [], blockedTotal: 0 } }),
+      unsupported: false,
+      activeRuns: [],
+      approvals: null,
+      titleOf,
+    });
+    expect(v.needsYou.rows.map((r) => (r.kind === 'approval' ? r.approval.sessionTitle : null))).toEqual(['Bin day', 'Chat 3']);
+  });
+
   it('all empty → empty (the header collapses to one line)', () => {
     const v = buildPulseView({ pulse: pulse(), unsupported: false, activeRuns: [], approvals: null, titleOf });
     expect(v.empty).toBe(true);
